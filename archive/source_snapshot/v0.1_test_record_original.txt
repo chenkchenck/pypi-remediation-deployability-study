@@ -1,0 +1,14 @@
+Command: python -m unittest discover -s tests -v
+Working directory: pypi_remediation_audit/
+Date: 2026-12-02
+Exit code: 0
+
+ test_deduplicate_fixed_targets ... ok
+ test_explicit_fixed_only ... ok
+ test_ignore_non_pypi_and_git ... ok
+ test_name_normalization ... ok
+
+Ran 4 tests in 0.000s
+OK
+
+Scope: parser unit tests only. This does not verify live network requests, full OSV ingestion, bulk PyPI queries, or real package installation.
