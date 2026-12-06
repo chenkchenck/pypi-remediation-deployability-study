@@ -65,11 +65,16 @@ jobs:
         run: |
           python3 scripts/audit_not_found.py \
             --results "${{ github.event.inputs.targets_csv_path }}" \
-            --output output/not_found_audit/not_found_audit.csv
+            --output-csv output/not_found_audit/not_found_audit_precheck.csv \
+            --cache-dir output/not_found_project_cache \
+            --cache-ttl-hours 24
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: stage2-not-found-audit
-          path: output/not_found_audit/
+          path: |
+            output/not_found_audit/
+            output/not_found_project_cache/
           retention-days: 30
 
   pilot:
@@ -82,8 +87,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Generate deterministic pilot CSV
+        run: |
+          python3 scripts/select_stage2_pilot.py \
+            --results "${{ github.event.inputs.targets_csv_path }}" \
+            --output output/stage2_1_pilot
       - name: Verify pilot CSV exists
-        run: test -f output/stage2_1_pilot/stage2_1_pilot_targets.csv
+        run: test -s output/stage2_1_pilot/stage2_1_pilot_targets.csv
       - name: Pull & pin linux/amd64 Python OCI image digests
         run: |
           for v in 3.11 3.12 3.13; do
@@ -112,6 +122,13 @@ jobs:
             --sandbox-backend ephemeral_vm_docker \
             --work-dir output/stage2_1_pilot_run
           cp /tmp/image_digests.json output/stage2_1_pilot_run/image_digests.json
+      - name: Export pilot execution JSONL to analysis CSV
+        if: always() && hashFiles('output/stage2_1_pilot_run/stage2_results_shard0.jsonl') != ''
+        run: |
+          python3 scripts/export_stage2_results.py \
+            --results-jsonl output/stage2_1_pilot_run/stage2_results_shard0.jsonl \
+            --output-csv output/stage2_1_pilot_run/stage2_results.csv
+          python3 scripts/validate_stage2_results.py --results output/stage2_1_pilot_run/stage2_results.csv
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -164,9 +181,69 @@ jobs:
             --sandbox-backend ephemeral_vm_docker \
             --work-dir "output/stage2_full_py${{ matrix.python_version }}"
           cp /tmp/image_digests.json "output/stage2_full_py${{ matrix.python_version }}/image_digests.json"
+      - name: Export full execution JSONL to analysis CSV
+        if: always() && hashFiles('output/stage2_full_py${{ matrix.python_version }}/stage2_results_shard0.jsonl') != ''
+        run: |
+          python3 scripts/export_stage2_results.py \
+            --results-jsonl "output/stage2_full_py${{ matrix.python_version }}/stage2_results_shard0.jsonl" \
+            --output-csv "output/stage2_full_py${{ matrix.python_version }}/stage2_results.csv"
+          python3 scripts/validate_stage2_results.py --results "output/stage2_full_py${{ matrix.python_version }}/stage2_results.csv"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: stage2-full-py${{ matrix.python_version }}
           path: output/stage2_full_py${{ matrix.python_version }}/
+          retention-days: 30
+
+
+  full_analysis:
+    needs: full
+    if: ${{ always() && needs.full.result == 'success' && github.event.inputs.task == 'full' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download all Python matrix artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: stage2-full-py*
+          path: output/matrix_artifacts
+          merge-multiple: false
+      - name: Prepare authoritative Stage 2 cohort and environment plan
+        run: |
+          PREPARE_FLAGS=""
+          if [ "${{ github.event.inputs.include_yanked_exact_pin }}" = "true" ]; then
+            PREPARE_FLAGS="--include-yanked-exact-pin"
+          fi
+          python3 scripts/prepare_stage2.py \
+            --results "${{ github.event.inputs.targets_csv_path }}" \
+            --output output/stage2_plan \
+            ${PREPARE_FLAGS}
+      - name: Merge and enforce complete target x Python matrix
+        shell: bash
+        run: |
+          mapfile -t inputs < <(find output/matrix_artifacts -name stage2_results.csv -type f | sort)
+          test "${#inputs[@]}" -eq 3
+          python3 scripts/merge_stage2_matrix.py \
+            --inputs "${inputs[@]}" \
+            --output output/stage2_full_merged/stage2_results_merged.csv \
+            --expected-python-versions 3.11,3.12,3.13 \
+            --expected-targets-csv output/stage2_plan/stage2_environment_plan.csv
+      - name: Run design-based analysis
+        run: |
+          python3 scripts/analyze_stage2.py \
+            --cohort output/stage2_plan/stage2_cohort.csv \
+            --results output/stage2_full_merged/stage2_results_merged.csv \
+            --output output/stage2_full_merged/stage2_analysis.json \
+            --infra-policy fail
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage2-full-merged-analysis
+          path: |
+            output/stage2_plan/
+            output/stage2_full_merged/
           retention-days: 30

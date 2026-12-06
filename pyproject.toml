@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "stage2-framework"
+version = "0.2.8"
+description = "Stage 2.1 engineering infrastructure, 9-stage state machine, and design-based statistical analysis for PyPI remediation deployability."
+requires-python = ">=3.11"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
