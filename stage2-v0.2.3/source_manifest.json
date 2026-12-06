@@ -1,0 +1,13 @@
+{
+  "source_archive": "stage2-framework-v0.2.3.zip",
+  "source_archive_sha256": "d523ca506ad3f87451fe29577b7edf0ed056fce8b6cf6dc89b19e8d5a68858a3",
+  "source_csv": "data/p2_target_results.csv",
+  "source_csv_sha256": "0c67c1c3badf7ba15f90205fa7a1d8718bcaeff9fbec8c91723f1b756b087617",
+  "source_row_count": 420,
+  "filtered_status": "not_found",
+  "filtered_target_count": 33,
+  "unique_project_count": 27,
+  "filtered_csv": "data/p2_target_results_not_found_subset.csv",
+  "filtered_csv_sha256": "402bee4c27d5a26a6f0e8ef2ec1941485393e22024c2adc718ade208929cac44",
+  "note": "Transparent derived 33-row subset from the 420-row source CSV. It preserves every field consumed by audit_not_found.py and is not a replacement for the full source CSV."
+}

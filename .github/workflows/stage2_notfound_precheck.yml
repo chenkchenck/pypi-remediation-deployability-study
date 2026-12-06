@@ -1,0 +1,48 @@
+name: Stage 2.1 not_found metadata precheck
+
+on:
+  push:
+    branches:
+      - stage2-notfound-precheck-v023
+
+permissions:
+  contents: read
+
+jobs:
+  not_found_audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify input has exactly 33 not_found targets
+        run: |
+          python3 - <<'PY'
+          import csv
+          from pathlib import Path
+          p = Path("stage2-v0.2.3/data/p2_target_results_not_found_subset.csv")
+          with p.open(encoding="utf-8-sig", newline="") as f:
+              rows = list(csv.DictReader(f))
+          assert len(rows) == 33, f"expected 33 rows, got {len(rows)}"
+          assert all(r.get("usability_status") == "not_found" for r in rows)
+          projects = {r["canonical_name"] for r in rows}
+          assert len(projects) == 27, f"expected 27 projects, got {len(projects)}"
+          print({"targets": len(rows), "unique_projects": len(projects)})
+          PY
+      - name: Run project-level PyPI metadata pre-audit (GET only; no package download or execution)
+        run: |
+          python3 stage2-v0.2.3/scripts/audit_not_found.py \
+            --results stage2-v0.2.3/data/p2_target_results_not_found_subset.csv \
+            --output-csv stage2-v0.2.3/output/not_found_audit_precheck.csv \
+            --cache-dir stage2-v0.2.3/output/not_found_project_cache
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage2-not-found-audit
+          path: |
+            stage2-v0.2.3/output/not_found_audit_precheck.csv
+            stage2-v0.2.3/output/not_found_project_cache/
+          if-no-files-found: warn
+          retention-days: 30
