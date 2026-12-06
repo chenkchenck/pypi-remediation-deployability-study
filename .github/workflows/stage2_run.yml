@@ -1,0 +1,172 @@
+name: Stage 2.1 PyPI Deployability Runner
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "Experiment task to run"
+        required: true
+        default: "network_isolation_test"
+        type: choice
+        options:
+          - network_isolation_test
+          - not_found_audit
+          - pilot
+          - full
+      include_yanked_exact_pin:
+        description: "Include yanked_release targets under Exact-Pin regime (full mode)"
+        required: false
+        default: true
+        type: boolean
+      targets_csv_path:
+        description: "Path to p2_target_results.csv in repository"
+        required: false
+        default: "data/p2_target_results.csv"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  network_isolation_test:
+    if: ${{ github.event.inputs.task == 'network_isolation_test' || github.event.inputs.task == 'pilot' || github.event.inputs.task == 'full' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Pull linux/amd64 Python 3.12 slim image
+        run: docker pull --platform linux/amd64 python:3.12-slim
+      - name: Run Layer B network-layer egress isolation integration test
+        run: |
+          python3 scripts/verify_layer_b_network_isolation.py \
+            --image python:3.12-slim \
+            --output output/network_isolation/network_isolation_report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage2-network-isolation-report
+          path: output/network_isolation/
+          retention-days: 30
+
+  not_found_audit:
+    if: ${{ github.event.inputs.task == 'not_found_audit' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify input CSV exists
+        run: test -f "${{ github.event.inputs.targets_csv_path }}"
+      - name: Run 33 not_found PyPI project pre-audit
+        run: |
+          python3 scripts/audit_not_found.py \
+            --results "${{ github.event.inputs.targets_csv_path }}" \
+            --output output/not_found_audit/not_found_audit.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stage2-not-found-audit
+          path: output/not_found_audit/
+          retention-days: 30
+
+  pilot:
+    needs: network_isolation_test
+    if: ${{ github.event.inputs.task == 'pilot' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify pilot CSV exists
+        run: test -f output/stage2_1_pilot/stage2_1_pilot_targets.csv
+      - name: Pull & pin linux/amd64 Python OCI image digests
+        run: |
+          for v in 3.11 3.12 3.13; do
+            docker pull --platform linux/amd64 "python:${v}-slim"
+          done
+          python3 - << 'EOF'
+          import json, subprocess
+          digests = {}
+          for v in ("3.11", "3.12", "3.13"):
+              ref = subprocess.check_output(
+                  ["docker", "inspect", "--format={{index .RepoDigests 0}}", f"python:{v}-slim"],
+                  text=True,
+              ).strip()
+              digests[v] = ref
+          with open("/tmp/image_digests.json", "w", encoding="utf-8") as f:
+              json.dump(digests, f, indent=2)
+          print(json.dumps(digests, indent=2))
+          EOF
+      - name: Run 12-target x 3-Python (36 cells) pilot
+        run: |
+          python3 scripts/run_stage2_host.py \
+            --targets-csv output/stage2_1_pilot/stage2_1_pilot_targets.csv \
+            --mode pilot \
+            --image-digests /tmp/image_digests.json \
+            --pythons 3.11,3.12,3.13 \
+            --sandbox-backend ephemeral_vm_docker \
+            --work-dir output/stage2_1_pilot_run
+          cp /tmp/image_digests.json output/stage2_1_pilot_run/image_digests.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage2-pilot-results
+          path: output/stage2_1_pilot_run/
+          retention-days: 30
+
+  full:
+    needs: network_isolation_test
+    if: ${{ github.event.inputs.task == 'full' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        python_version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify full targets CSV exists
+        run: test -f "${{ github.event.inputs.targets_csv_path }}"
+      - name: Pull & pin linux/amd64 Python ${{ matrix.python_version }} OCI digest
+        run: |
+          docker pull --platform linux/amd64 "python:${{ matrix.python_version }}-slim"
+          python3 - << 'EOF'
+          import json, subprocess
+          v = "${{ matrix.python_version }}"
+          ref = subprocess.check_output(
+              ["docker", "inspect", "--format={{index .RepoDigests 0}}", f"python:{v}-slim"],
+              text=True,
+          ).strip()
+          with open("/tmp/image_digests.json", "w", encoding="utf-8") as f:
+              json.dump({v: ref}, f, indent=2)
+          print(ref)
+          EOF
+      - name: Run full Stage 2.1 for Python ${{ matrix.python_version }}
+        run: |
+          EXTRA_FLAGS=""
+          if [ "${{ github.event.inputs.include_yanked_exact_pin }}" = "true" ]; then
+            EXTRA_FLAGS="--include-yanked-exact-pin"
+          fi
+          python3 scripts/run_stage2_host.py \
+            --targets-csv "${{ github.event.inputs.targets_csv_path }}" \
+            --mode full \
+            --image-digests /tmp/image_digests.json \
+            --pythons "${{ matrix.python_version }}" \
+            ${EXTRA_FLAGS} \
+            --sandbox-backend ephemeral_vm_docker \
+            --work-dir "output/stage2_full_py${{ matrix.python_version }}"
+          cp /tmp/image_digests.json "output/stage2_full_py${{ matrix.python_version }}/image_digests.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage2-full-py${{ matrix.python_version }}
+          path: output/stage2_full_py${{ matrix.python_version }}/
+          retention-days: 30

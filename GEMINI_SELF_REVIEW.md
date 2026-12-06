@@ -1,0 +1,6 @@
+# Gemini Self-Review (Stage 2.1 v0.2.0)
+
+1. **Scope & Honesty**: All 20 automated tests use synthetic/mock data; no real third-party packages were downloaded, built, or installed in this VM. The 12-target pilot list in `output/stage2_1_pilot/` was deterministically selected from the real P2 metadata CSV (`344` eligible non-marker usable targets) and must NOT be used for population inference.
+2. **Test Runner Note**: The task brief requested `pytest`; because `pytest` is absent in this VM, all test suites were authored as `unittest.TestCase` classes (fully `pytest`-compatible) and executed via `python3 -m unittest discover -s tests -v`.
+3. **Sandbox Boundary Note**: `SandboxConfig` enforces non-root, `--read-only`, `--pids-limit`, no `docker.sock`, no arbitrary egress, and explicitly prohibits `/tmp` `noexec` to avoid false `build_failure` on C/Rust compilers. Real `Firecracker` / `gVisor` execution and live PyPI proxy caching must be validated on the target Linux host before running Stage 2 at scale.
+4. **Statistical Integrity**: `statistics.py` preserves first-stage weights (`w=1` for 41 certainty rows, `w=N_h/n_h` with FPC for 15 strata), computes Satterthwaite df + Student's $t$ 95% CI, handles zero-variance degeneration explicitly, and implements paired cross-environment difference estimators ($\hat{\Delta}$ and $\hat{R}_\Delta$).

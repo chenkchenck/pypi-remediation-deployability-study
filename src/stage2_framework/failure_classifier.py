@@ -1,0 +1,139 @@
+"""Evidence-based failure classification for Stage 2.1 9-stage experiments."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+FAILURE_CATEGORIES = {
+    "package_failure",
+    "compatibility_failure",
+    "dependency_resolution_failure",
+    "build_failure",
+    "external_network_build_dependency",
+    "infrastructure_error",
+    "cache_incomplete",
+    "timeout",
+    "resource_limit",
+    "unknown",
+}
+
+
+@dataclass(frozen=True)
+class FailureEvidence:
+    stage: str
+    exit_code: int | None
+    stdout: str = ""
+    stderr: str = ""
+    timed_out: bool = False
+    oom_killed: bool = False
+    network_denied_events: tuple[str, ...] = ()
+    missing_offline_deps: tuple[str, ...] = ()
+    infra_signal: str = ""
+
+
+def classify_failure(ev: FailureEvidence) -> tuple[str, str]:
+    """Classify failure strictly from observed evidence (never solely from exit code).
+
+    Returns (failure_category, rationale).
+    """
+    combined = f"{ev.stdout}\n{ev.stderr}".lower()
+
+    # 1. Explicit infrastructure / timeout / resource limits first
+    if ev.timed_out or "timed out" in combined or "timeoutexpired" in combined:
+        return "timeout", f"Stage {ev.stage} exceeded wall-clock timeout"
+
+    if ev.oom_killed or "cannot allocate memory" in combined or "memoryerror" in combined or "killed (oom)" in combined:
+        return "resource_limit", f"Stage {ev.stage} hit sandbox memory/resource limit"
+
+    if ev.infra_signal or any(
+        tok in combined
+        for tok in (
+            "no space left on device",
+            "sandbox runtime error",
+            "container startup failed",
+            "microvm boot failed",
+            "proxy unreachable",
+        )
+    ):
+        return "infrastructure_error", f"Sandbox/host infrastructure error during {ev.stage}"
+
+    # 2. Layer C offline cache completeness
+    if ev.missing_offline_deps or (
+        "no matching distribution found" in combined and "--no-index" in combined
+    ):
+        return "cache_incomplete", f"Offline replay cache missing frozen dependency during {ev.stage}"
+
+    # 3. External non-PyPI network access blocked by Layer B proxy
+    if ev.network_denied_events or any(
+        tok in combined
+        for tok in (
+            "network denied by layer b proxy",
+            "egress blocked",
+            "git clone",
+            "failed to connect to github.com",
+        )
+    ):
+        return "external_network_build_dependency", f"Build attempted blocked external network access in {ev.stage}"
+
+    # 4. Stage-anchored evidence rules
+    if ev.stage == "compatibility_inspection":
+        if any(
+            tok in combined
+            for tok in (
+                "requires-python",
+                "not a supported wheel on this platform",
+                "ignored the following versions that require a different python version",
+                "wheel_incompatible",
+            )
+        ):
+            return "compatibility_failure", "Wheel tags or Requires-Python incompatible with target environment"
+
+    if ev.stage == "dependency_resolution":
+        if any(
+            tok in combined
+            for tok in (
+                "resolutionimpossible",
+                "conflicting dependencies",
+                "could not find a version that satisfies",
+                "depends on",
+            )
+        ):
+            return "dependency_resolution_failure", "Dependency solver could not satisfy version constraints"
+
+    if ev.stage == "build_and_installation":
+        if any(
+            tok in combined
+            for tok in (
+                "failed building wheel",
+                "error: command",
+                "gcc",
+                "clang",
+                "cargo",
+                "pep 517",
+                "get_requires_for_build_wheel",
+                "setup.py egg_info",
+                "no such file or directory",
+                ".h: no such file",
+            )
+        ):
+            return "build_failure", "Source distribution build/compilation failed"
+        if any(tok in combined for tok in ("record", "permission denied", "unpack", "hash mismatch")):
+            return "package_failure", "Package installation/unpacking failed"
+
+    if ev.stage == "import_smoke_test":
+        if any(
+            tok in combined
+            for tok in (
+                "importerror",
+                "modulenotfounderror",
+                "syntaxerror",
+                "undefined symbol",
+                "cannot open shared object file",
+            )
+        ):
+            return "package_failure", "Installed package failed post-install import smoke test"
+
+    if ev.stage in {"metadata_verification", "artifact_acquisition", "artifact_integrity_verification", "dependency_acquisition"}:
+        if any(tok in combined for tok in ("sha-256 mismatch", "hash mismatch", "404", "not found")):
+            return "package_failure", f"Artifact/metadata integrity or availability failure at {ev.stage}"
+
+    return "unknown", f"Unclassified failure evidence at stage {ev.stage} (exit_code={ev.exit_code})"
