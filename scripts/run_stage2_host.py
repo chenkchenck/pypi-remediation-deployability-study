@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Host orchestrator for Stage 2.1 (pilot / full 383 / yanked Exact-Pin).
 
 Enforces:
@@ -14,6 +14,7 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import time
@@ -143,7 +144,7 @@ def main() -> int:
     try:
         subprocess.run(
             [
-                args.container_cli, "run", "-d", "--name", proxy_container,
+                args.container_cli, "run", "-d", "--name", proxy_container, "--user", f"{os.getuid()}:{os.getgid()}",
                 "-v", f"{src_dir}:/app/src:ro",
                 "-v", f"{layer_b_cache}:/cache:rw",
                 "-v", f"{audit_dir}:/audit:rw",
@@ -162,7 +163,7 @@ def main() -> int:
             [
                 args.container_cli, "inspect",
                 "-f", f"{{{{(index .NetworkSettings.Networks \"{internal_net}\").IPAddress}}}}",
-                proxy_container,
+                proxy_container, "--user", f"{os.getuid()}:{os.getgid()}",
             ],
             text=True,
         ).strip()
@@ -236,3 +237,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

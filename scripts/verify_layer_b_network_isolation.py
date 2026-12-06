@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Adversarial integration test for Layer B network-layer egress isolation.
 
 Proves that an untrusted package container attached to an `--internal` Docker
@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import tempfile
 import time
@@ -38,7 +39,8 @@ def verify_isolation_against_proxy(
     proxy_origin = f"{parsed.scheme}://{parsed.netloc}"
 
     probe_script = f"""
-import json, socket, sys, urllib.error, urllib.request
+import json
+import os, socket, sys, urllib.error, urllib.request
 
 results = {{}}
 
@@ -157,7 +159,7 @@ def main() -> int:
     net_name = f"stage2_iso_test_{suffix}"
     proxy_name = f"stage2_iso_proxy_{suffix}"
 
-    with tempfile.TemporaryDirectory() as td:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
         td_path = Path(td)
         cache_dir = td_path / "cache"
         audit_dir = td_path / "audit"
@@ -170,7 +172,7 @@ def main() -> int:
         try:
             subprocess.run(
                 [
-                    args.container_cli, "run", "-d", "--name", proxy_name,
+                    args.container_cli, "run", "-d", "--name", proxy_name, "--user", f"{os.getuid()}:{os.getgid()}",
                     "-v", f"{src_dir}:/app/src:ro",
                     "-v", f"{cache_dir}:/cache:rw",
                     "-v", f"{audit_dir}:/audit:rw",
@@ -189,7 +191,7 @@ def main() -> int:
                 [
                     args.container_cli, "inspect",
                     "-f", f"{{{{(index .NetworkSettings.Networks \"{net_name}\").IPAddress}}}}",
-                    proxy_name,
+                    proxy_name, "--user", f"{os.getuid()}:{os.getgid()}",
                 ],
                 text=True,
             ).strip()
@@ -215,3 +217,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
