@@ -1,0 +1,3376 @@
+{
+  "schema_version": "1.0",
+  "program_version": "0.2.0",
+  "created_utc": "2026-12-05T14:54:49.015505+00:00",
+  "seed": 20261205,
+  "input_csv": "../../p2_real_review/data/shujuji_andpypi/p2_pypi_metadata/p2_target_results.csv",
+  "input_sha256": "0c67c1c3badf7ba15f90205fa7a1d8718bcaeff9fbec8c91723f1b756b087617",
+  "candidate_pool_count": 344,
+  "count_discrepancy_report": null,
+  "size_tier_boundaries": {
+    "small_count": 114,
+    "medium_count": 115,
+    "large_count": 115
+  },
+  "cell_capacities": {
+    "sdist_only|pure=false|req_py=false": 45,
+    "sdist_only|pure=false|req_py=true": 15,
+    "wheel_and_sdist|pure=false|req_py=false": 8,
+    "wheel_and_sdist|pure=false|req_py=true": 35,
+    "wheel_and_sdist|pure=true|req_py=false": 35,
+    "wheel_and_sdist|pure=true|req_py=true": 180,
+    "wheel_only|pure=false|req_py=false": 14,
+    "wheel_only|pure=false|req_py=true": 2,
+    "wheel_only|pure=true|req_py=false": 5,
+    "wheel_only|pure=true|req_py=true": 5
+  },
+  "original_quotas": {
+    "sdist_only|pure=false|req_py=false": 2,
+    "sdist_only|pure=false|req_py=true": 2,
+    "wheel_and_sdist|pure=false|req_py=false": 1,
+    "wheel_and_sdist|pure=false|req_py=true": 1,
+    "wheel_and_sdist|pure=true|req_py=false": 1,
+    "wheel_and_sdist|pure=true|req_py=true": 1,
+    "wheel_only|pure=false|req_py=false": 1,
+    "wheel_only|pure=false|req_py=true": 1,
+    "wheel_only|pure=true|req_py=false": 1,
+    "wheel_only|pure=true|req_py=true": 1
+  },
+  "final_quotas": {
+    "sdist_only|pure=false|req_py=false": 2,
+    "sdist_only|pure=false|req_py=true": 2,
+    "wheel_and_sdist|pure=false|req_py=false": 1,
+    "wheel_and_sdist|pure=false|req_py=true": 1,
+    "wheel_and_sdist|pure=true|req_py=false": 1,
+    "wheel_and_sdist|pure=true|req_py=true": 1,
+    "wheel_only|pure=false|req_py=false": 1,
+    "wheel_only|pure=false|req_py=true": 1,
+    "wheel_only|pure=true|req_py=false": 1,
+    "wheel_only|pure=true|req_py=true": 1
+  },
+  "shortfall_transfers": [],
+  "selected_size_tier_counts": {
+    "small": 4,
+    "medium": 4,
+    "large": 4
+  },
+  "candidate_size_tiers": [
+    {
+      "target_id": "6e7d8985e1805ab7",
+      "canonical_name": "weblate",
+      "canonical_version": "2026.7",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 9505054,
+      "size_tier": "large",
+      "stable_hash": "0003016f9621ff06165f22a56b65d2279cb14e3a01e99e5d8ca39d393bc261cb"
+    },
+    {
+      "target_id": "021ebfd02480842a",
+      "canonical_name": "tensorflow",
+      "canonical_version": "2.4.2",
+      "sampling_cell": "wheel_only|pure=false|req_py=false",
+      "rep_size_bytes": 174077610,
+      "size_tier": "large",
+      "stable_hash": "015ce7428f5e567c272933c9268af12698413a1ca0610123214d139f589090dd"
+    },
+    {
+      "target_id": "68f6c86ebc0b45ef",
+      "canonical_name": "roundup",
+      "canonical_version": "1.2.1",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 1058595,
+      "size_tier": "medium",
+      "stable_hash": "01a07bacfc57e75c0221d2f08c239821e3e72ff9bba7ff683855c9abbabf7719"
+    },
+    {
+      "target_id": "8a5e2e87ad947fee",
+      "canonical_name": "multipart",
+      "canonical_version": "1.3.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 15061,
+      "size_tier": "small",
+      "stable_hash": "02f6a396ddbdb8daa641adae208bf2ebe22ef603553810cdbec434f8900210c3"
+    },
+    {
+      "target_id": "f2ac37b41b01f2c3",
+      "canonical_name": "nicegui",
+      "canonical_version": "3.7.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 21343733,
+      "size_tier": "large",
+      "stable_hash": "03b602312d7468a839f561bc58611cf8cb2eef9318a6631a1be506a5540bfbf7"
+    },
+    {
+      "target_id": "bb86ecf5e39d9189",
+      "canonical_name": "lief",
+      "canonical_version": "0.12.2",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 3156157,
+      "size_tier": "medium",
+      "stable_hash": "03d7265ac6649ae0551dff2bf125af65db1ec9e16b78a013a3d684c7d1068874"
+    },
+    {
+      "target_id": "172591094868abfc",
+      "canonical_name": "datasette-indieauth",
+      "canonical_version": "1.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 7564,
+      "size_tier": "small",
+      "stable_hash": "04fcdfec2252d88bc29aa1705ab5a5484c9fcfbde12705a913e093726e777d7e"
+    },
+    {
+      "target_id": "905726ae4eeb641a",
+      "canonical_name": "django",
+      "canonical_version": "3.2.16",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 7888258,
+      "size_tier": "large",
+      "stable_hash": "050fe07bcf3173864fd4ddcdd83e556c8b8977dd314ce65cce8c216cb32f896b"
+    },
+    {
+      "target_id": "6fdb04813b255ba8",
+      "canonical_name": "ckan",
+      "canonical_version": "2.9.11",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 8390840,
+      "size_tier": "large",
+      "stable_hash": "054e903f6d60d729d07f3c654f5147ca0fe15843692d121ea317849fd2743322"
+    },
+    {
+      "target_id": "8c0c1963105c4adf",
+      "canonical_name": "ansible",
+      "canonical_version": "2.7.18",
+      "sampling_cell": "sdist_only|pure=false|req_py=true",
+      "rep_size_bytes": 10215054,
+      "size_tier": "large",
+      "stable_hash": "0589e4854c62d9447a80833cac527dda2b9124ce105e1bd4a1a646a37c7dcb85"
+    },
+    {
+      "target_id": "dee73e759a407dac",
+      "canonical_name": "opentelemetry-propagator-jaeger",
+      "canonical_version": "1.45.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 8773,
+      "size_tier": "small",
+      "stable_hash": "08f13c37fb00a024e767e63a4fa071c99f82244df57ad47031a2caf7e453ac5f"
+    },
+    {
+      "target_id": "6770f051fe1b1cae",
+      "canonical_name": "transformers",
+      "canonical_version": "5.0.0rc3",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 8388520,
+      "size_tier": "large",
+      "stable_hash": "09a0a5144ed837118c5fdf63501bd3082e36a71cc5526055e855717b58681b8d"
+    },
+    {
+      "target_id": "564c6c1c78bc700f",
+      "canonical_name": "tensorflow-cpu",
+      "canonical_version": "2.2.1",
+      "sampling_cell": "wheel_only|pure=false|req_py=false",
+      "rep_size_bytes": 144412154,
+      "size_tier": "large",
+      "stable_hash": "0a9ba7c6a2827ddec674e0a4124575800ad003a069c5a00590800f6343e1d1ee"
+    },
+    {
+      "target_id": "d58550fc77f7e453",
+      "canonical_name": "pycares",
+      "canonical_version": "4.2.0",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=false",
+      "rep_size_bytes": 67176,
+      "size_tier": "small",
+      "stable_hash": "0b51a734e51880a28875785424a2ac86c3e232abb299329dc1a76c07105788c0"
+    },
+    {
+      "target_id": "5fb9f6ebc6ffeda6",
+      "canonical_name": "django",
+      "canonical_version": "1.4.11",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 7752172,
+      "size_tier": "large",
+      "stable_hash": "0b92364eafdb53bc957008513b65306b626300158f98a1ffcbad95106cb3e131"
+    },
+    {
+      "target_id": "f96750a924ece1d2",
+      "canonical_name": "gitpython",
+      "canonical_version": "3.1.51",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 215246,
+      "size_tier": "medium",
+      "stable_hash": "0b9297e2c173c8add2c6b2a4c6e1051d38c61a30d69b04882327ceb724dd36f1"
+    },
+    {
+      "target_id": "e927747112c22e41",
+      "canonical_name": "tensorflow",
+      "canonical_version": "2.3.4",
+      "sampling_cell": "wheel_only|pure=false|req_py=false",
+      "rep_size_bytes": 165362300,
+      "size_tier": "large",
+      "stable_hash": "0cc6aa89922ff00ec87d5e19e10ed64512b9b9c086229ccb98712e792de2cc04"
+    },
+    {
+      "target_id": "dea58cb6bf5fbd6c",
+      "canonical_name": "pyjwt",
+      "canonical_version": "2.14.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 32896,
+      "size_tier": "small",
+      "stable_hash": "0d9f4866d3f75c0f2be001eeeda6eec53fdea5ca126f5530a7eb1a86ecb3804e"
+    },
+    {
+      "target_id": "f268c9042ede5a77",
+      "canonical_name": "pillow",
+      "canonical_version": "2.3.1",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 2421519,
+      "size_tier": "medium",
+      "stable_hash": "0de9806f11be7313c5788af40e736954f73abd5dc55e837ff0a635d1aff9efb0"
+    },
+    {
+      "target_id": "4390b6f530aa4f8b",
+      "canonical_name": "zenml",
+      "canonical_version": "0.58.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 6887489,
+      "size_tier": "large",
+      "stable_hash": "0e734b55f9c3eb1fe4355a60f1c2295cc7a6d309d97ddca46688a6c6da8af357"
+    },
+    {
+      "target_id": "6a3209b60f083683",
+      "canonical_name": "langflow",
+      "canonical_version": "1.9.1",
+      "sampling_cell": "wheel_only|pure=true|req_py=true",
+      "rep_size_bytes": 5595,
+      "size_tier": "small",
+      "stable_hash": "0f9eba019e0d79622d49127ed91e579caa7b2e548410db0428d5c2981c557197"
+    },
+    {
+      "target_id": "f6b79c21049c2480",
+      "canonical_name": "pycti",
+      "canonical_version": "6.3.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 145416,
+      "size_tier": "small",
+      "stable_hash": "0fc5c39a0d2c93cadaeed8158d6f050f97828b373d55e881e6e698b5b92b08c3"
+    },
+    {
+      "target_id": "862545f7ffefc92e",
+      "canonical_name": "wagtail",
+      "canonical_version": "7.3.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 6855119,
+      "size_tier": "large",
+      "stable_hash": "103d6b5c2c95054cff63c8e31dd95c9d2b3a00e426ec64e699171d5a0321a5df"
+    },
+    {
+      "target_id": "6f651e0ce46c8087",
+      "canonical_name": "vantage6-server",
+      "canonical_version": "4.2.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 121606,
+      "size_tier": "small",
+      "stable_hash": "10ce11ece7903522e50e5c5b5f7f57fd40fba5678c945cdecdd0f5c6395f0b8a"
+    },
+    {
+      "target_id": "fa1795253d62191b",
+      "canonical_name": "ansible",
+      "canonical_version": "2.10.7",
+      "sampling_cell": "sdist_only|pure=false|req_py=true",
+      "rep_size_bytes": 29862966,
+      "size_tier": "large",
+      "stable_hash": "10dace6c5db964e39a3c26228b85f8ae49b4389d747a6984c9467e086d374724"
+    },
+    {
+      "target_id": "0f28b35c620cdee8",
+      "canonical_name": "copyparty",
+      "canonical_version": "1.18.7",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 828378,
+      "size_tier": "medium",
+      "stable_hash": "11a0ad97309417455d8f02ac29de69ac720cde416a602fed29aa3e26b7f2eddf"
+    },
+    {
+      "target_id": "3a1bea4d7adca4c1",
+      "canonical_name": "openapi-python-client",
+      "canonical_version": "0.5.3",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 47133,
+      "size_tier": "small",
+      "stable_hash": "13e30928c6b6b1899204cb120f242101442df7388a25b20e4448f7368fbb2aeb"
+    },
+    {
+      "target_id": "3997fdf8fbfd915e",
+      "canonical_name": "pdfminer-six",
+      "canonical_version": "20251230",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 6591909,
+      "size_tier": "large",
+      "stable_hash": "140d3e53b56d129d43c2b2193beed94f04cf75637a558ec2106c75baff940310"
+    },
+    {
+      "target_id": "76b526c0ee940000",
+      "canonical_name": "langchain-experimental",
+      "canonical_version": "0.0.15",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 70486,
+      "size_tier": "small",
+      "stable_hash": "15096eab705f7ce9a214c8b54a4dc81a0042bc56b330ec53cd2b8816ed21eca8"
+    },
+    {
+      "target_id": "0fb2ca9e4c6dac1a",
+      "canonical_name": "plone",
+      "canonical_version": "4.0.4",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 1512937,
+      "size_tier": "medium",
+      "stable_hash": "1511f06d035dc42651e0f322a3fee737be7ac5d481e5ed31ee974465fa98fdd4"
+    },
+    {
+      "target_id": "3028c55dd20f7c55",
+      "canonical_name": "nvflare",
+      "canonical_version": "2.1.2",
+      "sampling_cell": "wheel_only|pure=true|req_py=true",
+      "rep_size_bytes": 887262,
+      "size_tier": "medium",
+      "stable_hash": "1581fbd9ce914ce0d29015f13542508c5bbd977b3466c5261a9d4382e4fd4db4"
+    },
+    {
+      "target_id": "04b198661dee3390",
+      "canonical_name": "prefect",
+      "canonical_version": "3.6.22.dev7",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 11226915,
+      "size_tier": "large",
+      "stable_hash": "15a280dcae884ee001bd2637898d602aabe2a230dd637b4019ddb36e005cf267"
+    },
+    {
+      "target_id": "59f3582d6a987450",
+      "canonical_name": "mindsdb",
+      "canonical_version": "26.0.0rc1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 2638030,
+      "size_tier": "medium",
+      "stable_hash": "1843b8e46f7b41771c0b2489dfbbb7fbdaee4ba53cb53fcdeccbf18fb290e5ac"
+    },
+    {
+      "target_id": "b9f4b83ee19e8911",
+      "canonical_name": "ansible-core",
+      "canonical_version": "2.17.7rc1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 2196173,
+      "size_tier": "medium",
+      "stable_hash": "18ecc88a2c3905b61d7eadc40e6bb5a5c27bf388bff5015ebac3987f904c1e9b"
+    },
+    {
+      "target_id": "a1484d66e2564392",
+      "canonical_name": "apache-superset",
+      "canonical_version": "3.1.0rc1",
+      "sampling_cell": "sdist_only|pure=false|req_py=true",
+      "rep_size_bytes": 51825676,
+      "size_tier": "large",
+      "stable_hash": "1b7bf5397d0f5f5a4b62483c9eca180084de735d3b43522befccb3ba6b9188d7"
+    },
+    {
+      "target_id": "741423c9c27984d7",
+      "canonical_name": "celery",
+      "canonical_version": "5.2.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 405080,
+      "size_tier": "medium",
+      "stable_hash": "1ba3fdb574218f6d53160f658aa197cd80afe78300f1e02b2ff09a220cf2f478"
+    },
+    {
+      "target_id": "e120139ce8d073d2",
+      "canonical_name": "bentoml",
+      "canonical_version": "1.4.38",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 988227,
+      "size_tier": "medium",
+      "stable_hash": "1ccb71866c53af1e7e8587c27ae8fffbb3bf8295364a7617a73d3484f8554a60"
+    },
+    {
+      "target_id": "85944afa91ac0d16",
+      "canonical_name": "xgrammar",
+      "canonical_version": "0.1.18",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 381451,
+      "size_tier": "medium",
+      "stable_hash": "1cd32fc950978de785d976f142bfe7c548d58031cc9452a841ee6b95b11df4e7"
+    },
+    {
+      "target_id": "ae1b43b2457e8a83",
+      "canonical_name": "authentik-client",
+      "canonical_version": "2025.8.5",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 723935,
+      "size_tier": "medium",
+      "stable_hash": "1d617629d8a2eda780a2534bdf11f79d7b1a6b790cbed07b4143fca68ba533ab"
+    },
+    {
+      "target_id": "e5ecfc2cfff4b80d",
+      "canonical_name": "aws-encryption-sdk-cli",
+      "canonical_version": "1.9.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 43071,
+      "size_tier": "small",
+      "stable_hash": "1dc43344da93cffd17c40b812c95e6553bf4d25a24377e38a4fae9e865f7ba91"
+    },
+    {
+      "target_id": "cf01cbac3eedefc6",
+      "canonical_name": "joserfc",
+      "canonical_version": "1.7.6",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 71588,
+      "size_tier": "small",
+      "stable_hash": "1df8b5cfa0d454228db47a2b198d46d77ed532c6d14281c2958c1b9c24b0052c"
+    },
+    {
+      "target_id": "47989c4435e7e0ba",
+      "canonical_name": "django",
+      "canonical_version": "5.1.5",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 8276957,
+      "size_tier": "large",
+      "stable_hash": "1e7a4408d9a50605422ca59bcaf6f727cb306eb70f9c1e7b5c10adc0a32ca523"
+    },
+    {
+      "target_id": "4fa80cdacb78f274",
+      "canonical_name": "bedrock-agentcore-starter-toolkit",
+      "canonical_version": "0.1.13",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 163771,
+      "size_tier": "small",
+      "stable_hash": "1f604f2ad68673e4893d2fec8a7e950df56e7b840c28f88fefa1670087e4218a"
+    },
+    {
+      "target_id": "2b40c65eb8b3fba0",
+      "canonical_name": "django-piston",
+      "canonical_version": "0.2.2.1",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 24351,
+      "size_tier": "small",
+      "stable_hash": "1fdae9b372c2fc8bada64fef9616c4474c03f9c63adc64385d6185e1abf2843d"
+    },
+    {
+      "target_id": "a03b1eaf31ea6ea6",
+      "canonical_name": "openbabel",
+      "canonical_version": "3.2.0",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 5511715,
+      "size_tier": "large",
+      "stable_hash": "21259fb3bcffb8935fe653bd8f796d156906d14260f037edcc557f7afafc0d0e"
+    },
+    {
+      "target_id": "8eddedbe0e92fa40",
+      "canonical_name": "cryptography",
+      "canonical_version": "41.0.0",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 628254,
+      "size_tier": "medium",
+      "stable_hash": "2127e8d22d923877957ab1bc4fa8107079dafe95fe2cf1ecbcb87a9cb5a7cf8f"
+    },
+    {
+      "target_id": "e81b5e14ca2b305e",
+      "canonical_name": "wolfssl",
+      "canonical_version": "5.8.4.post0",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 48268,
+      "size_tier": "small",
+      "stable_hash": "2292aa4e8cf32d2bbb95d681571e1ecb2a9ee0fa65f8d2e48bb94ed03d4bfb3e"
+    },
+    {
+      "target_id": "dc52730e89c8bff5",
+      "canonical_name": "botframework-connector",
+      "canonical_version": "4.10.1",
+      "sampling_cell": "wheel_only|pure=true|req_py=false",
+      "rep_size_bytes": 68754,
+      "size_tier": "small",
+      "stable_hash": "22b00b8300566eda5155f446c7035fbede15cc75b54798166c16d15af8d7739c"
+    },
+    {
+      "target_id": "117b3f2f8d2b79dc",
+      "canonical_name": "vncauthproxy",
+      "canonical_version": "1.2.0",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 10251,
+      "size_tier": "small",
+      "stable_hash": "23068a7daf6ce43d6a15084f0d3f1e4a495090e6e3eb3a0b2017048188671565"
+    },
+    {
+      "target_id": "297ddbf86ead030d",
+      "canonical_name": "django",
+      "canonical_version": "1.9rc2",
+      "sampling_cell": "wheel_only|pure=true|req_py=false",
+      "rep_size_bytes": 6411011,
+      "size_tier": "large",
+      "stable_hash": "24f1d34126510d3d9b25b7958c73a0c0692947ccf5c9498e972e9ea91af2530d"
+    },
+    {
+      "target_id": "e549773f2c5f46a6",
+      "canonical_name": "ansible",
+      "canonical_version": "2.3.0.0",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 4251730,
+      "size_tier": "large",
+      "stable_hash": "25c834c8d313d702d89cea08834af14642ad256e3e700e8ca95fff50a2b0a601"
+    },
+    {
+      "target_id": "ba8f65a93ec42542",
+      "canonical_name": "vllm",
+      "canonical_version": "0.22.1",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 36246058,
+      "size_tier": "large",
+      "stable_hash": "26a35e68a51843110569f78b8c6686608af0296389ca85372f6bc8a134bcd588"
+    },
+    {
+      "target_id": "22315c4407af096c",
+      "canonical_name": "plone",
+      "canonical_version": "4.3.3",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 21589,
+      "size_tier": "small",
+      "stable_hash": "26c6f959b32354fe8ae0c29b5e602ad0226ae6242c80d488cc970d2954d72566"
+    },
+    {
+      "target_id": "175b510a1c9d7e6b",
+      "canonical_name": "colander",
+      "canonical_version": "1.7.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 113138,
+      "size_tier": "small",
+      "stable_hash": "27a0f67578caba445e2d778a98dab6f9fd906c2f8a826f7410a6f082dcdfebcb"
+    },
+    {
+      "target_id": "74e59e0ba3229909",
+      "canonical_name": "ansible-core",
+      "canonical_version": "2.19.11rc1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 2426272,
+      "size_tier": "medium",
+      "stable_hash": "27ac5d631cbb5ae7a7d96a0a90400aef94ee26a948e91df5f7773aebf04c3e91"
+    },
+    {
+      "target_id": "8c7ef0d9d4a77ec4",
+      "canonical_name": "indy-node",
+      "canonical_version": "1.13.0.dev2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 500083,
+      "size_tier": "medium",
+      "stable_hash": "27ec86e2579d934f42ace20ee0310e6cf70739414c9321a3de82f904058ed7a4"
+    },
+    {
+      "target_id": "7664263f9014479d",
+      "canonical_name": "grpcio",
+      "canonical_version": "1.53.0",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 3302728,
+      "size_tier": "medium",
+      "stable_hash": "27f80cd75fe4f1045367c80aa05dd23227c8853bee53adc28fcc3f4959892a5a"
+    },
+    {
+      "target_id": "fc6312da7ad945a7",
+      "canonical_name": "django",
+      "canonical_version": "6.0.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 8339381,
+      "size_tier": "large",
+      "stable_hash": "283e844a404d3da0710d1902f377730d384025f2792d5ab5868ed075e179e816"
+    },
+    {
+      "target_id": "5b741f808e63b1b6",
+      "canonical_name": "passeo",
+      "canonical_version": "1.0.5",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 3966,
+      "size_tier": "small",
+      "stable_hash": "28b8e70855422b1b252f8418ce0777450d65113877b18453e7f25926fe92d737"
+    },
+    {
+      "target_id": "11f9678e7ba8c4b5",
+      "canonical_name": "ni-measurementlink-service",
+      "canonical_version": "1.1.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 68816,
+      "size_tier": "small",
+      "stable_hash": "2abcf357640748c53518fc55063516061673df910d2908729463d2b5d0400ebf"
+    },
+    {
+      "target_id": "88657fd67acd25ae",
+      "canonical_name": "capstone",
+      "canonical_version": "4.0.0",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 867298,
+      "size_tier": "medium",
+      "stable_hash": "2ad3de7c9eb6e627863b96a802ad117ba56a31219aff1134598b946b0aef484c"
+    },
+    {
+      "target_id": "0cbf59efac8aa1d2",
+      "canonical_name": "snowflake-connector-python",
+      "canonical_version": "3.18.1",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 800343,
+      "size_tier": "medium",
+      "stable_hash": "2c739800e1b4bf5dc2e7d4966ecb737e3eea656f2be15675c0699361468976f3"
+    },
+    {
+      "target_id": "2a6cee6122ab2dfa",
+      "canonical_name": "gradio",
+      "canonical_version": "4.10.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 16557234,
+      "size_tier": "large",
+      "stable_hash": "2d0823dc530fa3c4f6fe886e5da75a417cb203bf8cd53598138518cfaf20cae6"
+    },
+    {
+      "target_id": "1511165320991b09",
+      "canonical_name": "ujson",
+      "canonical_version": "5.13.0",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 38875,
+      "size_tier": "small",
+      "stable_hash": "2d94c9300b0d80092dd0ab1afbdd659660354e122a04f5a6636632abe9c4bcea"
+    },
+    {
+      "target_id": "e2698859ba7427fd",
+      "canonical_name": "utcp-gql",
+      "canonical_version": "1.1.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 10325,
+      "size_tier": "small",
+      "stable_hash": "2d9bc9a302b5710f33976201be548772b04870924d281397a8bcb18fdbb8f989"
+    },
+    {
+      "target_id": "72f922ac50b7202f",
+      "canonical_name": "sap-xssec",
+      "canonical_version": "4.1.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 23819,
+      "size_tier": "small",
+      "stable_hash": "2e5650aed00bec6ed8601bf3b299a511e9c8d4314d1284d180ac6c1dc1afe3f7"
+    },
+    {
+      "target_id": "0c6daf2b419f7458",
+      "canonical_name": "pyesasky",
+      "canonical_version": "1.4.3",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 4892704,
+      "size_tier": "large",
+      "stable_hash": "2f531ebf2f6d5a3f384f01b27ddd3d2ba1c56c7c5fb7944cc5abab0e81d18913"
+    },
+    {
+      "target_id": "7c0d4d18a602d5bf",
+      "canonical_name": "protobuf",
+      "canonical_version": "4.21.6",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 164995,
+      "size_tier": "small",
+      "stable_hash": "2f6e10e1fd88d8191d52c864964e919b2eb495e18794e5204474f45b0ff0b6c7"
+    },
+    {
+      "target_id": "e89751a75f3742a0",
+      "canonical_name": "django",
+      "canonical_version": "5.2.9",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 8290652,
+      "size_tier": "large",
+      "stable_hash": "2fa79a31fb7a7b166c48e08593fef100309da43598cf1e2884ac0f2989a28051"
+    },
+    {
+      "target_id": "253afdc637415e56",
+      "canonical_name": "virtualenv",
+      "canonical_version": "21.7.13",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 5328680,
+      "size_tier": "large",
+      "stable_hash": "30dd1c150a46819b0f26dc914af5ee013e35b42e4fb11f1ee71aa286f6370f75"
+    },
+    {
+      "target_id": "f7a9369fa7e79c85",
+      "canonical_name": "google-adk",
+      "canonical_version": "1.28.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 2318960,
+      "size_tier": "medium",
+      "stable_hash": "30f7be996ab454fc67f83e3a1f817266ebafccba583dd57bbb9e1442e66f8f05"
+    },
+    {
+      "target_id": "b07de2c534fe01ec",
+      "canonical_name": "keylime",
+      "canonical_version": "7.2.5",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 237196,
+      "size_tier": "medium",
+      "stable_hash": "320f34434aadcceaba4ad0acacaec08bad07d52128322fdfcdf93a738a5d04ca"
+    },
+    {
+      "target_id": "b01d3c48a5612319",
+      "canonical_name": "tornado",
+      "canonical_version": "6.3.3",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 423408,
+      "size_tier": "medium",
+      "stable_hash": "321532521c9e6a0cda3fa34b09a8c79a7ed86213cdd8b7e3fb943ac8d3657156"
+    },
+    {
+      "target_id": "c1f091c5b624846a",
+      "canonical_name": "adyen",
+      "canonical_version": "7.1.0",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 15261,
+      "size_tier": "small",
+      "stable_hash": "3240eb0986352c717b67185f22732f9d29259eb30f612cfa356980346c760484"
+    },
+    {
+      "target_id": "bc9a6f3e1301bf90",
+      "canonical_name": "pyspark",
+      "canonical_version": "2.3.3",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 211921200,
+      "size_tier": "large",
+      "stable_hash": "327fbd21f7e3c0988480d617aa169d73f1c344ede34a5788b3853f187fd50791"
+    },
+    {
+      "target_id": "5d9ada5811e49895",
+      "canonical_name": "materialx",
+      "canonical_version": "1.39.3",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 1550538,
+      "size_tier": "medium",
+      "stable_hash": "33302129246a53fc80a362f9bedee71426d0d65c98d88d54c98fdf4af9c77bc9"
+    },
+    {
+      "target_id": "0695e11eda94ba3a",
+      "canonical_name": "upsonic",
+      "canonical_version": "0.56.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 39882,
+      "size_tier": "small",
+      "stable_hash": "33354ee0ceb0b82f5196d5a7f8188dbf6c5e3ac36fde0649f02f1d083531d8b7"
+    },
+    {
+      "target_id": "e4df8e1a8aed4070",
+      "canonical_name": "salt",
+      "canonical_version": "2019.2.6",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 14576706,
+      "size_tier": "large",
+      "stable_hash": "3360ea7f696d943cae0b1c9c647675b16d6669846e5b180083349b869a19b903"
+    },
+    {
+      "target_id": "3b87057efac80abf",
+      "canonical_name": "jinja2",
+      "canonical_version": "3.1.6",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 134899,
+      "size_tier": "small",
+      "stable_hash": "349c69b641a43b21bfe9590d44adfb1cd08593a64cc7fbca117d24032eeaf60c"
+    },
+    {
+      "target_id": "2b7048f2c77707c5",
+      "canonical_name": "celery",
+      "canonical_version": "2.2.8",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 1502049,
+      "size_tier": "medium",
+      "stable_hash": "37ff11d3582ef3054a6f06912ebd64e4a5ad03e60e4028769de4b4ae1c0b67d1"
+    },
+    {
+      "target_id": "3a46142f48867552",
+      "canonical_name": "ironic",
+      "canonical_version": "29.0.6",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 2320097,
+      "size_tier": "medium",
+      "stable_hash": "382303735a0f5e70b022de346d8c0e5e0dc6c3341af3847abf0f11f54260deea"
+    },
+    {
+      "target_id": "96abf2b779d3f2f7",
+      "canonical_name": "channels",
+      "canonical_version": "3.0.3",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 31790,
+      "size_tier": "small",
+      "stable_hash": "3927db47e3f5b917e77b5bd71b7c46956b9cd0758da5ae8b58f3a96b28b580ea"
+    },
+    {
+      "target_id": "e1f79255ee66dd71",
+      "canonical_name": "apache-airflow",
+      "canonical_version": "2.8.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 12361626,
+      "size_tier": "large",
+      "stable_hash": "39a3bfab4940072237e6264eb997d4b64a2d1fa2f94e57d2b8d8468e3f0b224f"
+    },
+    {
+      "target_id": "3a9ef4d4b8731fc7",
+      "canonical_name": "nova",
+      "canonical_version": "31.3.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 5917789,
+      "size_tier": "large",
+      "stable_hash": "3a12f797bec22d6a4b2403c68b35d37a6aa3155fbf918b649164fa79e730810e"
+    },
+    {
+      "target_id": "a311c1ecea8f078a",
+      "canonical_name": "crawl4ai",
+      "canonical_version": "0.8.8",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 516606,
+      "size_tier": "medium",
+      "stable_hash": "3b02c7029f906436c0a792f6b376431c18502d3e5aa84a56bd3d179a3094ebf5"
+    },
+    {
+      "target_id": "d16f8931cb2b7cb0",
+      "canonical_name": "pycares",
+      "canonical_version": "4.9.0",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 115635,
+      "size_tier": "small",
+      "stable_hash": "3b8ac063ae9ca2b084dd1783d204592e6075a17a4c927d40a01d14615ed3ae50"
+    },
+    {
+      "target_id": "bdaea82b0830515a",
+      "canonical_name": "wagtail",
+      "canonical_version": "7.3.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 6870905,
+      "size_tier": "large",
+      "stable_hash": "3e771fcd07a2e4d41d7444d21013bfd4fd1a125e4afd8ed1a5d7405d0abf1847"
+    },
+    {
+      "target_id": "f305bb031de0d997",
+      "canonical_name": "matrix-synapse",
+      "canonical_version": "1.139.1",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 3922676,
+      "size_tier": "large",
+      "stable_hash": "3f8aa5378f77c71b25cff973dab3a1ebd42dcac746f7e49ed247f61c76ae2af9"
+    },
+    {
+      "target_id": "3e793f67604068eb",
+      "canonical_name": "jubatus",
+      "canonical_version": "1.1.0",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 18471,
+      "size_tier": "small",
+      "stable_hash": "3f96d7b61d8f8aae05890e12ecc4fa542560bf4ca5b6d62879fac68adec62bbb"
+    },
+    {
+      "target_id": "d17461aa16d63eeb",
+      "canonical_name": "ha-mcp",
+      "canonical_version": "7.10.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 934790,
+      "size_tier": "medium",
+      "stable_hash": "40036faa3ba3487547ed605fee1c54e76b741958128d970df168dd9f9d5f7677"
+    },
+    {
+      "target_id": "dd453c928b522f73",
+      "canonical_name": "lollms",
+      "canonical_version": "9.5.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 152171,
+      "size_tier": "small",
+      "stable_hash": "41c4696fb4631037e4be270bb4589f3292ef45b780a3bdf2435fa246d1592322"
+    },
+    {
+      "target_id": "369d83d11cf4ecc3",
+      "canonical_name": "tensorflow-gpu",
+      "canonical_version": "2.4.2",
+      "sampling_cell": "wheel_only|pure=false|req_py=false",
+      "rep_size_bytes": 370758708,
+      "size_tier": "large",
+      "stable_hash": "41f38fc5a26248a28ae7290d5c03d3933d18caed2a1c688d56a058a25c99cf30"
+    },
+    {
+      "target_id": "545dedcd6fd31398",
+      "canonical_name": "django",
+      "canonical_version": "1.4.14",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 7754876,
+      "size_tier": "large",
+      "stable_hash": "42c50d9741eab267451ea1c95b00ee9277f660834aa0d1b8abacfbca878747eb"
+    },
+    {
+      "target_id": "f7d065d970b48713",
+      "canonical_name": "gitpython",
+      "canonical_version": "3.1.53",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 216237,
+      "size_tier": "medium",
+      "stable_hash": "4648da0a032c69cadfa0645d019c80c16ac3f8ec54e1e516f696fd47f039bb59"
+    },
+    {
+      "target_id": "a2c4c8e27cc64e25",
+      "canonical_name": "pgadmin4",
+      "canonical_version": "8.4",
+      "sampling_cell": "wheel_only|pure=true|req_py=false",
+      "rep_size_bytes": 93753054,
+      "size_tier": "large",
+      "stable_hash": "46d35124b00ab20d99a06de7ea323fd69224432a330cf8abaa3c1d9622dd6cd9"
+    },
+    {
+      "target_id": "8e9c98210e254c53",
+      "canonical_name": "django-s3file",
+      "canonical_version": "7.0.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 14235,
+      "size_tier": "small",
+      "stable_hash": "479991fee6b8018bb1397110533f7b03002445f6384358a8feb7c485a7255fca"
+    },
+    {
+      "target_id": "aaa8328885ee252c",
+      "canonical_name": "weblate",
+      "canonical_version": "5.17",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 20102237,
+      "size_tier": "large",
+      "stable_hash": "497058bf8f93ff4e9d594c7fc1a557282a4483e610c8dfcb5b085fc48a828d96"
+    },
+    {
+      "target_id": "3d40c599ba584b40",
+      "canonical_name": "twisted",
+      "canonical_version": "19.10.0",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=false",
+      "rep_size_bytes": 3066298,
+      "size_tier": "medium",
+      "stable_hash": "4aac3694c1ba2357e0cc99f4d009e419c9725895d983d87f1698d53521935006"
+    },
+    {
+      "target_id": "09b6c31c4d17c95a",
+      "canonical_name": "django",
+      "canonical_version": "1.8.4",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 6167091,
+      "size_tier": "large",
+      "stable_hash": "4b5ffe95b3fc14585899b908158d308524dd294b1cad994a7ef9e73731963b20"
+    },
+    {
+      "target_id": "476fb8539be359d0",
+      "canonical_name": "trytond",
+      "canonical_version": "5.0.6",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 647831,
+      "size_tier": "medium",
+      "stable_hash": "4c666fdc536fe248f5c4be26741a5855f6748534ee04dc911ad79dad34724a32"
+    },
+    {
+      "target_id": "4faef8b3ce787755",
+      "canonical_name": "pgadmin4",
+      "canonical_version": "9.10",
+      "sampling_cell": "wheel_only|pure=true|req_py=false",
+      "rep_size_bytes": 123055313,
+      "size_tier": "large",
+      "stable_hash": "4d6804ca438fb624320d2e4497d3f1355e06953b09e6a29c9d235bf2e3a91e42"
+    },
+    {
+      "target_id": "cd59cdd1e8b0ff76",
+      "canonical_name": "django-grappelli",
+      "canonical_version": "2.15.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 2088557,
+      "size_tier": "medium",
+      "stable_hash": "4dbcdf700ea2ea254bd0b28144a9b10e45f96b3887fba8678ba92f4fe4dbe300"
+    },
+    {
+      "target_id": "32a00097d03749a9",
+      "canonical_name": "pygments",
+      "canonical_version": "2.7.4",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 950101,
+      "size_tier": "medium",
+      "stable_hash": "4f9a9e88ac40b74c3d5edd5b32a930e4a0dd75f6613a12e287a35d5db9fe6d45"
+    },
+    {
+      "target_id": "b932aabde200d162",
+      "canonical_name": "manila-ui",
+      "canonical_version": "2.5.1",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=false",
+      "rep_size_bytes": 106350,
+      "size_tier": "small",
+      "stable_hash": "5082e278a79403757d6bb40a3bb265b9f259c69248aa8c4ce4db35d5e7624e0c"
+    },
+    {
+      "target_id": "750bd3f58f1ab5fa",
+      "canonical_name": "changedetection-io",
+      "canonical_version": "0.48.5",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 590847,
+      "size_tier": "medium",
+      "stable_hash": "51a40a7d6cd8eeade2fee33bf7dcdf58349faa3c7dc87850e83ea0e786d4851e"
+    },
+    {
+      "target_id": "baf9c23060f85638",
+      "canonical_name": "biopython",
+      "canonical_version": "1.87",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 2680402,
+      "size_tier": "medium",
+      "stable_hash": "51e826016b58ca53d3ca23e889e3ea71fea67cf7ce1d098191fbbb67dae29af2"
+    },
+    {
+      "target_id": "0e81247f5d5d2fad",
+      "canonical_name": "guake",
+      "canonical_version": "3.8.5",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 111545,
+      "size_tier": "small",
+      "stable_hash": "52798a68f9a6ab039c7d799fb740464406f7450c7e9843b999eb28d67108fc62"
+    },
+    {
+      "target_id": "05a7244cd2783642",
+      "canonical_name": "plone",
+      "canonical_version": "4.0.10",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 1519105,
+      "size_tier": "medium",
+      "stable_hash": "52f17c2ed20de5f0f33763808991d8aab3d34db0e2dc7c2721c00b1ea9f28935"
+    },
+    {
+      "target_id": "ce577a27d03018ec",
+      "canonical_name": "kallithea",
+      "canonical_version": "0.3",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 5339600,
+      "size_tier": "large",
+      "stable_hash": "543fe2a7e0cca2210f1e5baf2dab858f8164028742f1d795825a2969b7420a4d"
+    },
+    {
+      "target_id": "32dd9d6ec0cfc524",
+      "canonical_name": "sentencepiece",
+      "canonical_version": "0.2.1",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 999540,
+      "size_tier": "medium",
+      "stable_hash": "557b09503e6f5eda99595534531bf0903b5ddb6db6494964d33cbd26ad1829c7"
+    },
+    {
+      "target_id": "0aecd6085dee2ddd",
+      "canonical_name": "sigstore",
+      "canonical_version": "3.6.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 86277,
+      "size_tier": "small",
+      "stable_hash": "56e7748a6c68587da708a5d64ee4fe414f452e0e3bfc14cea9d9b8d4ad519e3e"
+    },
+    {
+      "target_id": "76c65081ed52cabe",
+      "canonical_name": "yt-dlp",
+      "canonical_version": "2023.9.24",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 2789049,
+      "size_tier": "medium",
+      "stable_hash": "5919a234922edd035d7a7f9f847d3edc7afa6ffa93d4885c86c42b5b80b26b55"
+    },
+    {
+      "target_id": "720c2fa181b8ebe0",
+      "canonical_name": "geonode",
+      "canonical_version": "4.0.3",
+      "sampling_cell": "wheel_only|pure=true|req_py=true",
+      "rep_size_bytes": 24486362,
+      "size_tier": "large",
+      "stable_hash": "592bbea5a62d430b1bf3cab403b086efab861511b230b495d0a3100a13a91ec9"
+    },
+    {
+      "target_id": "5fc044a40a850790",
+      "canonical_name": "products-atcontenttypes",
+      "canonical_version": "3.0.6",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 328398,
+      "size_tier": "medium",
+      "stable_hash": "596c2ff3fc1fe8932f9e0f3e8a10d6691581f0cbf6e67cd23744984d6ea7ddd4"
+    },
+    {
+      "target_id": "fa2f5b35ac3e7ce6",
+      "canonical_name": "fiona",
+      "canonical_version": "1.10b1",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 437644,
+      "size_tier": "medium",
+      "stable_hash": "59e1d9eac8fb3ebab3bdfe58c8e05543aa99650796d271037a522d8b588dc6f3"
+    },
+    {
+      "target_id": "69983f8c97be282d",
+      "canonical_name": "monai",
+      "canonical_version": "1.6.1rc0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 1336311,
+      "size_tier": "medium",
+      "stable_hash": "5a7d9c949dcbeef6c01246bcd933f4165fe0450f08c21638bd5c5bf1cade0661"
+    },
+    {
+      "target_id": "23489be3429b3604",
+      "canonical_name": "twisted",
+      "canonical_version": "22.2.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 3083832,
+      "size_tier": "medium",
+      "stable_hash": "5ab6be1e157faf26531a102de096e5044977cee293fc8aaffd1d96bf879f0093"
+    },
+    {
+      "target_id": "5e22c68bfe0478b2",
+      "canonical_name": "ethyca-fides",
+      "canonical_version": "2.24.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 2491796,
+      "size_tier": "medium",
+      "stable_hash": "5ac3b6b1ca80f3fff74727fd5dd817003c1986ff2298e62b1be9ce6fa86c4b8e"
+    },
+    {
+      "target_id": "ae51acf024d6f404",
+      "canonical_name": "rasa",
+      "canonical_version": "3.6.21",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 688370,
+      "size_tier": "medium",
+      "stable_hash": "5af5fad2da1464d3d94d0308503f0726260d31cb1e2d515fed30579ad30af0ea"
+    },
+    {
+      "target_id": "570bc0814cc5d2f5",
+      "canonical_name": "paramiko",
+      "canonical_version": "2.4.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 193525,
+      "size_tier": "small",
+      "stable_hash": "5bb9fb937cf8633d720f33d9cf109d887b13e5371fcdb2a537e6f08aa568394e"
+    },
+    {
+      "target_id": "a6a4b36d876bb2ee",
+      "canonical_name": "enrocrypt",
+      "canonical_version": "1.1.4",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 8874,
+      "size_tier": "small",
+      "stable_hash": "5c5f65b296f85e48e2dadb60eccea45d5e49eb8a3a27c746563f077cbb8b18c4"
+    },
+    {
+      "target_id": "0005c303770b3b7a",
+      "canonical_name": "jupyter-server",
+      "canonical_version": "2.11.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 380005,
+      "size_tier": "medium",
+      "stable_hash": "5d96a37276b1c61d25b12b5218d56160c91ce51b8fc987c1bb171ea9f8fa2dbd"
+    },
+    {
+      "target_id": "927e9261d1264b80",
+      "canonical_name": "oslo-utils",
+      "canonical_version": "4.10.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 101096,
+      "size_tier": "small",
+      "stable_hash": "5db8df8177fb5395c0ddf9e102f5d11e06a6705b5afeed74cb09d996c03b68d6"
+    },
+    {
+      "target_id": "ee6448aacf909fb7",
+      "canonical_name": "arize-phoenix",
+      "canonical_version": "15.7.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 4819044,
+      "size_tier": "large",
+      "stable_hash": "5e5210784c794f0529777a2bedf06692e3ffdfae548717d21b7228d69a12a876"
+    },
+    {
+      "target_id": "1d387c0da6d41e0e",
+      "canonical_name": "keyring",
+      "canonical_version": "0.10",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 61941,
+      "size_tier": "small",
+      "stable_hash": "5ec4429e8f57e312729549c0a496728086c7e6a003a5c84901b955c4b10b60ef"
+    },
+    {
+      "target_id": "dd308b40a609d178",
+      "canonical_name": "langgraph-checkpoint-sqlite",
+      "canonical_version": "3.1.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 41844,
+      "size_tier": "small",
+      "stable_hash": "5f9e71f6dc5847f012b6d5b7b81fa0cd5eb1577ae6e73285963fedfa12e1f7f1"
+    },
+    {
+      "target_id": "30e20bef9d6fca6d",
+      "canonical_name": "tensorflow-cpu",
+      "canonical_version": "2.9.1",
+      "sampling_cell": "wheel_only|pure=false|req_py=true",
+      "rep_size_bytes": 207428587,
+      "size_tier": "large",
+      "stable_hash": "5ff8ee9b0a34b775906ec9eb6f715a0a7a205f47bc6f856da4871ae945518984"
+    },
+    {
+      "target_id": "1a779c43726dc975",
+      "canonical_name": "linuxfabrik-lib",
+      "canonical_version": "4.2.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 152753,
+      "size_tier": "small",
+      "stable_hash": "6196f81fe013836a57c4970a0bae0b01f660c694f977f914216d80527e8eed45"
+    },
+    {
+      "target_id": "c43048797fb41a40",
+      "canonical_name": "pycti",
+      "canonical_version": "6.9.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 191525,
+      "size_tier": "small",
+      "stable_hash": "620484347ed97c5991459d1bf7aaf39191d4d6c06ee0a606e233fab3ad111bea"
+    },
+    {
+      "target_id": "298fc3766117a80c",
+      "canonical_name": "docassemble",
+      "canonical_version": "1.2.65",
+      "sampling_cell": "sdist_only|pure=false|req_py=true",
+      "rep_size_bytes": 1493,
+      "size_tier": "small",
+      "stable_hash": "627b98ec99ceb520479efbca67ece94b6ccc15369334c161679a9b768018d55e"
+    },
+    {
+      "target_id": "0b71f143e07de2f5",
+      "canonical_name": "thrift",
+      "canonical_version": "0.24.0",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=false",
+      "rep_size_bytes": 69228,
+      "size_tier": "small",
+      "stable_hash": "648c46baa9fccbec257e3f28958e793ccac95d16326dca819f1b9b0676d7b8f9"
+    },
+    {
+      "target_id": "ed9cea16101ccc72",
+      "canonical_name": "keras",
+      "canonical_version": "3.12.3",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 1131880,
+      "size_tier": "medium",
+      "stable_hash": "64e03e83b0464c47ecf4c9948b9b8daa07d557e09c998fe073ada60c0d19d8fc"
+    },
+    {
+      "target_id": "240b2b195102dac7",
+      "canonical_name": "neutron",
+      "canonical_version": "13.0.3",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 3250993,
+      "size_tier": "medium",
+      "stable_hash": "6525c1047ffcea7353c4461e549f8a7149fd02f4b8913391b12718452171fec8"
+    },
+    {
+      "target_id": "2500b31ccf8205a1",
+      "canonical_name": "sagemaker",
+      "canonical_version": "3.2.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 11246,
+      "size_tier": "small",
+      "stable_hash": "653c5b284ec4125f78caab2267fa1236ef4378c7e0cc220e7f47c609b19cf87e"
+    },
+    {
+      "target_id": "99efff001d78100b",
+      "canonical_name": "open-webui",
+      "canonical_version": "0.6.19",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 54132196,
+      "size_tier": "large",
+      "stable_hash": "6545260462944e9f6d0d6a4edd58fd3a6bb2f02b6644fac3e4975dda00ec831b"
+    },
+    {
+      "target_id": "124467e8ceca5328",
+      "canonical_name": "magnum",
+      "canonical_version": "15.0.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 964860,
+      "size_tier": "medium",
+      "stable_hash": "65cfa4bba4efe7890961a85917fa4c38d06740d83e8768b9ca8f2853c768b04f"
+    },
+    {
+      "target_id": "047e95ecfdc4543b",
+      "canonical_name": "copyparty",
+      "canonical_version": "1.20.9",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 1199991,
+      "size_tier": "medium",
+      "stable_hash": "66cde8c4fd07e422311a18b3c6f1bb4c28e6925c753ac6e569d19da1b508a422"
+    },
+    {
+      "target_id": "2c575a8e64cde3af",
+      "canonical_name": "jupyterlite-core",
+      "canonical_version": "0.4.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 14684583,
+      "size_tier": "large",
+      "stable_hash": "66fac6ebc525dcb43de277c6271338027ab7fdefd70de9b97a389ca5140940fc"
+    },
+    {
+      "target_id": "0b025668494c40db",
+      "canonical_name": "pypdf",
+      "canonical_version": "6.7.4",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 331496,
+      "size_tier": "medium",
+      "stable_hash": "6942142d704ca42402a1f0a76903f9483de373cb9f7438837796e4a835ffabcb"
+    },
+    {
+      "target_id": "6d496d6639dcbf27",
+      "canonical_name": "pytorch-lightning",
+      "canonical_version": "2.3.3",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 622981,
+      "size_tier": "medium",
+      "stable_hash": "6a669886d58d0eb1a3d7155a634d91d475186e50e6699db388c431d4ba59253a"
+    },
+    {
+      "target_id": "2b46bc186211edd8",
+      "canonical_name": "starlite",
+      "canonical_version": "1.51.16",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 236663,
+      "size_tier": "medium",
+      "stable_hash": "6bdbb84d18758ddd39691d040cd8fc917de45d637db21e3f540a5f1d12fd5dd3"
+    },
+    {
+      "target_id": "9a14a95319d5e93f",
+      "canonical_name": "salt",
+      "canonical_version": "3004.2",
+      "sampling_cell": "sdist_only|pure=false|req_py=true",
+      "rep_size_bytes": 17685127,
+      "size_tier": "large",
+      "stable_hash": "6c37d98dd498e688488caee376635f86b9b76b02909c549f54886e5b5dcef984"
+    },
+    {
+      "target_id": "c338c8d8e38b1f8c",
+      "canonical_name": "clauster",
+      "canonical_version": "0.2.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 236307,
+      "size_tier": "medium",
+      "stable_hash": "6cd5f3d1b8181c9cbeeb37dca586949e1f7f912698d335d01ba99f08bff299e3"
+    },
+    {
+      "target_id": "bc71444a8ce18e8f",
+      "canonical_name": "mindsdb",
+      "canonical_version": "22.11.4.3",
+      "sampling_cell": "sdist_only|pure=false|req_py=true",
+      "rep_size_bytes": 1348263,
+      "size_tier": "medium",
+      "stable_hash": "6dd525f841a3ca55c6e98511b65388b453980f78512225e3271232e707de0340"
+    },
+    {
+      "target_id": "a70d4ba69dc49705",
+      "canonical_name": "pyload-ng",
+      "canonical_version": "0.5.0b3.dev40",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 1252431,
+      "size_tier": "medium",
+      "stable_hash": "6e582fe6354934e2f9781ce9ef131c4b39a35d5332c3a26a1532ffe646d8831e"
+    },
+    {
+      "target_id": "2fd9d6de8302a368",
+      "canonical_name": "ansible",
+      "canonical_version": "1.6.6",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 650845,
+      "size_tier": "medium",
+      "stable_hash": "707689fa3a55d215d3e1a9f32d1271da09c9e5a901e8dadbaf11121a8eb26290"
+    },
+    {
+      "target_id": "7c4e61ef94443415",
+      "canonical_name": "gerapy",
+      "canonical_version": "0.9.3",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 34194,
+      "size_tier": "small",
+      "stable_hash": "70a62cd0833122f38077b279a96fd4a6770bdb217c677425b473987b7967f322"
+    },
+    {
+      "target_id": "d5d70a6bfc57e1a3",
+      "canonical_name": "jw-util",
+      "canonical_version": "2.3",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 16177,
+      "size_tier": "small",
+      "stable_hash": "70ea69cd911f63dff79e8114fd76eb72964752827b49ba11bf7cdcaabb5bc8c0"
+    },
+    {
+      "target_id": "4a8f41cc4a05bcb2",
+      "canonical_name": "vantage6-node",
+      "canonical_version": "4.0.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 46078,
+      "size_tier": "small",
+      "stable_hash": "70f787f203db603fc44f462491597981ad552e9f73fb00889708742d405444fa"
+    },
+    {
+      "target_id": "3866170544862d8e",
+      "canonical_name": "aodh",
+      "canonical_version": "6.0.1",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=false",
+      "rep_size_bytes": 201891,
+      "size_tier": "small",
+      "stable_hash": "71ee27b0e8ef96f017f1b5979a4cf9d1a81f004aa763632273b3b874d0c7851f"
+    },
+    {
+      "target_id": "8553b6c4ba433617",
+      "canonical_name": "kafka-python",
+      "canonical_version": "2.3.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 326623,
+      "size_tier": "medium",
+      "stable_hash": "72c37262c296abddfd054d48887d4fe3810275282a0c70bae0bf128a0d6cc12c"
+    },
+    {
+      "target_id": "4ad5b7e85df956ea",
+      "canonical_name": "bottle",
+      "canonical_version": "0.12.20",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 74235,
+      "size_tier": "small",
+      "stable_hash": "74026c86f9e3195ce0ac9fa6c065defc4e645f681ccd74b3bb1d10c16d0c2686"
+    },
+    {
+      "target_id": "fc2e111ee7f1412a",
+      "canonical_name": "bikeshed",
+      "canonical_version": "3.0.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 8676615,
+      "size_tier": "large",
+      "stable_hash": "7492a99482a6a891de77e06e9356406cdfd1694d0f3257d6b87285f66dfd2ebe"
+    },
+    {
+      "target_id": "9711895c2e4cdc00",
+      "canonical_name": "django",
+      "canonical_version": "3.1.6",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 7834188,
+      "size_tier": "large",
+      "stable_hash": "74b9d4c74408ef4c27e029e16ee1250481fa8aac5cc12fb311fd93bbb86a0a94"
+    },
+    {
+      "target_id": "73718e0ff138f427",
+      "canonical_name": "ansible",
+      "canonical_version": "12.2.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 51095490,
+      "size_tier": "large",
+      "stable_hash": "75a4f7748a2e2bc1e23bfd1958ee6bb6ea068ea080d2acc6d806dc100b0b34ea"
+    },
+    {
+      "target_id": "6c4c68fe40619e8e",
+      "canonical_name": "changedetection-io",
+      "canonical_version": "0.53.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 2597480,
+      "size_tier": "medium",
+      "stable_hash": "75f9c9fcce7862f71a276ed7c6292908cd7a63a4d08872e0d4baefe04c7aa46d"
+    },
+    {
+      "target_id": "d9d8cda0a76f35fa",
+      "canonical_name": "django",
+      "canonical_version": "2.2.22",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 7466871,
+      "size_tier": "large",
+      "stable_hash": "765a7543a3ea457724a2e948c9271acff210143816a8bf7041cf90dbded34de7"
+    },
+    {
+      "target_id": "f6ca944683df0e25",
+      "canonical_name": "redshift-connector",
+      "canonical_version": "2.1.14",
+      "sampling_cell": "wheel_only|pure=true|req_py=true",
+      "rep_size_bytes": 157063,
+      "size_tier": "small",
+      "stable_hash": "768fbd465b95c7549da5d82bd58adfe17ce90a5998416f7e04fc6bd49543e025"
+    },
+    {
+      "target_id": "c1296f2c6cb7ca25",
+      "canonical_name": "trytond",
+      "canonical_version": "7.4.21",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 1034040,
+      "size_tier": "medium",
+      "stable_hash": "76e42874f9f8b14c8055c47116cb66afb94f63d3bdd138b073350e0c1a85171f"
+    },
+    {
+      "target_id": "b9fd8717ebdc08bd",
+      "canonical_name": "salt",
+      "canonical_version": "2015.8.8",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 6982904,
+      "size_tier": "large",
+      "stable_hash": "76ee49ccb14589f4bc0ce675af4731ef88d6e489f0ecf8e8d129581d98ae2313"
+    },
+    {
+      "target_id": "c0a8677b0216f85f",
+      "canonical_name": "cryptography",
+      "canonical_version": "3.2.1",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 540994,
+      "size_tier": "medium",
+      "stable_hash": "79186aef1cf902b54c0bc7ae70e7cc0424c47823440977b3bb4d45f356eb1cc9"
+    },
+    {
+      "target_id": "bcf2d3f189a9b0e9",
+      "canonical_name": "plone-namedfile",
+      "canonical_version": "5.6.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 142601,
+      "size_tier": "small",
+      "stable_hash": "791b00578f5f073c4fb9274635aa1041bb9073e25e4af05735db9765ea76cf53"
+    },
+    {
+      "target_id": "b3ec28024b09f8b2",
+      "canonical_name": "pyjwt",
+      "canonical_version": "2.12.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 29700,
+      "size_tier": "small",
+      "stable_hash": "79c86297663534aef6762b5b84f4d8968891307ba9a4e71da6e7ea669a808123"
+    },
+    {
+      "target_id": "6d58debf7f2acce7",
+      "canonical_name": "pretix",
+      "canonical_version": "2025.10.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 34299216,
+      "size_tier": "large",
+      "stable_hash": "79d521bbb6d904803050551d5c2515fc0794244f3aaf7f6a366f4c65734a0ead"
+    },
+    {
+      "target_id": "d1e76f0d1bd9f8f5",
+      "canonical_name": "mareforma",
+      "canonical_version": "0.3.8",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 360586,
+      "size_tier": "medium",
+      "stable_hash": "7af96a501c210e4e62c526855431fd5bf2b86d3fdced18cfdfb846fd39c626fa"
+    },
+    {
+      "target_id": "d88017dbc14ea332",
+      "canonical_name": "apache-superset",
+      "canonical_version": "6.0.0",
+      "sampling_cell": "sdist_only|pure=false|req_py=true",
+      "rep_size_bytes": 47173065,
+      "size_tier": "large",
+      "stable_hash": "7c82ebfdcadde1038b1026f17397b7f48963246f62d8b81091aad29002141909"
+    },
+    {
+      "target_id": "fc2c39346db460c3",
+      "canonical_name": "easybuild",
+      "canonical_version": "4.1.2",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 10524,
+      "size_tier": "small",
+      "stable_hash": "7d0d9d482ff66e1afa33aea92189d1fe01a3d3a573f1e0fc24c27a33aae50c57"
+    },
+    {
+      "target_id": "7cbe18eb70f718c6",
+      "canonical_name": "django",
+      "canonical_version": "4.2.5",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 7990309,
+      "size_tier": "large",
+      "stable_hash": "7ea1c986ca5c926f5149b8af56a37dc12864f20386cec2a546d25601cc748e37"
+    },
+    {
+      "target_id": "9c55f77708618d3c",
+      "canonical_name": "apache-airflow",
+      "canonical_version": "2.0.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 3954696,
+      "size_tier": "large",
+      "stable_hash": "7ff0a6643eef33c83f9879817b2033478628adbea617755b2d35d523e561bc27"
+    },
+    {
+      "target_id": "28eacca4f6c4417e",
+      "canonical_name": "open-webui",
+      "canonical_version": "0.4.7",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 49816153,
+      "size_tier": "large",
+      "stable_hash": "80372745df6aabdf52a41df6bcb8e3c9a40a0d6e9cf3b2e4f82145b1b969646a"
+    },
+    {
+      "target_id": "9640c82cc3ea7907",
+      "canonical_name": "pyopenssl",
+      "canonical_version": "26.0.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 57969,
+      "size_tier": "small",
+      "stable_hash": "8062e23180c8d970f30dace826d6ba783001b0b6a827bbbf4ca67b97d58a7e6b"
+    },
+    {
+      "target_id": "ec9ab701554d3af4",
+      "canonical_name": "joserfc",
+      "canonical_version": "1.4.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 66435,
+      "size_tier": "small",
+      "stable_hash": "806f6238126bce76bf87565f16a7d097d6a0c1162678ed0d3fea1dc23d6001af"
+    },
+    {
+      "target_id": "714399f3c94e99e1",
+      "canonical_name": "nova",
+      "canonical_version": "18.2.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 5987056,
+      "size_tier": "large",
+      "stable_hash": "818dc0a3e4fc175b672c8c117ca3a4b25b0d4b65fd96cb53b94dfa4f796c9e10"
+    },
+    {
+      "target_id": "62d18c1904c1466f",
+      "canonical_name": "apache-iotdb",
+      "canonical_version": "2.0.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 109030,
+      "size_tier": "small",
+      "stable_hash": "82a38110e5e6ff3c759158065c50a96eed9b1899d78453eb863442a1ab876452"
+    },
+    {
+      "target_id": "a9064aaaafc71e8a",
+      "canonical_name": "ethyca-fides",
+      "canonical_version": "2.50.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 3848712,
+      "size_tier": "medium",
+      "stable_hash": "83970bf139d92f9dcbe7e39bf79be963bfd7154c052b895a43387b14854489d0"
+    },
+    {
+      "target_id": "bdc251b3357d0957",
+      "canonical_name": "mpxj",
+      "canonical_version": "13.5.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 26157723,
+      "size_tier": "large",
+      "stable_hash": "83dcdbc70911f7357fcb4329c095b1957f2340584a39c94af91ec494bc00c7f9"
+    },
+    {
+      "target_id": "6ec0537e40428b1e",
+      "canonical_name": "ddtrace",
+      "canonical_version": "4.8.2",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 2282984,
+      "size_tier": "medium",
+      "stable_hash": "847ed13b438b0d54be706fdad5f9b9393ad628cfb30f0507c7b9a18f90e94508"
+    },
+    {
+      "target_id": "6eb3a2489ba4a720",
+      "canonical_name": "borgbackup",
+      "canonical_version": "1.4.5",
+      "sampling_cell": "sdist_only|pure=false|req_py=true",
+      "rep_size_bytes": 4034652,
+      "size_tier": "large",
+      "stable_hash": "8489ee7310cd3e22a8d5f91a99a014c9e07d8dabdb7b2ff2515c4dcbe68aeb57"
+    },
+    {
+      "target_id": "66f14a91b3fa9037",
+      "canonical_name": "khoj-assistant",
+      "canonical_version": "1.14.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 3006352,
+      "size_tier": "medium",
+      "stable_hash": "84f754563e95259d58779366a256984871ace0f2ef559ac519ecc96a2e8b82e2"
+    },
+    {
+      "target_id": "8335030482fab574",
+      "canonical_name": "apache-airflow-providers-common-sql",
+      "canonical_version": "1.24.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 42485,
+      "size_tier": "small",
+      "stable_hash": "85ae9dce0b6abc88a6cc5509e4547d60b56c43ca61733d4afca142780955052b"
+    },
+    {
+      "target_id": "7de978ee702bb6b2",
+      "canonical_name": "rucio",
+      "canonical_version": "41.0.0rc1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 1172470,
+      "size_tier": "medium",
+      "stable_hash": "860de99b1e913de7eea2db60b5ab04d80ca3bb7d6e3988f6967cfa71b2cd12cf"
+    },
+    {
+      "target_id": "0c400f97419e2e4a",
+      "canonical_name": "utcp-cli",
+      "canonical_version": "1.1.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 16290,
+      "size_tier": "small",
+      "stable_hash": "8671576aa71350467f7f6c81eb87295e3d06eef50709ef3568906ffe1b3b9638"
+    },
+    {
+      "target_id": "c140b0ed42b09168",
+      "canonical_name": "products-cmfplone",
+      "canonical_version": "4.1rc3",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 1515460,
+      "size_tier": "medium",
+      "stable_hash": "8675d7fb72ea2807484f89515d4601daf63ab05c3e724fde9cc9118a3ecfd2fe"
+    },
+    {
+      "target_id": "54d561cb6e603f23",
+      "canonical_name": "langchain-core",
+      "canonical_version": "1.2.22",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 506829,
+      "size_tier": "medium",
+      "stable_hash": "86e0ec558927415d20582edbccb0e05f947648dfaf2d521ee0810a1a4c1847fb"
+    },
+    {
+      "target_id": "df6ab6ab46256ebf",
+      "canonical_name": "langroid",
+      "canonical_version": "0.65.3",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 391089,
+      "size_tier": "medium",
+      "stable_hash": "8741f2383f178bdd9760d53cbfc475b1a31679bf2f92239a37db698b5636fa4b"
+    },
+    {
+      "target_id": "6597cb7bd074bdd3",
+      "canonical_name": "crawl4ai",
+      "canonical_version": "0.9.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 499084,
+      "size_tier": "medium",
+      "stable_hash": "87739d217ec52fc13136f472a84856a20f9ba886419dfdf2d5e5abf8b813069f"
+    },
+    {
+      "target_id": "f30380a0932e2399",
+      "canonical_name": "django",
+      "canonical_version": "2.0.3",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 7116284,
+      "size_tier": "large",
+      "stable_hash": "87c6e0978e0c246f4e600fc0f19513689429589bd67a519f1a88fe72b853004e"
+    },
+    {
+      "target_id": "10757187ae3778ee",
+      "canonical_name": "ethyca-fides",
+      "canonical_version": "2.84.5",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 6609805,
+      "size_tier": "large",
+      "stable_hash": "8a15eda8aebee9a479ab975afb2249005e616f2ac62dc29af5becde12e95a1f1"
+    },
+    {
+      "target_id": "40a711095a1d7dc2",
+      "canonical_name": "waitress",
+      "canonical_version": "2.1.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 57741,
+      "size_tier": "small",
+      "stable_hash": "8a367406a7fd62b5fd5664751b8059faba1877b7573d8b18fcbddd305192448b"
+    },
+    {
+      "target_id": "7ef597d7007175bd",
+      "canonical_name": "nltk",
+      "canonical_version": "3.4.5",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 1450555,
+      "size_tier": "medium",
+      "stable_hash": "8abb04d638cf03fd3f466838f5878969f80ff47bb281d667784c4ca4173cbac2"
+    },
+    {
+      "target_id": "f6e58feb797c8822",
+      "canonical_name": "trytond",
+      "canonical_version": "2.2.4",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 403611,
+      "size_tier": "medium",
+      "stable_hash": "8c320bc253fbd995c549dd66d1bbff877155b2ed8eb23a7e9eccd4c7e7f83bb8"
+    },
+    {
+      "target_id": "0aaf819dc1201c65",
+      "canonical_name": "weblate",
+      "canonical_version": "5.15",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 69060192,
+      "size_tier": "large",
+      "stable_hash": "8c6e31d14701b93e57ba98386b8f141bcc6e25b8bc09e9805038dd0b1217accf"
+    },
+    {
+      "target_id": "effe423632c87710",
+      "canonical_name": "pyfory",
+      "canonical_version": "0.12.3",
+      "sampling_cell": "wheel_only|pure=false|req_py=false",
+      "rep_size_bytes": 671895,
+      "size_tier": "medium",
+      "stable_hash": "8c7625e683de43d41603825141b4a5a4db2f8dddc4b9688f7d0c2727c51e26f4"
+    },
+    {
+      "target_id": "098e230754edee2f",
+      "canonical_name": "feedparser",
+      "canonical_version": "5.1.2",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 199404,
+      "size_tier": "small",
+      "stable_hash": "8d49bc6fbeea2ea547b7ff790f13477b68358722c4c42952772cd923d2c00f96"
+    },
+    {
+      "target_id": "6c3aadbded343109",
+      "canonical_name": "txaws",
+      "canonical_version": "0.4.0",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=false",
+      "rep_size_bytes": 185417,
+      "size_tier": "small",
+      "stable_hash": "8d915d22d43874ef891dac416282a2b991bef5239b11641c00ed6d5b3c53a36b"
+    },
+    {
+      "target_id": "8ea5bce7a125dfcf",
+      "canonical_name": "pyspark",
+      "canonical_version": "3.5.2",
+      "sampling_cell": "sdist_only|pure=false|req_py=true",
+      "rep_size_bytes": 317276210,
+      "size_tier": "large",
+      "stable_hash": "8f3bc4a0c4af5ca997b6b36b9d40cdd55a9b78e37be8fb005a11088f5a8a39f9"
+    },
+    {
+      "target_id": "3c932f9ac60c7472",
+      "canonical_name": "tensorflow-cpu",
+      "canonical_version": "2.4.0",
+      "sampling_cell": "wheel_only|pure=false|req_py=false",
+      "rep_size_bytes": 144456564,
+      "size_tier": "large",
+      "stable_hash": "90c64802924f2107615cc6b5b98a8dcbcf7ddb61cb9dbf4fb29fd39db194c0d1"
+    },
+    {
+      "target_id": "ee13da8a31d4da74",
+      "canonical_name": "openexr",
+      "canonical_version": "3.3.7",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 675055,
+      "size_tier": "medium",
+      "stable_hash": "90ca242fe62309ff131e852278352e0d8235fd0aac6f9adb1e16ca24c44aa3fc"
+    },
+    {
+      "target_id": "72ed58f2887aeba5",
+      "canonical_name": "cryptography",
+      "canonical_version": "3.2",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 540815,
+      "size_tier": "medium",
+      "stable_hash": "91bdc03562f15d9ecdf9413fca749f438bbd48e2b0a8f45e6908cd2ce4ebb56b"
+    },
+    {
+      "target_id": "a7f1668ccc36c5b0",
+      "canonical_name": "django",
+      "canonical_version": "1.6.6",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 6645456,
+      "size_tier": "large",
+      "stable_hash": "924c1abea7b8656ff6beb71b6dbd6aee88edaceec3bb686cc2abcafbacc8f9a7"
+    },
+    {
+      "target_id": "3e2bc28e613a7594",
+      "canonical_name": "bleach",
+      "canonical_version": "3.1.4",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 151533,
+      "size_tier": "small",
+      "stable_hash": "92c311a35aa2d20302b40ef7e45900e5085307259338c2ebfd40746b9ff2d2a1"
+    },
+    {
+      "target_id": "b6a08cd1972d7f8e",
+      "canonical_name": "pheonixappapi",
+      "canonical_version": "0.2.5",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 113634,
+      "size_tier": "small",
+      "stable_hash": "937a2bb18425fd4e70dc1db3bb6c8e9f9dc8892a6ec19aca818ef918f3d5e782"
+    },
+    {
+      "target_id": "961b020cd5f296e4",
+      "canonical_name": "salt",
+      "canonical_version": "2016.11.4",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 9360198,
+      "size_tier": "large",
+      "stable_hash": "94858105fde2b95ab3dfd4b45506fac79c867d39fae83aabac2ef045150c30e4"
+    },
+    {
+      "target_id": "c8f0249792d6e50f",
+      "canonical_name": "neutron",
+      "canonical_version": "28.0.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 4444738,
+      "size_tier": "large",
+      "stable_hash": "948b942bf4a729a31f423bddfbee949522092df5d8c396145a97dfbb6910d445"
+    },
+    {
+      "target_id": "80feb9ee34318db3",
+      "canonical_name": "hyper-bump-it",
+      "canonical_version": "0.5.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 36876,
+      "size_tier": "small",
+      "stable_hash": "95855241c0d5d2dfddc0c6b40958fb0d45bdcf33072c7d1c01fef554ef3c1d2e"
+    },
+    {
+      "target_id": "6bb03e8eb1073f96",
+      "canonical_name": "lollms",
+      "canonical_version": "2.1.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 518937,
+      "size_tier": "medium",
+      "stable_hash": "965f490b6c3344a2678c40afe393014d1649f11c4388fc8da60ecc965f67189a"
+    },
+    {
+      "target_id": "9b9790f11a738e3a",
+      "canonical_name": "apache-airflow",
+      "canonical_version": "2.6.2rc1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 11460397,
+      "size_tier": "large",
+      "stable_hash": "971eb9491a81d1af1d1f7fc561939e0276cfac3b2756f37581cb3aa1919359ff"
+    },
+    {
+      "target_id": "5fbb56f189dbce35",
+      "canonical_name": "paramiko",
+      "canonical_version": "2.9.3",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 210517,
+      "size_tier": "small",
+      "stable_hash": "97740c699cba7e25a5cfb9eeb6482aec6d7dc2b4c7b88ba139f6ef850b1995b3"
+    },
+    {
+      "target_id": "c0a531e657fbea8d",
+      "canonical_name": "ansible-core",
+      "canonical_version": "2.16.13rc1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 2253534,
+      "size_tier": "medium",
+      "stable_hash": "97b5ad104f94b7249b2598c92b99ae081d775388fa3066737e2faeebea402e04"
+    },
+    {
+      "target_id": "ea5a6b8a8f351097",
+      "canonical_name": "magic-wormhole",
+      "canonical_version": "0.24.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 213579,
+      "size_tier": "small",
+      "stable_hash": "98b181229160d89851fd7948c867e7feee6ba587a8bfdd55d3e6b715caaf2e4e"
+    },
+    {
+      "target_id": "ff8d094dd5758814",
+      "canonical_name": "mcp-server-git",
+      "canonical_version": "2026.1.14",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 10418,
+      "size_tier": "small",
+      "stable_hash": "99d67ee39561c6b32d9aeda8b5cafdcd0580001d52cf4e8a6168781457446da5"
+    },
+    {
+      "target_id": "e981c4a5360e93d1",
+      "canonical_name": "flexible-graphrag",
+      "canonical_version": "0.8.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 889868,
+      "size_tier": "medium",
+      "stable_hash": "9b551f848a48d2c642bc2fa1218fd7d96d574ca9e11574223c673e5b1509825f"
+    },
+    {
+      "target_id": "250ce5db31143822",
+      "canonical_name": "pycti",
+      "canonical_version": "6.8.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 186117,
+      "size_tier": "small",
+      "stable_hash": "9b5e5e030455081f439561adbb613de3c90bc9e1c2f64904767dc28c8b4c1c74"
+    },
+    {
+      "target_id": "3b7fafe92ce72879",
+      "canonical_name": "ipython",
+      "canonical_version": "3.2.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 3419893,
+      "size_tier": "medium",
+      "stable_hash": "9c4e5790e4de4a4c9f3c593c3bcb0425fed2d20418bb46f1e63151e91d32614a"
+    },
+    {
+      "target_id": "1f7c0686c99e866c",
+      "canonical_name": "ray",
+      "canonical_version": "2.55.0",
+      "sampling_cell": "wheel_only|pure=false|req_py=true",
+      "rep_size_bytes": 27865785,
+      "size_tier": "large",
+      "stable_hash": "9c96c2b1731e088e07857270ac7d67b323f79d51d5b598a8d924caedea2af910"
+    },
+    {
+      "target_id": "dd04fd42b320aaf3",
+      "canonical_name": "open-webui",
+      "canonical_version": "0.6.6",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 53681650,
+      "size_tier": "large",
+      "stable_hash": "9cac13cbf1f39131073a9402c081dfe501e8deb3ccea23a5c3a7c4f1cd1a68e6"
+    },
+    {
+      "target_id": "3de9d1cd7a854861",
+      "canonical_name": "ansible",
+      "canonical_version": "2.9.6",
+      "sampling_cell": "sdist_only|pure=false|req_py=true",
+      "rep_size_bytes": 14201258,
+      "size_tier": "large",
+      "stable_hash": "9d1ae7991c9162a0733507ee0225f6ca90cc46cad907c52b02b5b7bfc4980a30"
+    },
+    {
+      "target_id": "2fae66c5de43628e",
+      "canonical_name": "brotlicffi",
+      "canonical_version": "1.2.1.0",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 342676,
+      "size_tier": "medium",
+      "stable_hash": "9d81942773006da3878d3365be0e6ec63553034703a216646b2ff68ac9d1ea09"
+    },
+    {
+      "target_id": "0ed7ba2f9068cb58",
+      "canonical_name": "mayan-edms",
+      "canonical_version": "4.9.7",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 5174836,
+      "size_tier": "large",
+      "stable_hash": "9f286ac3753eefc709b8cd6003592d4eaa6bb54decaee713d7253dff5ca57769"
+    },
+    {
+      "target_id": "bf4daaf0ab42011e",
+      "canonical_name": "starlette",
+      "canonical_version": "1.0.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 72802,
+      "size_tier": "small",
+      "stable_hash": "a058b1931e3b5c667477cac906a46af405b69eb50a318cf18c26e60930db1d6a"
+    },
+    {
+      "target_id": "4d965acbac9896b1",
+      "canonical_name": "rsa",
+      "canonical_version": "4.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 22936,
+      "size_tier": "small",
+      "stable_hash": "a0ff966c204615cfac6d08082207603be68868c22b5ef2e29a08c0079c4ecd97"
+    },
+    {
+      "target_id": "9220790d346c38f2",
+      "canonical_name": "gerapy",
+      "canonical_version": "0.9.8",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 34587,
+      "size_tier": "small",
+      "stable_hash": "a10870c313e95e1a161c6eff00fb9d060c02915486523804f483f890ddbe4bfb"
+    },
+    {
+      "target_id": "acb6682f13519fe4",
+      "canonical_name": "plone-rest",
+      "canonical_version": "3.0.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 107393,
+      "size_tier": "small",
+      "stable_hash": "a1adea8aed0f148c841876e0572fa30a6237aca42302f094ec59f47333f2259d"
+    },
+    {
+      "target_id": "5bbfa968bc0cfab7",
+      "canonical_name": "ipython",
+      "canonical_version": "8.10.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 784263,
+      "size_tier": "medium",
+      "stable_hash": "a2669403ac222cf5b9c954126aed41d462e60f57ba46ec4e6da54da0dc2a6e3e"
+    },
+    {
+      "target_id": "95c87c54185c94de",
+      "canonical_name": "pyarrow",
+      "canonical_version": "0.15.0",
+      "sampling_cell": "wheel_only|pure=false|req_py=false",
+      "rep_size_bytes": 17145274,
+      "size_tier": "large",
+      "stable_hash": "a38b40072ce3cf0f3c7187973878fba57adee7d107a4af2c6bb4ea57ecceec55"
+    },
+    {
+      "target_id": "b97ca6130d9ff05f",
+      "canonical_name": "uv",
+      "canonical_version": "0.13.4",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 7482486,
+      "size_tier": "large",
+      "stable_hash": "a3a1b3fd8a54810de1d855707654de9fcdcbf067da1d52151468507cb203c929"
+    },
+    {
+      "target_id": "7bb1c624bd5d77d7",
+      "canonical_name": "langchain",
+      "canonical_version": "0.0.195",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 632770,
+      "size_tier": "medium",
+      "stable_hash": "a3ec57f19ef37480c9e377e87c615b20b16c5ba133cfca2164269b9fdcb0a90f"
+    },
+    {
+      "target_id": "1d96279cf32bcee8",
+      "canonical_name": "thefuck",
+      "canonical_version": "3.31",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 85523,
+      "size_tier": "small",
+      "stable_hash": "a4a9facb01c8b9e18004ecc0a3a8d1ef8db5b6ca855e0deada5575858d94ac64"
+    },
+    {
+      "target_id": "6911afee86d83e36",
+      "canonical_name": "django",
+      "canonical_version": "6.0.8",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 8376956,
+      "size_tier": "large",
+      "stable_hash": "a521c35f76eaf4a8bec518282548caddef8648cfd4ca8c3eb404b111d7e69be9"
+    },
+    {
+      "target_id": "ee61d4c4a9d9136b",
+      "canonical_name": "langchain",
+      "canonical_version": "0.0.312",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 1213590,
+      "size_tier": "medium",
+      "stable_hash": "a5293c080b3635dec12d5f9889eca52734d3618148088605b0d4fc7bde5232c7"
+    },
+    {
+      "target_id": "e93af5144de02da8",
+      "canonical_name": "mjml",
+      "canonical_version": "0.11.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 62441,
+      "size_tier": "small",
+      "stable_hash": "a74f6fd45818d27fdeeaaf03af89509b9ef1756876f7d138b818882b20650667"
+    },
+    {
+      "target_id": "bd1d317663195ea8",
+      "canonical_name": "nameko",
+      "canonical_version": "2.14.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 76270,
+      "size_tier": "small",
+      "stable_hash": "a79062069ad9fe65340a4cf8b858f66b0a79bde0eb3f1077cb5bce644b33ebfc"
+    },
+    {
+      "target_id": "9773f10b9e97fefa",
+      "canonical_name": "tensorflow-cpu",
+      "canonical_version": "2.1.2",
+      "sampling_cell": "wheel_only|pure=false|req_py=false",
+      "rep_size_bytes": 96789329,
+      "size_tier": "large",
+      "stable_hash": "a7b5232d1fa96e08f88cdcf89631fa28fc82d8441fccbdd324c1f87019f8e4af"
+    },
+    {
+      "target_id": "0dfb251b066a088e",
+      "canonical_name": "ansible",
+      "canonical_version": "2.0.2.0",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 1516681,
+      "size_tier": "medium",
+      "stable_hash": "a853954b6ec6339364776743369f2cd900a5fb2ef09cafe27e72a454adf6c097"
+    },
+    {
+      "target_id": "25c0815316ee227f",
+      "canonical_name": "roundup",
+      "canonical_version": "2.0.0a0",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 3325265,
+      "size_tier": "medium",
+      "stable_hash": "a96ec4741b26c9465ed610a974e2c79197c8d9b1df2ee190bfdd4f23667a1efb"
+    },
+    {
+      "target_id": "7892750feac5c235",
+      "canonical_name": "pydantic-ai-slim",
+      "canonical_version": "2.53.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 1770502,
+      "size_tier": "medium",
+      "stable_hash": "a9baee6fb30c2221acf40939786e931fa105a92ea6c015d1fa140fa36bb9284b"
+    },
+    {
+      "target_id": "47634818a77ab541",
+      "canonical_name": "langsmith",
+      "canonical_version": "0.8.18",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 508108,
+      "size_tier": "medium",
+      "stable_hash": "aa55e28c5594ad52ef20bbea926e8ed057885f98bd059e3caddd1899b38645c1"
+    },
+    {
+      "target_id": "52e45945c0d4166b",
+      "canonical_name": "django",
+      "canonical_version": "1.8.16",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 6173515,
+      "size_tier": "large",
+      "stable_hash": "ad1eef91a9205c85beac3cc357358f13ed63159e43fb8d8ffc1561203751eae5"
+    },
+    {
+      "target_id": "5998f96e41444a53",
+      "canonical_name": "wlc",
+      "canonical_version": "1.17.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 80848,
+      "size_tier": "small",
+      "stable_hash": "ad21984ce4ce1b238c870f2652acc7d20f8d679ddc2bb7ead65545883c61d840"
+    },
+    {
+      "target_id": "3b337895457ccde8",
+      "canonical_name": "pillow",
+      "canonical_version": "10.0.0",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 2501798,
+      "size_tier": "medium",
+      "stable_hash": "ad23990c927aead2d710b728115428403eea9467796df8cd527373fda946a631"
+    },
+    {
+      "target_id": "ad484ce636795ad5",
+      "canonical_name": "authlib",
+      "canonical_version": "1.6.11",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 165359,
+      "size_tier": "small",
+      "stable_hash": "ad27a6ec0e22808d350964f99bc4256e4e6350492315e76cc221ef026b23a480"
+    },
+    {
+      "target_id": "3b636ae6903d8417",
+      "canonical_name": "django",
+      "canonical_version": "2.2.16",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 7466055,
+      "size_tier": "large",
+      "stable_hash": "afa0d48d6707acbbd9262fab9a281ab30858547270b926c71e132d18ac46929c"
+    },
+    {
+      "target_id": "b7263607aa550813",
+      "canonical_name": "litellm",
+      "canonical_version": "1.101.3",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 17493598,
+      "size_tier": "large",
+      "stable_hash": "b01afd338a94ad07312e45c6278e7fb3254570adc82774df4bb7fa0cff72b2ef"
+    },
+    {
+      "target_id": "5edc8f676bcd4e4c",
+      "canonical_name": "langgraph-api",
+      "canonical_version": "0.15.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 637444,
+      "size_tier": "medium",
+      "stable_hash": "b0328377f4b61450924cc15f22fa273fefab5090f64bd584e09fcf27bbc5f436"
+    },
+    {
+      "target_id": "af733d7fb9e5fe90",
+      "canonical_name": "weblate",
+      "canonical_version": "4.11.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 26109177,
+      "size_tier": "large",
+      "stable_hash": "b0846dd67778e628476233aaa5e94004f127d0dfaf5db86b66be159c9ed64489"
+    },
+    {
+      "target_id": "0abb9fc250f857e7",
+      "canonical_name": "requests-hardened",
+      "canonical_version": "1.2.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 7687,
+      "size_tier": "small",
+      "stable_hash": "b0bc09fc627c3c1dc6d25174ae957f38b85caa106c65e99316efb357bf297831"
+    },
+    {
+      "target_id": "0790fe3c16692203",
+      "canonical_name": "djust",
+      "canonical_version": "1.1.1",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 5407795,
+      "size_tier": "large",
+      "stable_hash": "b3474b6c7e45e2641369ea5572d31e3f950a1f6863fef0ef0a3a607819dc169b"
+    },
+    {
+      "target_id": "37de16184a8d2ffc",
+      "canonical_name": "social-auth-core",
+      "canonical_version": "6.2.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 308148,
+      "size_tier": "medium",
+      "stable_hash": "b4c61b3ccf6c4151334bb926cbb26a810245d16351c6a1c3015ec7f637f2ce4c"
+    },
+    {
+      "target_id": "b93fc945f6cb46b6",
+      "canonical_name": "reportlab",
+      "canonical_version": "3.6.13",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 2280120,
+      "size_tier": "medium",
+      "stable_hash": "b653f12478cba27444a7f5692e231c392219e0e948f92790b6590f385a956192"
+    },
+    {
+      "target_id": "be727e4618067b1a",
+      "canonical_name": "tortoise-orm",
+      "canonical_version": "0.15.23",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 75338,
+      "size_tier": "small",
+      "stable_hash": "b77471463be6ba06a6e01706a1e402a3183676c15ebc944d7e2fc22606f77642"
+    },
+    {
+      "target_id": "cea0b721e1f0182e",
+      "canonical_name": "yt-dlp",
+      "canonical_version": "2026.2.21",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 3116630,
+      "size_tier": "medium",
+      "stable_hash": "b7752c87a70ce9e5bf31f2a6b2a6e4b2342267f666a092f3605e5b88eb5e302b"
+    },
+    {
+      "target_id": "717a88895d00e33e",
+      "canonical_name": "markdown2",
+      "canonical_version": "2.3.6",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 166114,
+      "size_tier": "small",
+      "stable_hash": "b776f53fd97fff847976462b4139ec47d8418dc2444c3f4112c18f293ce036b5"
+    },
+    {
+      "target_id": "397e136631910864",
+      "canonical_name": "python-engineio",
+      "canonical_version": "4.13.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 59993,
+      "size_tier": "small",
+      "stable_hash": "b7c39dd6591e828ad44d41999c25dc04832d7b53160e15359508bbc0b2997aaa"
+    },
+    {
+      "target_id": "0da933e81d8cfa88",
+      "canonical_name": "restrictedpython",
+      "canonical_version": "5.4",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 28584,
+      "size_tier": "small",
+      "stable_hash": "b91fe62c7935d2438e1a769efde4081256d09716fcf1dfa006ca754306636932"
+    },
+    {
+      "target_id": "c85d52da9cf8b2cb",
+      "canonical_name": "jinja2",
+      "canonical_version": "3.1.4",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 133271,
+      "size_tier": "small",
+      "stable_hash": "bb09480c8fb2bbe1c5a92aaa4487522dd49d4d5157b5239b23b2ee4fcce8f888"
+    },
+    {
+      "target_id": "193ff79ec44ab037",
+      "canonical_name": "tensorflow",
+      "canonical_version": "2.2.3",
+      "sampling_cell": "wheel_only|pure=false|req_py=false",
+      "rep_size_bytes": 175564897,
+      "size_tier": "large",
+      "stable_hash": "bb99da21a98fb92721d33c0e662273e45c3cde2fbae5c38f4c0ce601ae387b74"
+    },
+    {
+      "target_id": "61dfa8a3550d74a8",
+      "canonical_name": "ipython",
+      "canonical_version": "1.2.0",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 8665978,
+      "size_tier": "large",
+      "stable_hash": "bc0e7ea4df5ac5b718e5671c06f152a99cecd0923730a372068d238d28e5e2c3"
+    },
+    {
+      "target_id": "d3d4744629796fcf",
+      "canonical_name": "pymatgen",
+      "canonical_version": "2025.10.7",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 3147848,
+      "size_tier": "medium",
+      "stable_hash": "bc5e4407538033c46f82fbe6760ee2120a6ef86843ebdf89fac341ae364743ff"
+    },
+    {
+      "target_id": "729635f792e24e79",
+      "canonical_name": "mlflow",
+      "canonical_version": "2.10.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 19100226,
+      "size_tier": "large",
+      "stable_hash": "bcf167cbc3b75f600701bd08f0fbbc07496a7d1326efaab7ec702cd6bcdf9ba5"
+    },
+    {
+      "target_id": "42098d9261f818c2",
+      "canonical_name": "reqmon",
+      "canonical_version": "2.0.4",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 1014562,
+      "size_tier": "medium",
+      "stable_hash": "bd5e2c0eae701d87b90557ec9095700999b961e976ab44bf23148b4ad73b5277"
+    },
+    {
+      "target_id": "462a755149a5e0f1",
+      "canonical_name": "opencv-python",
+      "canonical_version": "4.2.0.32",
+      "sampling_cell": "wheel_only|pure=false|req_py=false",
+      "rep_size_bytes": 24228737,
+      "size_tier": "large",
+      "stable_hash": "be429523689922f914d6e0f60b38382ac07c138e7174a62af2ae37f1714b7c69"
+    },
+    {
+      "target_id": "f6ffc5eb8487cc42",
+      "canonical_name": "django",
+      "canonical_version": "4.2.29",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 7996481,
+      "size_tier": "large",
+      "stable_hash": "bfedf3eb2fa82439c5f9946f468e26e901529cb219e0e04ddee3fe4ba041c7c6"
+    },
+    {
+      "target_id": "3999011b5bcd1966",
+      "canonical_name": "in-toto",
+      "canonical_version": "2.0.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 75598,
+      "size_tier": "small",
+      "stable_hash": "c14d952824cca6e1dd62fbdaa124d66a1c4d8418693e7464bc71d34da6bfcf10"
+    },
+    {
+      "target_id": "f3a3addf81883532",
+      "canonical_name": "apache-superset",
+      "canonical_version": "4.1.3.post1",
+      "sampling_cell": "sdist_only|pure=false|req_py=true",
+      "rep_size_bytes": 55514620,
+      "size_tier": "large",
+      "stable_hash": "c1a17cf10060e351aa1eeb83bc1d91f180564b4c52c19a900a8f916bc2253787"
+    },
+    {
+      "target_id": "13e9775e419329e4",
+      "canonical_name": "nautobot-ssot",
+      "canonical_version": "3.10.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 24888689,
+      "size_tier": "large",
+      "stable_hash": "c359897d2044ae74077f9714b9145126211f8e23a7c3b37714b1bd3f73edc98f"
+    },
+    {
+      "target_id": "847595e63159a25d",
+      "canonical_name": "py-bcrypt",
+      "canonical_version": "0.3",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 17232,
+      "size_tier": "small",
+      "stable_hash": "c47553170365865ff9aa2aecd0d060362b50893906fec4aec8ee4a6ab1bb957c"
+    },
+    {
+      "target_id": "5d408ea35c26ba42",
+      "canonical_name": "neutron",
+      "canonical_version": "13.0.0.0b2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 3138402,
+      "size_tier": "medium",
+      "stable_hash": "c490f5f3955e5c09cebcdddbf55e8f55ff218f12a022a6d71d2dbafcaa44a333"
+    },
+    {
+      "target_id": "5092263569c621a4",
+      "canonical_name": "matrix-synapse",
+      "canonical_version": "1.5.0",
+      "sampling_cell": "sdist_only|pure=false|req_py=true",
+      "rep_size_bytes": 1924765,
+      "size_tier": "medium",
+      "stable_hash": "c602567d150861665315a9eba5ed5edf4cfe1c36e94134684c26bae0bc6a44fd"
+    },
+    {
+      "target_id": "6d55f20a769e0fc0",
+      "canonical_name": "oic",
+      "canonical_version": "1.2.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 162405,
+      "size_tier": "small",
+      "stable_hash": "c7fdd788efd783e422967534ab6b17833528f8d6726e1f5101076d21665f943c"
+    },
+    {
+      "target_id": "0d84df22fa872304",
+      "canonical_name": "neutron",
+      "canonical_version": "16.4.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 3826850,
+      "size_tier": "medium",
+      "stable_hash": "c926736cfcdf6fa89bfe33ec794019cebd3fd3bd76295da8b962b4c11cedb162"
+    },
+    {
+      "target_id": "5f0f5a2aa49fe619",
+      "canonical_name": "tensorflow-gpu",
+      "canonical_version": "2.3.3",
+      "sampling_cell": "wheel_only|pure=false|req_py=false",
+      "rep_size_bytes": 320526331,
+      "size_tier": "large",
+      "stable_hash": "cab39ba5d6ef28529427d890aaa93e6522dad4c29b2e0a2b9cfc9ecc7a688fca"
+    },
+    {
+      "target_id": "a20eac0bc6d83696",
+      "canonical_name": "openexr",
+      "canonical_version": "3.4.5",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 729608,
+      "size_tier": "medium",
+      "stable_hash": "cb1fce64b4e670d18185db18daf9d206d19432bec6d4196b7218ea757c92ea69"
+    },
+    {
+      "target_id": "0a025d53e5ec8212",
+      "canonical_name": "case-utils",
+      "canonical_version": "0.6.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 220438,
+      "size_tier": "medium",
+      "stable_hash": "cb67b6dcdb2244e80f6bde21dcd2a482c37678e311e1f1d735b5f5d875ede137"
+    },
+    {
+      "target_id": "343a3eb1bbbebb8a",
+      "canonical_name": "asteval",
+      "canonical_version": "1.0.6",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 22406,
+      "size_tier": "small",
+      "stable_hash": "cb74c1a5df500cb2117d73984702cf1f05c50e09cc0e668857d6996ba5e69857"
+    },
+    {
+      "target_id": "e7e7e5d11b126e27",
+      "canonical_name": "django",
+      "canonical_version": "5.0.3",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 8182992,
+      "size_tier": "large",
+      "stable_hash": "cc580ff097eb111a886c19a7330c66d70e93f9466f5e22422b457ba86efe7904"
+    },
+    {
+      "target_id": "3b83c64538403ca8",
+      "canonical_name": "rdiffweb",
+      "canonical_version": "2.5.4",
+      "sampling_cell": "wheel_only|pure=true|req_py=true",
+      "rep_size_bytes": 4986753,
+      "size_tier": "large",
+      "stable_hash": "cd81da24348a6f6fb4d5f36db9aa52ef6238731c3f7510878904fdf460d8bc98"
+    },
+    {
+      "target_id": "4f3471857d95e1a6",
+      "canonical_name": "pycryptodomex",
+      "canonical_version": "3.19.1",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 1558591,
+      "size_tier": "medium",
+      "stable_hash": "ce9c0ba4cd77790ff1ebf438a1874dd3096e171237ae6c44371631e5ad7c3527"
+    },
+    {
+      "target_id": "64baec7c25a81b07",
+      "canonical_name": "django-cms",
+      "canonical_version": "3.4.7",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 2660851,
+      "size_tier": "medium",
+      "stable_hash": "cffdf0f40ed7dea97e9551e967372355d610a1b2f75e1bed281bb03aa18944c1"
+    },
+    {
+      "target_id": "354a6b94af422bd9",
+      "canonical_name": "keyring",
+      "canonical_version": "0.10.1",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 62397,
+      "size_tier": "small",
+      "stable_hash": "d1315113c78193e1bab5b3506ffba558eb2299f194b9bacdb00165b1a401732c"
+    },
+    {
+      "target_id": "45d06038dc267240",
+      "canonical_name": "djust",
+      "canonical_version": "1.0.10",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 5574829,
+      "size_tier": "large",
+      "stable_hash": "d17942623957af923129ec5e165c858cd7c296962443be68025ce803f0f08084"
+    },
+    {
+      "target_id": "c152e1c5dd3a3115",
+      "canonical_name": "plone-restapi",
+      "canonical_version": "8.43.3",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 2927332,
+      "size_tier": "medium",
+      "stable_hash": "d30f43fe1d6281985fb9f090be30fbfa94ede8999b35bed266b9a171ebf921ff"
+    },
+    {
+      "target_id": "bc3a12023e0b72a8",
+      "canonical_name": "pretix",
+      "canonical_version": "2026.4.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 35321866,
+      "size_tier": "large",
+      "stable_hash": "d3d3e188f1281daceaa48c5dd04e97d2ad9e6f27b644c6789430d4e27e8447ef"
+    },
+    {
+      "target_id": "e1d75f3ebd77bdc0",
+      "canonical_name": "salt",
+      "canonical_version": "2015.8.11",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 7083841,
+      "size_tier": "large",
+      "stable_hash": "d44866f8b0cc1c77b3bbef2d83de1c9952cd38d296a77a1560d5b11d4fe788ee"
+    },
+    {
+      "target_id": "9cd72c936b23c3c5",
+      "canonical_name": "opencv-python",
+      "canonical_version": "3.4.7.28",
+      "sampling_cell": "wheel_only|pure=false|req_py=false",
+      "rep_size_bytes": 26517894,
+      "size_tier": "large",
+      "stable_hash": "d479b5e88ea9e344ffaee6b802e333e6c7c691859146b77895a93f44a7a54453"
+    },
+    {
+      "target_id": "521c0bd4b19a1eb5",
+      "canonical_name": "apache-bookkeeper-client",
+      "canonical_version": "4.14.6",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 47102,
+      "size_tier": "small",
+      "stable_hash": "d484ad4facf99b8fe4d82126e9ffe5096570386a41a6c3e11aa4a1d6b55ecb8f"
+    },
+    {
+      "target_id": "ae55d1d87f0fa028",
+      "canonical_name": "python-socketio",
+      "canonical_version": "5.14.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 78438,
+      "size_tier": "small",
+      "stable_hash": "d4be66a961cb9af47ce5ccfa4f5810675d7e3b5184d10c4c2295546a52edda5f"
+    },
+    {
+      "target_id": "03c187cf86ebae54",
+      "canonical_name": "matrix-synapse",
+      "canonical_version": "1.61.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 2182903,
+      "size_tier": "medium",
+      "stable_hash": "d56668c3367e962633e25c4b0b333213c8c65356c424152b4a0e6f606df0607f"
+    },
+    {
+      "target_id": "733dc521efb2faaf",
+      "canonical_name": "django-sendfile2",
+      "canonical_version": "0.6.0",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 23973,
+      "size_tier": "small",
+      "stable_hash": "d5c9921168c77a83415f5b66e451b9e0e1f3aa95df89bcee4825a9db707f9107"
+    },
+    {
+      "target_id": "468487a4a320ecfc",
+      "canonical_name": "django",
+      "canonical_version": "1.11.10",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 6949488,
+      "size_tier": "large",
+      "stable_hash": "d5ce8f943b84aa1773d7592808301bfc4bccb41d2d62265f5f889215d02f146c"
+    },
+    {
+      "target_id": "e7ba68cf33099cc4",
+      "canonical_name": "jsonpickle",
+      "canonical_version": "1.4.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 36529,
+      "size_tier": "small",
+      "stable_hash": "d67cd89aa98f2321ddc12552ed79150a1f75d0620179de422cbdb74bf0e51852"
+    },
+    {
+      "target_id": "57f9984feff28697",
+      "canonical_name": "python-jose",
+      "canonical_version": "3.4.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 34616,
+      "size_tier": "small",
+      "stable_hash": "d6a8cc0dfa3915e1b7d3dfddf3e4a9e10cfcd04a57dea56f4db9330f36fddb56"
+    },
+    {
+      "target_id": "98464ec843ea4dce",
+      "canonical_name": "aws-encryption-sdk",
+      "canonical_version": "4.0.5",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 99139,
+      "size_tier": "small",
+      "stable_hash": "d7736d52354e6c08fb7d1877cc1979c0cdc80a81fe8ef4f1838dc0aabb939b58"
+    },
+    {
+      "target_id": "e9bfc224a50857df",
+      "canonical_name": "apache-airflow-providers-mongo",
+      "canonical_version": "4.0.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 11525,
+      "size_tier": "small",
+      "stable_hash": "d90b8d1065082083eea88d28f1c5b52175ce414df7235b8d31f6eff89a9af077"
+    },
+    {
+      "target_id": "f02512815d6ee459",
+      "canonical_name": "apache-superset",
+      "canonical_version": "3.1.3",
+      "sampling_cell": "sdist_only|pure=false|req_py=true",
+      "rep_size_bytes": 54039830,
+      "size_tier": "large",
+      "stable_hash": "d9aee49f965b49cb515a93bcfc9e074192ab4cd798a9f22627450d135ff6bb30"
+    },
+    {
+      "target_id": "5279dfb640462a31",
+      "canonical_name": "unstructured",
+      "canonical_version": "0.18.18",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 1693431,
+      "size_tier": "medium",
+      "stable_hash": "da499fea6662dff49bea1be4bf34d569e4e4716796f10f97e0e76c7a69546b2b"
+    },
+    {
+      "target_id": "015c92b233552481",
+      "canonical_name": "netius",
+      "canonical_version": "1.17.58",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 426849,
+      "size_tier": "medium",
+      "stable_hash": "dae828f9ddfc67194c0cd4d6f445ee5af7185654e52b9e08b471d3d20625d9b1"
+    },
+    {
+      "target_id": "806cbb72c885a00d",
+      "canonical_name": "lmdb",
+      "canonical_version": "0.98",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=false",
+      "rep_size_bytes": 78816,
+      "size_tier": "small",
+      "stable_hash": "dc292d2186ad66631bfbb58a9983cb41565158c9244628b44b5077af056768ed"
+    },
+    {
+      "target_id": "c2365ba1d4190205",
+      "canonical_name": "wagtail",
+      "canonical_version": "4.1.9",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 5819850,
+      "size_tier": "large",
+      "stable_hash": "ddb85422264cc8672f3a6f527e75335e7593b25a48ce8c3a069fe25c229b4def"
+    },
+    {
+      "target_id": "3bd2f4a48354410f",
+      "canonical_name": "django",
+      "canonical_version": "2.2.13",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 7465753,
+      "size_tier": "large",
+      "stable_hash": "ddd0eb047da29de703ee998b339c3620b22eea9821dac8177346369ea71364a1"
+    },
+    {
+      "target_id": "834eef918cb49bce",
+      "canonical_name": "rucio-webui",
+      "canonical_version": "35.8.3",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 678894,
+      "size_tier": "medium",
+      "stable_hash": "dde29ee1df05183cbb2d87c47032ae981bf66594722d42dad7ec6506765ae809"
+    },
+    {
+      "target_id": "0fb86dddaf7d52ed",
+      "canonical_name": "jupyter-mcp-server",
+      "canonical_version": "2.1.3",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 168013,
+      "size_tier": "small",
+      "stable_hash": "df58bd9c0fbc10a908a8fba1b30b03fff022731bc9d0695845b8c18e338250dc"
+    },
+    {
+      "target_id": "4efa6a5121fe83c2",
+      "canonical_name": "virtualenv",
+      "canonical_version": "1.5",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 1424561,
+      "size_tier": "medium",
+      "stable_hash": "dfcf82931e345c41a785c320996248dc3dcb2accb075318ea5cc87d516479ae9"
+    },
+    {
+      "target_id": "9fa509c7f33759a9",
+      "canonical_name": "vyper",
+      "canonical_version": "0.3.9",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 278723,
+      "size_tier": "medium",
+      "stable_hash": "e12769794416f240634c75968ebcc5dcf35b91297869d17de89852d792c0d60c"
+    },
+    {
+      "target_id": "f3299ed371eb48f6",
+      "canonical_name": "fastapi-code-generator",
+      "canonical_version": "0.8.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 30598,
+      "size_tier": "small",
+      "stable_hash": "e151bd2d212b006a2b28d8b1d7cc841a4ab9c6d5cb9a65d906d8c56c2a1fd22e"
+    },
+    {
+      "target_id": "d0d9c594b3e88077",
+      "canonical_name": "langchain-core",
+      "canonical_version": "0.1.11",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 163657,
+      "size_tier": "small",
+      "stable_hash": "e2e7c685cdf95a04165e9827937d2394dbb314fa46bc22d2bead2b7dc45c524c"
+    },
+    {
+      "target_id": "4f1d7e03124a68b1",
+      "canonical_name": "ag2",
+      "canonical_version": "1.1.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 842290,
+      "size_tier": "medium",
+      "stable_hash": "e34ccdc321bb766c740ddc65a3192302fb6260d0eeba03ff96e6dc39ea38e4e9"
+    },
+    {
+      "target_id": "ad8a1dd0bd10b89f",
+      "canonical_name": "apache-superset",
+      "canonical_version": "4.0.1",
+      "sampling_cell": "sdist_only|pure=false|req_py=true",
+      "rep_size_bytes": 49817811,
+      "size_tier": "large",
+      "stable_hash": "e3532abbb668ec470d292db500635657237e19eec0209af39afe8cef178058ab"
+    },
+    {
+      "target_id": "f137ff84696d4202",
+      "canonical_name": "mpxj",
+      "canonical_version": "16.5.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 31250510,
+      "size_tier": "large",
+      "stable_hash": "e3c6d4b9b849a828e57f3e4fe91066e821dad30c4fe0b6fc3248cefe0ff352fb"
+    },
+    {
+      "target_id": "a949cfde3018c6b5",
+      "canonical_name": "django-anymail",
+      "canonical_version": "1.2.1",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 48317,
+      "size_tier": "small",
+      "stable_hash": "e504a4f6d04cd083209bebafde7b931bf62ade70872b56f5d08c8d77a865798d"
+    },
+    {
+      "target_id": "b7490ada339c1149",
+      "canonical_name": "tuf",
+      "canonical_version": "0.12.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 152020,
+      "size_tier": "small",
+      "stable_hash": "e532c99f1a1d91c54b9752a20743e43ab86a6172ca8e59f99d9d2c4a40a895ca"
+    },
+    {
+      "target_id": "2abea0460b964552",
+      "canonical_name": "python-saml",
+      "canonical_version": "2.4.0",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=false",
+      "rep_size_bytes": 69440,
+      "size_tier": "small",
+      "stable_hash": "e55f5eca16c29265fd8e7da65ea9fab01bba180a3de0623ca158a0447e865516"
+    },
+    {
+      "target_id": "99a8c71634be11f2",
+      "canonical_name": "pyquorum",
+      "canonical_version": "0.2.1",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 11007,
+      "size_tier": "small",
+      "stable_hash": "e55fbccef06d0794f6148f8357f7e4a1f809fe720f9f82dfcc04b3eccbceca61"
+    },
+    {
+      "target_id": "a1ca3671d3c01bb7",
+      "canonical_name": "nova",
+      "canonical_version": "17.0.12",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 5711656,
+      "size_tier": "large",
+      "stable_hash": "e57b4c8d19ae6e721563d259265cb3ca510a4e3d7d9ac8c1032a91c35266010c"
+    },
+    {
+      "target_id": "7bce5586f2548582",
+      "canonical_name": "wagtail",
+      "canonical_version": "2.8.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 8221460,
+      "size_tier": "large",
+      "stable_hash": "e651be0ec405972f6fe6e41c0197e5a4bed7487cbee6ac7c434e2d1cab9ec33f"
+    },
+    {
+      "target_id": "8c8421d504625fb2",
+      "canonical_name": "ethyca-fides",
+      "canonical_version": "2.23.3",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 2589246,
+      "size_tier": "medium",
+      "stable_hash": "e697a1f7539b9a1e34cd9f56d9121fe999d3a5db050b2f750e935b5ff5a41dfd"
+    },
+    {
+      "target_id": "961a8733c40a8c39",
+      "canonical_name": "wheel",
+      "canonical_version": "0.46.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 29971,
+      "size_tier": "small",
+      "stable_hash": "e6aaa8a151887434f15fc33a1f1e5c8b1166bb785def11125f87a73fb74a9e32"
+    },
+    {
+      "target_id": "4250fb215a82f144",
+      "canonical_name": "openslides",
+      "canonical_version": "3.3",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 9293550,
+      "size_tier": "large",
+      "stable_hash": "e7e7e6539e718319c0b08dac0af7eac536cefcde3effc7e187903b8f7f9dfdd0"
+    },
+    {
+      "target_id": "3d5fe0510af25919",
+      "canonical_name": "pypdf",
+      "canonical_version": "6.10.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 336308,
+      "size_tier": "medium",
+      "stable_hash": "e8e4503e2392ba14071a464c4fd6fa8fb1eb3b73a519dfae29960d51dda744e8"
+    },
+    {
+      "target_id": "022acab530b7907f",
+      "canonical_name": "salt",
+      "canonical_version": "2015.8.1",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 6527650,
+      "size_tier": "large",
+      "stable_hash": "e94cd2782212ff000b77332da4fb17f248b99fc666900e3f074e0d6966ebdc19"
+    },
+    {
+      "target_id": "f9af9fae273b2c4f",
+      "canonical_name": "pyload-ng",
+      "canonical_version": "0.5.0b3.dev97",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 1096765,
+      "size_tier": "medium",
+      "stable_hash": "e95d5559379a437177a63e0692dce3409b2001a635aa99bed219b60602d57f61"
+    },
+    {
+      "target_id": "309e7b1a82e31107",
+      "canonical_name": "pgadmin4",
+      "canonical_version": "8.6",
+      "sampling_cell": "wheel_only|pure=true|req_py=false",
+      "rep_size_bytes": 98352442,
+      "size_tier": "large",
+      "stable_hash": "ea322aacfe3f6de4b54775dbfe52714c27d360aefbdb60dc797473cfa1e26073"
+    },
+    {
+      "target_id": "97e6c09bb1eb239c",
+      "canonical_name": "apache-airflow",
+      "canonical_version": "2.10.3",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 12485515,
+      "size_tier": "large",
+      "stable_hash": "eba2dd4b47097174025a1dd671a7724d8563a73268a00012218b5242275d800d"
+    },
+    {
+      "target_id": "987b46cc9b3aa429",
+      "canonical_name": "pillow",
+      "canonical_version": "3.1.2",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 10131238,
+      "size_tier": "large",
+      "stable_hash": "ec727fe7635298c3f7d145bf285c70d3d7ace8187e7e840c57ef8b31edef27bd"
+    },
+    {
+      "target_id": "6fa2512a4a9e4d9f",
+      "canonical_name": "tensorflow",
+      "canonical_version": "2.1.3",
+      "sampling_cell": "wheel_only|pure=false|req_py=false",
+      "rep_size_bytes": 120830224,
+      "size_tier": "large",
+      "stable_hash": "ecad757a51affb6f93d4bedd11cd6d5bfe4e576fe0766c405956d7c48c0b1382"
+    },
+    {
+      "target_id": "068f11d725683964",
+      "canonical_name": "django",
+      "canonical_version": "1.4.1",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 7656756,
+      "size_tier": "large",
+      "stable_hash": "ee468d8dfe5b76bd60da4c707cef6c513e1467118fd8fa32a454a47fdf679a2a"
+    },
+    {
+      "target_id": "5d090f1eeb8ba205",
+      "canonical_name": "pydantic-ai",
+      "canonical_version": "1.107.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 7588,
+      "size_tier": "small",
+      "stable_hash": "eeb5ddc9ab20f6b8bfb024e06508157643faa60e38605e71b16cc32c58aefc03"
+    },
+    {
+      "target_id": "48a8153555074781",
+      "canonical_name": "plone",
+      "canonical_version": "5.2.4",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 4559,
+      "size_tier": "small",
+      "stable_hash": "ef454a658627b029e13a55454172d55de26cc2d037fe9dafc958fbf50f2d71fe"
+    },
+    {
+      "target_id": "6b0812b667cbff1d",
+      "canonical_name": "fast-mcp-telegram",
+      "canonical_version": "0.19.1",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 124475,
+      "size_tier": "small",
+      "stable_hash": "f312a1a7df095c123e848d6f7e5cf8a156f5120edf3efeb79c762f0a041694de"
+    },
+    {
+      "target_id": "d097fa2d098601d7",
+      "canonical_name": "urllib3",
+      "canonical_version": "1.25.8",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 125642,
+      "size_tier": "small",
+      "stable_hash": "f38afd4f4d6e89f8487230cff169dddbba59b017b41ff1232e015174d5b4915e"
+    },
+    {
+      "target_id": "37dc8418700218a3",
+      "canonical_name": "os-vif",
+      "canonical_version": "1.17.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 87636,
+      "size_tier": "small",
+      "stable_hash": "f4282f906b16b4022d80755c8ec8641b5d875c688fc21848f8f76340588167ef"
+    },
+    {
+      "target_id": "5efa9f811b07b8f5",
+      "canonical_name": "os-brick",
+      "canonical_version": "2.10.4",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 190054,
+      "size_tier": "small",
+      "stable_hash": "f47cf733cc7e09ac8d81cfb47b6c3350c36eb9b1c1648115cb490d705ba576e8"
+    },
+    {
+      "target_id": "a8f6464191fa1c03",
+      "canonical_name": "httplib2",
+      "canonical_version": "0.18.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 95276,
+      "size_tier": "small",
+      "stable_hash": "f4c2fcd1d4b2e19d706129e75f782e2d9698e97675c45e07064a5386c2d3ae16"
+    },
+    {
+      "target_id": "980e98628e3609e7",
+      "canonical_name": "salt",
+      "canonical_version": "3000.4",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 15227797,
+      "size_tier": "large",
+      "stable_hash": "f50ffc841d997edaa1514e73c122db9b60077f659f97bd99ecc79eda2910a27b"
+    },
+    {
+      "target_id": "ce37d203bebc9d60",
+      "canonical_name": "apache-airflow",
+      "canonical_version": "3.1.7",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 12724,
+      "size_tier": "small",
+      "stable_hash": "f61ae3e92249c4b089ce9790ce81268802061f302a6d0925be601486ab9dc67e"
+    },
+    {
+      "target_id": "b1597dc1657a61a8",
+      "canonical_name": "tensorflow-gpu",
+      "canonical_version": "2.7.0",
+      "sampling_cell": "wheel_only|pure=false|req_py=false",
+      "rep_size_bytes": 430775137,
+      "size_tier": "large",
+      "stable_hash": "f69e054acb93397ba8cb53c204330990e3c2f8637be72ae4b4e1649b6c143430"
+    },
+    {
+      "target_id": "06b7e02619405076",
+      "canonical_name": "pypdf",
+      "canonical_version": "6.17.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 388051,
+      "size_tier": "medium",
+      "stable_hash": "f734912a12221f97ccdb2320f5ecc052ec60ca78590f269d4c73998904b780b8"
+    },
+    {
+      "target_id": "054e183419ba0e7f",
+      "canonical_name": "ajenti",
+      "canonical_version": "1.2.14",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 1548532,
+      "size_tier": "medium",
+      "stable_hash": "f763ccab5240e10114ca112a34fffda0025b1f9fc2f81ef14f2277a53928aad2"
+    },
+    {
+      "target_id": "2025adad71f40ee8",
+      "canonical_name": "wagtail",
+      "canonical_version": "7.3.4",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 6897983,
+      "size_tier": "large",
+      "stable_hash": "f7fe8ab2f21e3ce6a58e7ad8f5750507945ade68d53b179b778743ff0749406f"
+    },
+    {
+      "target_id": "68d9839f33f89494",
+      "canonical_name": "koji",
+      "canonical_version": "1.33.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 214974,
+      "size_tier": "medium",
+      "stable_hash": "f838f43af36d9791e5a752654aae50b7f7e6451d046edb09cf04537557dbf407"
+    },
+    {
+      "target_id": "e9d07dbe58f72cae",
+      "canonical_name": "apache-superset",
+      "canonical_version": "4.1.2",
+      "sampling_cell": "sdist_only|pure=false|req_py=true",
+      "rep_size_bytes": 55507579,
+      "size_tier": "large",
+      "stable_hash": "f8a977e9de31827c50d35727c3fd4c0495ae51b17e64fad800b8083c0ec74d8f"
+    },
+    {
+      "target_id": "801c21c3550f799c",
+      "canonical_name": "cornac",
+      "canonical_version": "2.6.0",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 5946627,
+      "size_tier": "large",
+      "stable_hash": "fa74107d54f6005a6ccf280558c7b471838a66633415e68e2f722218a04be53a"
+    },
+    {
+      "target_id": "ddf6076aa37a5ddd",
+      "canonical_name": "piccolo-admin",
+      "canonical_version": "1.3.2",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 334892,
+      "size_tier": "medium",
+      "stable_hash": "facf1de1fde578552908b0503453b0a381bf6468892c44cf5d8006e1903b94e4"
+    },
+    {
+      "target_id": "b73982bd557439dd",
+      "canonical_name": "richie",
+      "canonical_version": "3.3.0",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 6446935,
+      "size_tier": "large",
+      "stable_hash": "fc8b2b695e046dd7dab3cbdd83005002a26810f23bf584d6d25077fd43a690b7"
+    },
+    {
+      "target_id": "5651364b5d3783a9",
+      "canonical_name": "lightgbm",
+      "canonical_version": "4.6.0",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 1451509,
+      "size_tier": "medium",
+      "stable_hash": "ffb04cfc0f88e76b474994ca8e896717697bef1e14be1d74e131c8eb5d770fce"
+    }
+  ],
+  "selected_targets": [
+    {
+      "selection_order": 1,
+      "target_id": "2b40c65eb8b3fba0",
+      "canonical_name": "django-piston",
+      "canonical_version": "0.2.2.1",
+      "artifact_group": "sdist_only",
+      "has_pure_python_wheel": "false",
+      "has_requires_python": "false",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 24351,
+      "size_tier": "small",
+      "tier_selection_reason": "preferred_least_represented_tier",
+      "stable_hash": "1fdae9b372c2fc8bada64fef9616c4474c03f9c63adc64385d6185e1abf2843d",
+      "design_weight": "4.2",
+      "stratum_id": "<=2020|GHSA_only|single",
+      "sampling_group": "stratified_nonflag",
+      "release_requires_python": ""
+    },
+    {
+      "selection_order": 2,
+      "target_id": "68f6c86ebc0b45ef",
+      "canonical_name": "roundup",
+      "canonical_version": "1.2.1",
+      "artifact_group": "sdist_only",
+      "has_pure_python_wheel": "false",
+      "has_requires_python": "false",
+      "sampling_cell": "sdist_only|pure=false|req_py=false",
+      "rep_size_bytes": 1058595,
+      "size_tier": "medium",
+      "tier_selection_reason": "preferred_least_represented_tier",
+      "stable_hash": "01a07bacfc57e75c0221d2f08c239821e3e72ff9bba7ff683855c9abbabf7719",
+      "design_weight": "13.5",
+      "stratum_id": "2021-2023|both|multi",
+      "sampling_group": "stratified_nonflag",
+      "release_requires_python": ""
+    },
+    {
+      "selection_order": 3,
+      "target_id": "8c0c1963105c4adf",
+      "canonical_name": "ansible",
+      "canonical_version": "2.7.18",
+      "artifact_group": "sdist_only",
+      "has_pure_python_wheel": "false",
+      "has_requires_python": "true",
+      "sampling_cell": "sdist_only|pure=false|req_py=true",
+      "rep_size_bytes": 10215054,
+      "size_tier": "large",
+      "tier_selection_reason": "preferred_least_represented_tier",
+      "stable_hash": "0589e4854c62d9447a80833cac527dda2b9124ce105e1bd4a1a646a37c7dcb85",
+      "design_weight": "13.32258064516129",
+      "stratum_id": "<=2020|both|multi",
+      "sampling_group": "stratified_nonflag",
+      "release_requires_python": ">=2.7,!=3.0.*,!=3.1.*,!=3.2.*,!=3.3.*,!=3.4.*"
+    },
+    {
+      "selection_order": 4,
+      "target_id": "298fc3766117a80c",
+      "canonical_name": "docassemble",
+      "canonical_version": "1.2.65",
+      "artifact_group": "sdist_only",
+      "has_pure_python_wheel": "false",
+      "has_requires_python": "true",
+      "sampling_cell": "sdist_only|pure=false|req_py=true",
+      "rep_size_bytes": 1493,
+      "size_tier": "small",
+      "tier_selection_reason": "preferred_least_represented_tier",
+      "stable_hash": "627b98ec99ceb520479efbca67ece94b6ccc15369334c161679a9b768018d55e",
+      "design_weight": "11.0",
+      "stratum_id": "2021-2023|GHSA_only|single",
+      "sampling_group": "stratified_nonflag",
+      "release_requires_python": ">=3.8"
+    },
+    {
+      "selection_order": 5,
+      "target_id": "3d40c599ba584b40",
+      "canonical_name": "twisted",
+      "canonical_version": "19.10.0",
+      "artifact_group": "wheel_and_sdist",
+      "has_pure_python_wheel": "false",
+      "has_requires_python": "false",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=false",
+      "rep_size_bytes": 3066298,
+      "size_tier": "medium",
+      "tier_selection_reason": "preferred_least_represented_tier",
+      "stable_hash": "4aac3694c1ba2357e0cc99f4d009e419c9725895d983d87f1698d53521935006",
+      "design_weight": "11.0",
+      "stratum_id": "2021-2023|GHSA_only|single",
+      "sampling_group": "stratified_nonflag",
+      "release_requires_python": ""
+    },
+    {
+      "selection_order": 6,
+      "target_id": "a03b1eaf31ea6ea6",
+      "canonical_name": "openbabel",
+      "canonical_version": "3.2.0",
+      "artifact_group": "wheel_and_sdist",
+      "has_pure_python_wheel": "false",
+      "has_requires_python": "true",
+      "sampling_cell": "wheel_and_sdist|pure=false|req_py=true",
+      "rep_size_bytes": 5511715,
+      "size_tier": "large",
+      "tier_selection_reason": "preferred_least_represented_tier",
+      "stable_hash": "21259fb3bcffb8935fe653bd8f796d156906d14260f037edcc557f7afafc0d0e",
+      "design_weight": "14.64516129032258",
+      "stratum_id": "2024-2026|both|single",
+      "sampling_group": "stratified_nonflag",
+      "release_requires_python": ">=3.10"
+    },
+    {
+      "selection_order": 7,
+      "target_id": "e5ecfc2cfff4b80d",
+      "canonical_name": "aws-encryption-sdk-cli",
+      "canonical_version": "1.9.0",
+      "artifact_group": "wheel_and_sdist",
+      "has_pure_python_wheel": "true",
+      "has_requires_python": "false",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=false",
+      "rep_size_bytes": 43071,
+      "size_tier": "small",
+      "tier_selection_reason": "preferred_least_represented_tier",
+      "stable_hash": "1dc43344da93cffd17c40b812c95e6553bf4d25a24377e38a4fae9e865f7ba91",
+      "design_weight": "9.818181818181818",
+      "stratum_id": "2021-2023|GHSA_only|multi",
+      "sampling_group": "stratified_nonflag",
+      "release_requires_python": ""
+    },
+    {
+      "selection_order": 8,
+      "target_id": "f96750a924ece1d2",
+      "canonical_name": "gitpython",
+      "canonical_version": "3.1.51",
+      "artifact_group": "wheel_and_sdist",
+      "has_pure_python_wheel": "true",
+      "has_requires_python": "true",
+      "sampling_cell": "wheel_and_sdist|pure=true|req_py=true",
+      "rep_size_bytes": 215246,
+      "size_tier": "medium",
+      "tier_selection_reason": "preferred_least_represented_tier",
+      "stable_hash": "0b9297e2c173c8add2c6b2a4c6e1051d38c61a30d69b04882327ceb724dd36f1",
+      "design_weight": "14.64516129032258",
+      "stratum_id": "2024-2026|both|single",
+      "sampling_group": "stratified_nonflag",
+      "release_requires_python": ">=3.7"
+    },
+    {
+      "selection_order": 9,
+      "target_id": "021ebfd02480842a",
+      "canonical_name": "tensorflow",
+      "canonical_version": "2.4.2",
+      "artifact_group": "wheel_only",
+      "has_pure_python_wheel": "false",
+      "has_requires_python": "false",
+      "sampling_cell": "wheel_only|pure=false|req_py=false",
+      "rep_size_bytes": 174077610,
+      "size_tier": "large",
+      "tier_selection_reason": "preferred_least_represented_tier",
+      "stable_hash": "015ce7428f5e567c272933c9268af12698413a1ca0610123214d139f589090dd",
+      "design_weight": "13.5",
+      "stratum_id": "2021-2023|both|multi",
+      "sampling_group": "stratified_nonflag",
+      "release_requires_python": ""
+    },
+    {
+      "selection_order": 10,
+      "target_id": "30e20bef9d6fca6d",
+      "canonical_name": "tensorflow-cpu",
+      "canonical_version": "2.9.1",
+      "artifact_group": "wheel_only",
+      "has_pure_python_wheel": "false",
+      "has_requires_python": "true",
+      "sampling_cell": "wheel_only|pure=false|req_py=true",
+      "rep_size_bytes": 207428587,
+      "size_tier": "large",
+      "tier_selection_reason": "fallback_tier_from_small_to_large",
+      "stable_hash": "5ff8ee9b0a34b775906ec9eb6f715a0a7a205f47bc6f856da4871ae945518984",
+      "design_weight": "13.5",
+      "stratum_id": "2021-2023|both|multi",
+      "sampling_group": "stratified_nonflag",
+      "release_requires_python": ">=3.7"
+    },
+    {
+      "selection_order": 11,
+      "target_id": "dc52730e89c8bff5",
+      "canonical_name": "botframework-connector",
+      "canonical_version": "4.10.1",
+      "artifact_group": "wheel_only",
+      "has_pure_python_wheel": "true",
+      "has_requires_python": "false",
+      "sampling_cell": "wheel_only|pure=true|req_py=false",
+      "rep_size_bytes": 68754,
+      "size_tier": "small",
+      "tier_selection_reason": "preferred_least_represented_tier",
+      "stable_hash": "22b00b8300566eda5155f446c7035fbede15cc75b54798166c16d15af8d7739c",
+      "design_weight": "13.5",
+      "stratum_id": "2021-2023|both|multi",
+      "sampling_group": "stratified_nonflag",
+      "release_requires_python": ""
+    },
+    {
+      "selection_order": 12,
+      "target_id": "3028c55dd20f7c55",
+      "canonical_name": "nvflare",
+      "canonical_version": "2.1.2",
+      "artifact_group": "wheel_only",
+      "has_pure_python_wheel": "true",
+      "has_requires_python": "true",
+      "sampling_cell": "wheel_only|pure=true|req_py=true",
+      "rep_size_bytes": 887262,
+      "size_tier": "medium",
+      "tier_selection_reason": "preferred_least_represented_tier",
+      "stable_hash": "1581fbd9ce914ce0d29015f13542508c5bbd977b3466c5261a9d4382e4fd4db4",
+      "design_weight": "13.936170212765957",
+      "stratum_id": "2021-2023|both|single",
+      "sampling_group": "stratified_nonflag",
+      "release_requires_python": ">=3.7,<3.9"
+    }
+  ],
+  "non_claim": "12-target engineering pilot only; must NOT be used for population inference.",
+  "output_pilot_csv": "output/stage2_1_pilot/stage2_1_pilot_targets.csv",
+  "output_pilot_csv_sha256": "9be36f69a73104f255b93972b08867571633e480ab11e5d55e22b89c5ad17389"
+}
