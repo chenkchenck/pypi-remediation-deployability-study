@@ -163,7 +163,7 @@ def main() -> int:
             [
                 args.container_cli, "inspect",
                 "-f", f"{{{{(index .NetworkSettings.Networks \"{internal_net}\").IPAddress}}}}",
-                proxy_container, "--user", f"{os.getuid()}:{os.getgid()}",
+                proxy_container,
             ],
             text=True,
         ).strip()

@@ -191,7 +191,7 @@ def main() -> int:
                 [
                     args.container_cli, "inspect",
                     "-f", f"{{{{(index .NetworkSettings.Networks \"{net_name}\").IPAddress}}}}",
-                    proxy_name, "--user", f"{os.getuid()}:{os.getgid()}",
+                    proxy_name,
                 ],
                 text=True,
             ).strip()
