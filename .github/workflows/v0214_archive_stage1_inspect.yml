@@ -1,0 +1,269 @@
+name: Stage 2.1 v0.2.14 Archive Stage 1 Inspection
+
+on:
+  workflow_dispatch:
+    inputs:
+      zip_path:
+        description: "Relative path to the uploaded v0.2.14 release ZIP in repository"
+        required: true
+        default: "stage2-framework-v0.2.14-execution-audit-isolation.zip"
+        type: string
+      expected_sha256:
+        description: "Expected SHA-256 hex digest of the release ZIP"
+        required: true
+        default: "67ea445f199c6ebbefc9afd80af53218193ed91c2188552ef6629de808811fad"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  stage1_archive_inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Record commit provenance
+        run: |
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          echo "GITHUB_SHA=${GITHUB_SHA}"
+          echo "ACTUAL_GIT_HEAD=${ACTUAL_SHA}"
+          test "${ACTUAL_SHA}" = "${GITHUB_SHA}"
+          mkdir -p output/v0214_stage1_inspect
+      - name: Phase 1 read-only ZIP verification and manifest generation
+        env:
+          INPUT_ZIP_PATH: ${{ github.event.inputs.zip_path }}
+          INPUT_EXPECTED_SHA256: ${{ github.event.inputs.expected_sha256 }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          python3 - << 'EOF'
+          from __future__ import annotations
+
+          import csv
+          import hashlib
+          import json
+          import os
+          import posixpath
+          import stat
+          import sys
+          import zipfile
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          repo_root = Path(".").resolve()
+          zip_rel = os.environ["INPUT_ZIP_PATH"].strip()
+          expected_sha = os.environ["INPUT_EXPECTED_SHA256"].strip().lower()
+          out_dir = (repo_root / "output" / "v0214_stage1_inspect").resolve()
+          out_dir.mkdir(parents=True, exist_ok=True)
+
+          if len(expected_sha) != 64 or any(c not in "0123456789abcdef" for c in expected_sha):
+              raise SystemExit(f"Invalid expected_sha256 format: {expected_sha!r}")
+
+          zip_path = (repo_root / zip_rel).resolve()
+          if not zip_path.is_relative_to(repo_root) or not zip_path.is_file():
+              raise SystemExit(f"Release ZIP not found inside repository: {zip_rel!r}")
+
+          # 1. ZIP SHA-256 verification
+          h = hashlib.sha256()
+          with zip_path.open("rb") as f:
+              for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                  h.update(chunk)
+          actual_sha = h.hexdigest().lower()
+          if actual_sha != expected_sha:
+              raise SystemExit(
+                  f"ZIP SHA-256 mismatch: expected={expected_sha} actual={actual_sha}"
+              )
+
+          # 2. ZIP CRC integrity + path traversal / symlink checks (in-memory only, zero extraction)
+          manifest_rows: list[dict[str, object]] = []
+          seen_names: set[str] = set()
+          member_sha256: dict[str, str] = {}
+          top_dirs: set[str] = set()
+          rootless_files: list[str] = []
+
+          with zipfile.ZipFile(zip_path, "r") as zf:
+              bad_member = zf.testzip()
+              if bad_member is not None:
+                  raise SystemExit(f"ZIP CRC integrity check failed at member: {bad_member!r}")
+
+              for info in zf.infolist():
+                  raw_name = info.filename
+                  if not raw_name or "\x00" in raw_name or "\\" in raw_name:
+                      raise SystemExit(f"Unsafe ZIP member name: {raw_name!r}")
+                  if raw_name.startswith("/") or (len(raw_name) >= 2 and raw_name[1] == ":"):
+                      raise SystemExit(f"Absolute or drive-prefixed ZIP member rejected: {raw_name!r}")
+
+                  parts = [p for p in raw_name.split("/") if p != ""]
+                  if any(p in {".", ".."} for p in parts):
+                      raise SystemExit(f"Path traversal segment rejected in ZIP member: {raw_name!r}")
+
+                  unix_mode = (info.external_attr >> 16) & 0o170000
+                  if unix_mode == stat.S_IFLNK:
+                      raise SystemExit(f"Symlink ZIP member rejected: {raw_name!r}")
+
+                  norm_name = posixpath.normpath(raw_name.rstrip("/"))
+                  if norm_name in {".", ".."} or norm_name.startswith("../"):
+                      raise SystemExit(f"Normalized path traversal rejected: {raw_name!r}")
+
+                  if info.is_dir():
+                      if parts:
+                          top_dirs.add(parts[0])
+                      continue
+
+                  if norm_name in seen_names:
+                      raise SystemExit(f"Duplicate ZIP member rejected: {norm_name!r}")
+                  seen_names.add(norm_name)
+
+                  if len(parts) >= 2:
+                      top_dirs.add(parts[0])
+                  else:
+                      rootless_files.append(norm_name)
+
+                  data = zf.read(info)
+                  sha = hashlib.sha256(data).hexdigest().lower()
+                  member_sha256[norm_name] = sha
+                  manifest_rows.append(
+                      {
+                          "archive_path": norm_name,
+                          "size_bytes": info.file_size,
+                          "compressed_bytes": info.compress_size,
+                          "sha256": sha,
+                      }
+                  )
+
+          if rootless_files or len(top_dirs) != 1:
+              raise SystemExit(
+                  f"Expected a single project root directory in ZIP; got top_dirs={sorted(top_dirs)}, rootless={rootless_files}"
+              )
+
+          project_root = next(iter(top_dirs))
+          prefix = f"{project_root}/"
+          rel_sha256: dict[str, str] = {}
+          for row in manifest_rows:
+              ap = str(row["archive_path"])
+              rel = ap[len(prefix):] if ap.startswith(prefix) else ap
+              row["relative_path"] = rel
+              rel_sha256[rel] = str(row["sha256"])
+
+          # 3. Required key paths check
+          required_files = ["pyproject.toml"]
+          sums_candidates = [k for k in ("SHA256SUMS.txt", "SHA256SUMS") if k in rel_sha256]
+          if not sums_candidates:
+              raise SystemExit("Missing SHA256SUMS.txt / SHA256SUMS in archive root")
+          sums_name = sums_candidates[0]
+
+          for rf in required_files:
+              if rf not in rel_sha256:
+                  raise SystemExit(f"Missing required file in archive root: {rf}")
+
+          required_dir_checks = {
+              "src/": [k for k in rel_sha256 if k.startswith("src/") and k.endswith(".py")],
+              "scripts/": [k for k in rel_sha256 if k.startswith("scripts/") and k.endswith(".py")],
+              "tests/": [k for k in rel_sha256 if k.startswith("tests/") and k.endswith(".py")],
+              ".github/workflows/": [
+                  k for k in rel_sha256
+                  if k.startswith(".github/workflows/") and (k.endswith(".yml") or k.endswith(".yaml"))
+              ],
+          }
+          for dname, matches in required_dir_checks.items():
+              if not matches:
+                  raise SystemExit(f"Missing or empty required directory in archive: {dname}")
+
+          # 4. Verify internal SHA256SUMS.txt in memory (still zero extraction/execution)
+          with zipfile.ZipFile(zip_path, "r") as zf:
+              sums_text = zf.read(f"{project_root}/{sums_name}").decode("utf-8")
+          sums_entries = 0
+          for lineno, line in enumerate(sums_text.splitlines(), 1):
+              if not line.strip():
+                  continue
+              parts = line.split(None, 1)
+              if len(parts) != 2:
+                  raise SystemExit(f"Malformed {sums_name} line {lineno}: {line!r}")
+              exp_d, rel_p = parts[0].lower(), parts[1].strip()
+              if rel_p.startswith("*"):
+                  rel_p = rel_p[1:]
+              if rel_p not in rel_sha256:
+                  raise SystemExit(f"{sums_name} references missing archive file: {rel_p!r}")
+              if rel_sha256[rel_p] != exp_d:
+                  raise SystemExit(
+                      f"{sums_name} digest mismatch for {rel_p}: expected={exp_d} actual={rel_sha256[rel_p]}"
+                  )
+              sums_entries += 1
+
+          # 5. Read-only Phase 2 overlay preview against current repository tree
+          overlay_preview = {
+              "create": [],
+              "overwrite": [],
+              "unchanged": [],
+              "repo_only_preserved": [],
+          }
+          for rel, sha in sorted(rel_sha256.items()):
+              repo_file = repo_root / rel
+              if not repo_file.exists():
+                  overlay_preview["create"].append(rel)
+              elif repo_file.is_file():
+                  cur_sha = hashlib.sha256(repo_file.read_bytes()).hexdigest().lower()
+                  if cur_sha == sha:
+                      overlay_preview["unchanged"].append(rel)
+                  else:
+                      overlay_preview["overwrite"].append(rel)
+
+          for p in sorted(repo_root.rglob("*")):
+              if not p.is_file():
+                  continue
+              r = p.relative_to(repo_root).as_posix()
+              if r.startswith(".git/") or r.startswith("output/"):
+                  continue
+              if r not in rel_sha256:
+                  overlay_preview["repo_only_preserved"].append(r)
+
+          report = {
+              "phase": "phase1_read_only_inspection",
+              "commit_sha": os.environ["COMMIT_SHA"],
+              "checked_utc": datetime.now(timezone.utc).isoformat(),
+              "zip_path": zip_rel,
+              "zip_size_bytes": zip_path.stat().st_size,
+              "zip_sha256_expected": expected_sha,
+              "zip_sha256_actual": actual_sha,
+              "zip_sha256_match": True,
+              "zip_crc_test": "PASS",
+              "path_traversal_and_symlink_check": "PASS",
+              "project_root": project_root,
+              "total_files": len(manifest_rows),
+              "internal_sha256sums_file": sums_name,
+              "internal_sha256sums_verified_entries": sums_entries,
+              "key_paths_counts": {k: len(v) for k, v in required_dir_checks.items()},
+              "overlay_preview_counts": {k: len(v) for k, v in overlay_preview.items()},
+              "repo_modified": False,
+              "third_party_code_executed": False,
+          }
+
+          (out_dir / "archive_inspection_report.json").write_text(
+              json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+          )
+          (out_dir / "archive_file_manifest.json").write_text(
+              json.dumps(manifest_rows, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+          )
+          (out_dir / "phase2_overlay_preview.json").write_text(
+              json.dumps(overlay_preview, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+          )
+          with (out_dir / "archive_file_manifest.csv").open("w", encoding="utf-8-sig", newline="") as f:
+              w = csv.DictWriter(f, fieldnames=["relative_path", "archive_path", "size_bytes", "compressed_bytes", "sha256"])
+              w.writeheader()
+              w.writerows(manifest_rows)
+
+          print(json.dumps(report, indent=2, ensure_ascii=False))
+          EOF
+      - name: Verify repository source tree remained untouched
+        run: |
+          git diff --exit-code
+          git diff --cached --exit-code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v0214-stage1-archive-manifest
+          path: output/v0214_stage1_inspect/
+          retention-days: 30
