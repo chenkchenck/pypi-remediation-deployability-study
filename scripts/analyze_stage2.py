@@ -93,10 +93,10 @@ def main() -> int:
                 y[tid] = 0.0
                 continue
             r = by_id[tid]
-            if r.get("install") == "not_started" and r.get("failure_class") == "infrastructure_error":
+            if r.get("install") == "not_started" and r.get("failure_class") in {"infrastructure_error", "measurement_tool_error"}:
                 infra_ids.add(tid)
                 if args.infra_policy == "fail":
-                    raise SystemExit(f"Infrastructure-incomplete outcome for {tid} {py}; rerun or use --infra-policy exclude_with_bounds")
+                    raise SystemExit(f"Unobserved infrastructure/tooling outcome for {tid} {py}; rerun or use --infra-policy exclude_with_bounds")
                 y[tid] = 0.0  # conservative lower bound; upper bound recomputed below
             elif r.get("install") in {"success", "failed"}:
                 y[tid] = 1.0 if r["install"] == "success" else 0.0

@@ -7,6 +7,8 @@ Enforces:
   network isolation check before any untrusted package code executes.
 - B2: Every (target, python_version) cell deterministically selects one artifact, verifies its
   SHA-256 in Layer A, and binds Layer B/C execution to that exact file path and digest.
+- B3: Pilot mode strictly validates exactly 12 unique target_ids from a valid pilot selection
+  manifest before launching any Docker container.
 """
 from __future__ import annotations
 
@@ -48,6 +50,35 @@ def _load_image_digests(path: Path) -> tuple[dict[str, str], dict[str, str]]:
     return digests, refs
 
 
+def validate_pilot_selection_rows(
+    rows: list[dict[str, str]],
+    pilot_audit_json: Path | None = None,
+) -> None:
+    """Enforce P2-1 guardrail: --mode pilot must receive exactly 12 unique selected targets."""
+    if len(rows) != 12:
+        raise ValueError(f"--mode pilot requires exactly 12 target rows, got {len(rows)}")
+    target_ids = [str(r.get("target_id") or "").strip() for r in rows]
+    if any(not tid for tid in target_ids):
+        raise ValueError("--mode pilot found row with empty target_id")
+    if len(set(target_ids)) != 12:
+        raise ValueError("--mode pilot requires 12 unique target_id values")
+
+    required_pilot_cols = ("selection_order", "sampling_cell", "size_tier", "stable_hash")
+    for idx, r in enumerate(rows, 1):
+        for col in required_pilot_cols:
+            if not str(r.get(col) or "").strip():
+                raise ValueError(
+                    f"--mode pilot row {idx} ({r.get('target_id')}) missing required pilot selection column {col!r}"
+                )
+
+    if pilot_audit_json is not None and pilot_audit_json.exists():
+        audit = json.loads(pilot_audit_json.read_text(encoding="utf-8"))
+        audit_ids = [str(x.get("target_id") or "").strip() for x in audit.get("selected_targets", [])]
+        if len(audit_ids) != 12 or set(audit_ids) != set(target_ids):
+            raise ValueError(
+                f"--mode pilot targets do not match pilot audit manifest {pilot_audit_json}"
+            )
+
 
 def _load_completed_cells(results_jsonl: Path) -> set[tuple[str, str]]:
     """Load complete terminal records; safely discard only a truncated final line."""
@@ -66,7 +97,6 @@ def _load_completed_cells(results_jsonl: Path) -> set[tuple[str, str]]:
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             is_last = idx == len(lines) - 1
             if is_last and not line.endswith((b"\n", b"\r")):
-                # A process interruption may leave a partial final JSONL record.
                 with results_jsonl.open("r+b") as f:
                     f.truncate(valid_end)
                 break
@@ -77,7 +107,7 @@ def _load_completed_cells(results_jsonl: Path) -> set[tuple[str, str]]:
     for rec in valid_records:
         ss = rec.get("stage_status") or {}
         terminal = rec.get("overall_status") == "installed_verified" or (
-            rec.get("overall_status") == "failed" and rec.get("failure_category") != "infrastructure_error"
+            rec.get("overall_status") == "failed" and rec.get("failure_category") not in {"infrastructure_error", "measurement_tool_error"}
         )
         if terminal and rec.get("target_id") and rec.get("python_version") and set(ss) == set(__import__("stage2_framework.pipeline", fromlist=["STAGES"]).STAGES):
             completed.add((str(rec["target_id"]), str(rec["python_version"])))
@@ -112,6 +142,7 @@ def _preflight_failure_record(target: dict, py: str, cfg: SandboxConfig, stage: 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--targets-csv", type=Path, required=True, help="Pilot CSV or p2_target_results.csv")
+    ap.add_argument("--pilot-audit-json", type=Path, default=None, help="Optional stage2_1_pilot_audit.json for pilot validation")
     ap.add_argument("--mode", choices=["pilot", "full"], required=True)
     ap.add_argument("--image-digests", type=Path, required=True, help="JSON mapping python version -> repo@sha256:...")
     ap.add_argument("--pythons", default="3.11,3.12,3.13")
@@ -133,6 +164,11 @@ def main() -> int:
         rows = list(csv.DictReader(f))
 
     if args.mode == "pilot":
+        pilot_audit = args.pilot_audit_json or (args.targets_csv.parent / "stage2_1_pilot_audit.json")
+        try:
+            validate_pilot_selection_rows(rows, pilot_audit_json=pilot_audit)
+        except ValueError as exc:
+            raise SystemExit(f"Pilot input validation failed: {exc}") from exc
         selected = rows
     else:
         allowed_statuses = {"usable"}
@@ -157,6 +193,7 @@ def main() -> int:
 
     results_jsonl = args.work_dir / f"stage2_results_shard{args.shard_index}.jsonl"
     proxy_log = audit_dir / "proxy_audit.jsonl"
+    proxy_context_file = audit_dir / "active_context.json"
 
     completed = _load_completed_cells(results_jsonl)
 
@@ -214,12 +251,14 @@ def main() -> int:
                 "python", "-m", "stage2_framework.layer_b_proxy",
                 "--cache-dir", "/cache",
                 "--audit-log", "/audit/proxy_audit.jsonl",
+                "--audit-dir", "/audit",
+                "--context-file", "/audit/active_context.json",
                 "--host", "0.0.0.0",
                 "--port", "18080",
             ],
             check=True,
         )
-        subprocess.run([args.container_cli, "network", "connect", internal_net, proxy_container], check=True)
+        subprocess.run([args.container_cli, "network", "connect", net_name if False else internal_net, proxy_container], check=True)
         proxy_ip = subprocess.check_output(
             [
                 args.container_cli, "inspect",
@@ -238,6 +277,8 @@ def main() -> int:
             internal_network=internal_net,
             proxy_url=proxy_url,
             audit_log_path=proxy_log,
+            context_file=proxy_context_file,
+            audit_dir=audit_dir,
         )
         (args.work_dir / f"network_isolation_preflight_shard{args.shard_index}.json").write_text(
             json.dumps(iso_report, indent=2) + "\n", encoding="utf-8"
@@ -251,6 +292,10 @@ def main() -> int:
             offline_cache_dir=offline_dir,
             site_base_dir=args.work_dir / "site_mounts",
             image_ref_map=image_refs,
+            proxy_audit_log=proxy_log,
+            proxy_context_file=proxy_context_file,
+            proxy_audit_dir=audit_dir,
+            run_id=str(uuid.uuid4()),
         )
 
         with results_jsonl.open("a", encoding="utf-8") as out_f:

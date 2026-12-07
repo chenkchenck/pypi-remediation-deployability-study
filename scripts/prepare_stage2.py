@@ -89,7 +89,7 @@ def main() -> int:
                     "dependency_download": "not_started", "build": "not_started",
                     "install": "not_started", "import_smoke_test": "not_applicable_pending_import_mapping",
                     "failure_class": "", "attempted_utc": "", "environment_digest": "",
-                    "runner_version": "stage2-framework-0.2.8", "log_path": ""
+                    "runner_version": "stage2-framework-0.2.14", "log_path": ""
                 })
     def write_csv(path: Path, data: list[dict[str, str]]) -> None:
         with path.open("w", encoding="utf-8-sig", newline="") as f:

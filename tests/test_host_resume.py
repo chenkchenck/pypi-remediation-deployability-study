@@ -24,6 +24,13 @@ class HostResumeTests(unittest.TestCase):
             p.write_text(json.dumps(rec)+'\n',encoding='utf-8')
             self.assertEqual(_load_completed_cells(p),set())
 
+    def test_measurement_tool_error_is_not_marked_completed_and_can_be_retried(self):
+        with tempfile.TemporaryDirectory() as td:
+            p=Path(td)/'results.jsonl'
+            rec={"target_id":"t2","python_version":"3.12","overall_status":"failed","failure_category":"measurement_tool_error","stage_status":{s:"not_started" for s in STAGES}}
+            p.write_text(json.dumps(rec)+'\n',encoding='utf-8')
+            self.assertEqual(_load_completed_cells(p),set())
+
     def test_preflight_failure_is_a_complete_cell_record(self):
         cfg=SandboxConfig(backend='mock_sandbox',image_digest='sha256:'+'a'*64,python_version='3.12')
         target={"target_id":"t1","canonical_name":"demo","canonical_version":"1.0","design_weight":"2"}

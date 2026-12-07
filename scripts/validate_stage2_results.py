@@ -4,6 +4,8 @@ from __future__ import annotations
 import argparse, csv
 from pathlib import Path
 
+INCOMPLETE_FAILURE_CLASSES = {"infrastructure_error", "measurement_tool_error"}
+
 ALLOWED = {
  "end_to_end_verified": {"not_started","success","failed"},
  "target_artifact_fetch": {"not_started","success","failed","not_applicable"},
@@ -24,19 +26,22 @@ def main() -> int:
  for i,r in enumerate(rows,2):
   for col,allowed in ALLOWED.items():
    if r.get(col) not in allowed: errors.append(f'line {i}: invalid {col}={r.get(col)!r}')
+  if r.get('measurement_tool_error') == 'true':
+   if r.get('failure_class') != 'measurement_tool_error':
+    errors.append(f'line {i}: measurement_tool_error=true must map to failure_class=measurement_tool_error')
+   if r.get('install') != 'not_started' or r.get('end_to_end_verified') != 'not_started':
+    errors.append(f'line {i}: measurement_tool_error=true must remain not_started')
   if r.get('overall_status')=='installed_verified' and r.get('end_to_end_verified')!='success': errors.append(f'line {i}: installed_verified must map to end_to_end_verified=success')
-  if r.get('failure_class')=='infrastructure_error' and r.get('end_to_end_verified')!='not_started': errors.append(f'line {i}: infrastructure_error must remain end_to_end_verified=not_started')
-  if r.get('overall_status')=='failed' and r.get('failure_class')!='infrastructure_error' and r.get('end_to_end_verified')!='failed': errors.append(f'line {i}: package failure must map to end_to_end_verified=failed')
+  if r.get('failure_class') in INCOMPLETE_FAILURE_CLASSES and r.get('end_to_end_verified')!='not_started': errors.append(f'line {i}: infrastructure/tooling incomplete outcome must remain end_to_end_verified=not_started')
+  if r.get('overall_status')=='failed' and r.get('failure_class') not in INCOMPLETE_FAILURE_CLASSES and r.get('end_to_end_verified')!='failed': errors.append(f'line {i}: package failure must map to end_to_end_verified=failed')
   if r.get('install')=='success' and r.get('target_artifact_fetch')!='success': errors.append(f'line {i}: install success without target artifact fetch success')
   if r.get('build')=='success' and r.get('target_artifact_fetch')!='success': errors.append(f'line {i}: build success without target artifact fetch success')
-  # A post-install import/evidence failure is a valid end-to-end failure while
-  # the installation endpoint itself remains successful.
   if r.get('failure_class') and r.get('install')=='success' and r.get('failure_stage') not in {'import_smoke_test','evidence_archival'}:
    errors.append(f'line {i}: failure_class set despite install success before post-install stage')
   if r.get('overall_status') == 'installed_verified' and r.get('install') != 'success': errors.append(f'line {i}: installed_verified must map to install=success')
-  if r.get('overall_status') == 'failed' and r.get('failure_class') == 'infrastructure_error' and r.get('install') != 'not_started': errors.append(f'line {i}: infrastructure_error must remain not_started for the install endpoint')
-  if r.get('overall_status') == 'failed' and r.get('failure_class') != 'infrastructure_error' and r.get('failure_stage') not in {'import_smoke_test','evidence_archival'} and r.get('install') != 'failed': errors.append(f'line {i}: pre-install/post-build failure must map to install=failed')
-  if r.get('overall_status') == 'failed' and r.get('failure_stage') in {'import_smoke_test','evidence_archival'} and r.get('install') != 'success': errors.append(f'line {i}: post-install failure must preserve install=success')
+  if r.get('overall_status') == 'failed' and r.get('failure_class') in INCOMPLETE_FAILURE_CLASSES and r.get('install') != 'not_started': errors.append(f'line {i}: infrastructure/tooling incomplete outcome must remain not_started for the install endpoint')
+  if r.get('overall_status') == 'failed' and r.get('failure_class') not in INCOMPLETE_FAILURE_CLASSES and r.get('failure_stage') not in {'import_smoke_test','evidence_archival'} and r.get('install') != 'failed': errors.append(f'line {i}: pre-install/post-build failure must map to install=failed')
+  if r.get('overall_status') == 'failed' and r.get('failure_class') not in INCOMPLETE_FAILURE_CLASSES and r.get('failure_stage') in {'import_smoke_test','evidence_archival'} and r.get('install') != 'success': errors.append(f'line {i}: post-install package failure must preserve install=success')
  if errors: raise SystemExit('\n'.join(errors))
  print(f'VALID: {len(rows)} unique target-environment rows; not_started remains distinct from failed.')
  return 0

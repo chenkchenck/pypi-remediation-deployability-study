@@ -8,7 +8,10 @@ Supports both:
    direct HTTPS CONNECT to external hosts.
 
 All other hosts (including private/metadata IPs) and HTTPS CONNECT tunnels are
-rejected with 403 and logged to `proxy_audit.jsonl`.
+rejected with 403 and logged with host-authoritative execution identity from
+`context_file` into an execution-scoped file (`executions/<execution_id>.jsonl`).
+Events arriving without active/complete host context are routed to
+`unassociated_events.jsonl` rather than polluting any execution log.
 """
 from __future__ import annotations
 
@@ -17,8 +20,8 @@ import http.server
 import json
 import os
 import socketserver
-import threading
 import tempfile
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -26,7 +29,17 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .proxy_audit import execution_audit_log_path, is_safe_execution_id
+
 ALLOWED_HOSTS = {"pypi.org", "files.pythonhosted.org"}
+
+_ENV_IDENTITY_MAP = (
+    ("STAGE2_RUN_ID", "run_id"),
+    ("STAGE2_TARGET_ID", "target_id"),
+    ("STAGE2_PYTHON_VERSION", "python_version"),
+    ("STAGE2_STAGE", "stage"),
+    ("STAGE2_EXECUTION_ID", "execution_id"),
+)
 
 
 class _ThreadedHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
@@ -34,21 +47,68 @@ class _ThreadedHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     allow_reuse_address = True
 
 
+def _read_host_context(context_file: Path | None) -> dict[str, str]:
+    """Read host-authoritative execution identity from context_file (if active)."""
+    if context_file is not None and context_file.exists():
+        try:
+            data = json.loads(context_file.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and data.get("active") is True:
+                out: dict[str, str] = {}
+                for _, field in _ENV_IDENTITY_MAP:
+                    val = str(data.get(field) or "").strip()
+                    if val:
+                        out[field] = val
+                if len(out) == len(_ENV_IDENTITY_MAP) and is_safe_execution_id(out["execution_id"]):
+                    return out
+        except (OSError, ValueError):
+            return {}
+        return {}
+
+    env_ctx = {
+        field: os.environ.get(env_key, "").strip()
+        for env_key, field in _ENV_IDENTITY_MAP
+    }
+    if all(env_ctx.values()) and is_safe_execution_id(env_ctx["execution_id"]):
+        return env_ctx
+    return {}
+
+
 def _make_handler(
     cache_dir: Path,
     audit_log_path: Path,
     lock: threading.Lock,
     timeout: float = 30.0,
+    context_file: Path | None = None,
+    audit_dir: Path | None = None,
 ):
     files_dir = cache_dir / "files"
     simple_dir = cache_dir / "simple"
     files_dir.mkdir(parents=True, exist_ok=True)
     simple_dir.mkdir(parents=True, exist_ok=True)
+    resolved_audit_dir = (audit_dir or audit_log_path.parent).resolve()
+    unassociated_log = resolved_audit_dir / "unassociated_events.jsonl"
 
     def log_event(event: dict[str, Any]) -> None:
+        # Host-authoritative correlation fields from trusted context_file (or full env set).
+        # Never accept or trust identity headers/paths from the sandboxed client.
+        host_ctx = _read_host_context(context_file)
+        if host_ctx:
+            for field, val in host_ctx.items():
+                event[field] = val
+            target_log = execution_audit_log_path(resolved_audit_dir, host_ctx["execution_id"])
+            target_log.parent.mkdir(parents=True, exist_ok=True)
+        else:
+            event["unassociated_reason"] = "missing_or_inactive_host_context"
+            target_log = unassociated_log if context_file is not None else audit_log_path
+            target_log.parent.mkdir(parents=True, exist_ok=True)
+
+        if "event_id" not in event:
+            import uuid as _uuid
+
+            event["event_id"] = _uuid.uuid4().hex
         event["utc"] = datetime.now(timezone.utc).isoformat()
         with lock:
-            with audit_log_path.open("a", encoding="utf-8") as f:
+            with target_log.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(event, ensure_ascii=False) + "\n")
 
     class _AllowlistedRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -62,7 +122,7 @@ def _make_handler(
 
     class PyPICacheProxyHandler(http.server.BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:
-            return  # Suppress noisy stderr; structured JSONL is written instead
+            return
 
         def do_CONNECT(self) -> None:
             log_event(
@@ -83,7 +143,6 @@ def _make_handler(
             self._handle_request("HEAD")
 
         def _resolve_upstream(self) -> tuple[str, str] | None:
-            """Return (host, upstream_https_url) if allowed, else None."""
             if self.path.startswith("/simple/") or self.path == "/simple":
                 return "pypi.org", f"https://pypi.org{self.path}"
             if self.path.startswith("/files.pythonhosted.org/"):
@@ -128,10 +187,6 @@ def _make_handler(
 
             if host == "files.pythonhosted.org":
                 original_filename = parsed_up.path.rsplit("/", 1)[-1] or "artifact.bin"
-                # Preserve the upstream wheel/sdist basename: Layer C manifests
-                # and pip --find-links require a PEP 427/standard sdist filename.
-                # If two URLs collide on basename with different bytes, fail closed
-                # rather than silently overwrite an artifact referenced by a manifest.
                 filename = original_filename
                 cached_path = files_dir / filename
                 content_type = "application/octet-stream"
@@ -152,8 +207,6 @@ def _make_handler(
                         raw_data, sha, expected_cache_sha, source_urls = b"", "", "", []
                     digest_valid = len(expected_cache_sha) == 64 and sha == expected_cache_sha
                     cache_valid = digest_valid and upstream_url in source_urls
-                    # A sound artifact belonging to another URL with the same
-                    # basename is retained; fetch the new URL and compare hashes.
                     if not digest_valid:
                         cached_path.unlink(missing_ok=True)
                         sidecar.unlink(missing_ok=True)
@@ -167,7 +220,7 @@ def _make_handler(
                     self.wfile.write(out_data)
                     return
 
-            req_headers = {"User-Agent": "pypi-remediation-layerB-proxy/0.2.8"}
+            req_headers = {"User-Agent": "pypi-remediation-layerB-proxy/0.2.14"}
             if accept_hdr and host == "pypi.org":
                 req_headers["Accept"] = accept_hdr
 
@@ -196,8 +249,6 @@ def _make_handler(
                     os.chmod(tmp_name, 0o644)
                     sha = hashlib.sha256(body).hexdigest()
                     sidecar = cached_path.with_name(cached_path.name + ".sha256")
-                    # Serialize publication of data + digest so readers never see
-                    # a newly replaced file without its matching sidecar.
                     collision = False
                     with lock:
                         source_urls = [upstream_url]
@@ -258,11 +309,19 @@ def start_layer_b_proxy(
     audit_log_path: Path,
     host: str = "127.0.0.1",
     port: int = 0,
+    context_file: Path | None = None,
+    audit_dir: Path | None = None,
 ) -> tuple[_ThreadedHTTPServer, threading.Thread, int]:
     """Start the Layer B read-only PyPI allowlist proxy in a background thread."""
     audit_log_path.parent.mkdir(parents=True, exist_ok=True)
     lock = threading.Lock()
-    handler = _make_handler(cache_dir=cache_dir, audit_log_path=audit_log_path, lock=lock)
+    handler = _make_handler(
+        cache_dir=cache_dir,
+        audit_log_path=audit_log_path,
+        lock=lock,
+        context_file=context_file,
+        audit_dir=audit_dir,
+    )
     server = _ThreadedHTTPServer((host, port), handler)
     actual_port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -277,11 +336,20 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Stage 2 Layer B PyPI allowlist proxy server")
     ap.add_argument("--cache-dir", type=Path, required=True)
     ap.add_argument("--audit-log", type=Path, required=True)
+    ap.add_argument("--audit-dir", type=Path, default=None)
+    ap.add_argument("--context-file", type=Path, default=None)
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=18080)
     args = ap.parse_args()
 
-    srv, _th, port = start_layer_b_proxy(args.cache_dir, args.audit_log, host=args.host, port=args.port)
+    srv, _th, port = start_layer_b_proxy(
+        args.cache_dir,
+        args.audit_log,
+        host=args.host,
+        port=args.port,
+        context_file=args.context_file,
+        audit_dir=args.audit_dir,
+    )
     print(f"layer_b_proxy listening on {args.host}:{port}", flush=True)
 
     def _stop(_sig, _frame):
