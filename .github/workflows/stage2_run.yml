@@ -28,7 +28,42 @@ permissions:
   contents: read
 
 jobs:
+  ci_gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Record actual executed commit SHA
+        run: |
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          echo "GITHUB_SHA=${GITHUB_SHA}"
+          echo "ACTUAL_GIT_HEAD=${ACTUAL_SHA}"
+          test "${ACTUAL_SHA}" = "${GITHUB_SHA}"
+          mkdir -p output/ci_gate
+          python3 - << EOF
+          import json
+          with open("output/ci_gate/commit_provenance.json", "w", encoding="utf-8") as f:
+              json.dump({"github_sha": "${GITHUB_SHA}", "git_head": "${ACTUAL_SHA}", "ref": "${GITHUB_REF}"}, f, indent=2)
+          EOF
+          echo "Executed commit SHA: \`${ACTUAL_SHA}\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify SHA256SUMS integrity
+        run: sha256sum -c SHA256SUMS.txt
+      - name: Compile-check Python sources
+        run: python3 -m compileall -q src scripts tests
+      - name: Run full unit & adversarial test suite
+        run: PYTHONPATH=src python3 -m unittest discover -s tests -v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage2-ci-gate-provenance
+          path: output/ci_gate/
+          retention-days: 30
+
   network_isolation_test:
+    needs: ci_gate
     if: ${{ github.event.inputs.task == 'network_isolation_test' || github.event.inputs.task == 'pilot' || github.event.inputs.task == 'full' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -52,6 +87,7 @@ jobs:
           retention-days: 30
 
   not_found_audit:
+    needs: ci_gate
     if: ${{ github.event.inputs.task == 'not_found_audit' }}
     runs-on: ubuntu-latest
     steps:
@@ -78,7 +114,7 @@ jobs:
           retention-days: 30
 
   pilot:
-    needs: network_isolation_test
+    needs: [ci_gate, network_isolation_test]
     if: ${{ github.event.inputs.task == 'pilot' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -116,6 +152,7 @@ jobs:
         run: |
           python3 scripts/run_stage2_host.py \
             --targets-csv output/stage2_1_pilot/stage2_1_pilot_targets.csv \
+            --pilot-audit-json output/stage2_1_pilot/stage2_1_pilot_audit.json \
             --mode pilot \
             --image-digests /tmp/image_digests.json \
             --pythons 3.11,3.12,3.13 \
@@ -137,7 +174,7 @@ jobs:
           retention-days: 30
 
   full:
-    needs: network_isolation_test
+    needs: [ci_gate, network_isolation_test]
     if: ${{ github.event.inputs.task == 'full' }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
@@ -194,7 +231,6 @@ jobs:
           name: stage2-full-py${{ matrix.python_version }}
           path: output/stage2_full_py${{ matrix.python_version }}/
           retention-days: 30
-
 
   full_analysis:
     needs: full
