@@ -79,6 +79,7 @@ def build_layer_b_container_args(
     cfg: SandboxConfig,
     cache_dir: str,
     site_dir: str | None = None,
+    report_dir: str | None = None,
 ) -> list[str]:
     """Build hardened CLI arguments for Rootless+gVisor or ephemeral_vm_docker Layer B execution.
 
@@ -93,6 +94,8 @@ def build_layer_b_container_args(
     args.append(f"--volume={cache_dir}:/mnt/cache:ro")
     if site_dir:
         args.append(f"--volume={site_dir}:/mnt/site:rw")
+    if report_dir:
+        args.append(f"--volume={report_dir}:/mnt/stage2_report:rw")
     if cfg.proxy_url:
         parsed = urllib.parse.urlsplit(cfg.proxy_url)
         proxy_host = parsed.hostname or "127.0.0.1"
@@ -119,6 +122,7 @@ def build_layer_c_replay_args(
     site_dir: str | None = None,
     site_read_only: bool = False,
     target_cache_dir: str | None = None,
+    report_dir: str | None = None,
 ) -> list[str]:
     """Build strictly offline (--network=none) CLI arguments for Layer C replay."""
     cfg.validate()
@@ -129,6 +133,8 @@ def build_layer_c_replay_args(
     if site_dir:
         mode = "ro" if site_read_only else "rw"
         args.append(f"--volume={site_dir}:/mnt/site:{mode}")
+    if report_dir:
+        args.append(f"--volume={report_dir}:/mnt/stage2_report:rw")
     args.extend(
         [
             "--env=PIP_NO_INDEX=1",
@@ -149,6 +155,12 @@ class SandboxStepResult:
     network_denied_events: tuple[str, ...] = ()
     resolved_dependencies: list[dict[str, str]] = field(default_factory=list)
     dynamic_build_dependencies: list[dict[str, str]] = field(default_factory=list)
+    measurement_tool_error: bool = False
+    measurement_tool_error_reason: str = ""
+    infra_signal: str = ""
+    audit_status: str = "not_applicable"
+    report_parse_status: str = "not_applicable"
+    execution_id: str = ""
 
 
 class SandboxRunner(ABC):

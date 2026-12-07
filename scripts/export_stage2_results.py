@@ -23,6 +23,7 @@ CSV_FIELDS = [
     "metadata_status", "target_artifact_fetch", "dependency_resolution",
     "dependency_download", "build", "install", "import_smoke_test", "end_to_end_verified",
     "failure_class", "failure_stage", "failure_rationale", "overall_status",
+    "measurement_tool_error", "network_denied_count",
     "artifact_filename", "artifact_sha256", "image_digest", "sandbox_backend",
     "start_time", "end_time", "dynamic_build_dependencies_status",
     "dependency_manifest_sha256", "source_jsonl_sha256", "attempt_count", "attempt_history_sha256",
@@ -46,6 +47,9 @@ def convert_record(rec: dict, source_hash: str, platform: str, attempt_count: in
         raise ValueError("failed overall_status requires at least one failed stage")
     dep_json = json.dumps(rec.get("dependency_manifest", []), sort_keys=True, separators=(",", ":"))
     ev = rec.get("evidence_manifest") or {}
+    tool_err = bool(ev.get("measurement_tool_error")) or rec.get("failure_category") == "measurement_tool_error"
+    denied_count = len(ev.get("network_denied_events") or [])
+    incomplete = rec.get("failure_category") in {"infrastructure_error", "measurement_tool_error"} or tool_err
     return {
         "target_id": rec["target_id"],
         "canonical_name": rec.get("canonical_name", ""),
@@ -60,16 +64,23 @@ def convert_record(rec: dict, source_hash: str, platform: str, attempt_count: in
         "dependency_resolution": stage_to_csv(ss["dependency_resolution"]),
         "dependency_download": stage_to_csv(ss["dependency_acquisition"]),
         "build": stage_to_csv(ss["build_and_installation"]),
-        "install": ("success" if ss["build_and_installation"] == "passed" else
-                    "not_started" if rec.get("failure_category") == "infrastructure_error" and ss["build_and_installation"] == "not_started" else
-                    "failed" if ss["build_and_installation"] == "failed" else "not_started"),
+        "install": (
+            "not_started" if incomplete else
+            "success" if overall == "installed_verified" or rec.get("failure_stage") in {"import_smoke_test", "evidence_archival"} else
+            "failed" if overall == "failed" else
+            "success" if ss["build_and_installation"] == "passed" else
+            "failed" if ss["build_and_installation"] == "failed" else
+            "not_started"
+        ),
         "import_smoke_test": ("not_applicable_pending_import_mapping" if rec.get("failure_category") == "import_mapping_unavailable" or "not_applicable_pending_import_mapping" in str(rec.get("failure_rationale", "")) else stage_to_csv(ss["import_smoke_test"])),
         "end_to_end_verified": ("success" if overall == "installed_verified" else
-                                 "not_started" if rec.get("failure_category") == "infrastructure_error" else "failed"),
-        "failure_class": rec.get("failure_category") or "",
+                                 "not_started" if incomplete else "failed"),
+        "failure_class": "measurement_tool_error" if tool_err else (rec.get("failure_category") or ""),
         "failure_stage": rec.get("failure_stage") or "",
         "failure_rationale": rec.get("failure_rationale") or "",
         "overall_status": overall,
+        "measurement_tool_error": "true" if tool_err else "false",
+        "network_denied_count": denied_count,
         "artifact_filename": rec.get("artifact_filename", ""),
         "artifact_sha256": rec.get("artifact_sha256", ""),
         "image_digest": rec.get("image_digest", ""),
@@ -95,8 +106,6 @@ def main() -> int:
     for line_no, line in enumerate(raw_lines, 1):
         if not line.strip():
             continue
-        # A non-newline-terminated final fragment is an interrupted append, not
-        # a complete JSONL record. Preserve all prior complete records.
         if line_no == len(raw_lines) and not line.endswith(("\n", "\r")):
             try:
                 json.loads(line)

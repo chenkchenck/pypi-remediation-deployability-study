@@ -6,8 +6,8 @@ import json
 import re
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urlsplit
 from typing import Any
+from urllib.parse import urlsplit
 
 from .failure_classifier import FailureEvidence, classify_failure
 from .sandbox_runner import SandboxConfig, SandboxRunner, SandboxStepResult
@@ -104,6 +104,8 @@ def run_target_in_environment(
     evidence_manifest: dict[str, Any] = {
         "stage_logs": {},
         "network_denied_events": [],
+        "measurement_tool_error": False,
+        "measurement_tool_error_reasons": [],
         "layer_c_replay_verified": False,
         "artifact_selection_rule": target.get("_artifact_selection_rule", "deterministic_wheel_or_sdist"),
         "installed_artifact_filename": artifact_filename,
@@ -133,8 +135,15 @@ def run_target_in_environment(
             oom_killed=res.oom_killed,
             network_denied_events=res.network_denied_events,
             missing_offline_deps=missing_deps,
+            infra_signal=res.infra_signal,
+            measurement_tool_error=res.measurement_tool_error,
+            measurement_tool_error_reason=res.measurement_tool_error_reason,
         )
         cat, rat = classify_failure(ev)
+        if res.measurement_tool_error or cat == "measurement_tool_error":
+            evidence_manifest["measurement_tool_error"] = True
+            if res.measurement_tool_error_reason:
+                evidence_manifest["measurement_tool_error_reasons"].append(res.measurement_tool_error_reason)
         failure_stage = stage
         failure_category = cat
         failure_rationale = rat
@@ -175,11 +184,19 @@ def run_target_in_environment(
             "exit_code": res.exit_code,
             "stdout": res.stdout,
             "stderr": res.stderr,
+            "execution_id": res.execution_id,
+            "audit_status": res.audit_status,
+            "report_parse_status": res.report_parse_status,
+            "measurement_tool_error": res.measurement_tool_error,
         }
         if res.network_denied_events:
             evidence_manifest["network_denied_events"].extend(res.network_denied_events)
+        if res.measurement_tool_error:
+            evidence_manifest["measurement_tool_error"] = True
+            if res.measurement_tool_error_reason:
+                evidence_manifest["measurement_tool_error_reasons"].append(res.measurement_tool_error_reason)
 
-        if not res.success:
+        if not res.success or res.measurement_tool_error:
             return fail(stage, res)
 
         if stage == "build_and_installation" and cfg.backend != "mock_sandbox" and artifact_sha256:
@@ -246,6 +263,10 @@ def run_target_in_environment(
         "exit_code": arch_res.exit_code,
         "stdout": arch_res.stdout,
         "stderr": arch_res.stderr,
+        "execution_id": arch_res.execution_id,
+        "audit_status": arch_res.audit_status,
+        "report_parse_status": arch_res.report_parse_status,
+        "measurement_tool_error": arch_res.measurement_tool_error,
     }
     stage_status["evidence_archival"] = "passed" if arch_res.success else "failed"
     validate_stage_transitions(stage_status)

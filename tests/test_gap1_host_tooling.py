@@ -123,7 +123,7 @@ class TestGap1HostTooling(unittest.TestCase):
         def fake_exec(cmd: list[str], timeout: int):
             seen_cmds.append(cmd)
             joined = " ".join(cmd)
-            if "--report" in cmd:
+            if "--report" in " ".join(cmd):
                 report = {
                     "install": [
                         {
@@ -139,7 +139,12 @@ class TestGap1HostTooling(unittest.TestCase):
                         },
                     ]
                 }
-                return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(report), stderr="")
+                # Simulate ordinary pip progress text plus the dedicated report sentinel.
+                for arg in cmd:
+                    if arg.startswith("--volume=") and arg.endswith(":/mnt/stage2_report:rw"):
+                        host_rdir = Path(arg.split("=", 1)[1].rsplit(":/mnt/stage2_report:rw", 1)[0])
+                        (host_rdir / "pip_report.json").write_text(json.dumps(report), encoding="utf-8")
+                return subprocess.CompletedProcess(cmd, 0, stdout="Would install PyYAML-6.0.1\n", stderr="")
             if "INSTALLED_ARTIFACT_FILE" in joined:
                 return subprocess.CompletedProcess(
                     cmd,
@@ -150,6 +155,8 @@ class TestGap1HostTooling(unittest.TestCase):
             return subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
 
         with tempfile.TemporaryDirectory() as td:
+            audit_log = Path(td) / "proxy_audit.jsonl"
+            audit_log.write_text("", encoding="utf-8")
             runner = ContainerSandboxRunner(
                 "docker",
                 Path(td) / "a",
@@ -157,6 +164,8 @@ class TestGap1HostTooling(unittest.TestCase):
                 site_base_dir=Path(td) / "sites",
                 image_ref_map={"3.12": "python:3.12-slim@sha256:" + "22" * 32},
                 exec_fn=fake_exec,
+                proxy_audit_log=audit_log,
+                run_id="run-gap1-test",
             )
             cfg = SandboxConfig(
                 backend="ephemeral_vm_docker",
@@ -193,13 +202,71 @@ class TestGap1HostTooling(unittest.TestCase):
             res_cmd = seen_cmds[4]  # dependency_resolution
             self.assertIn("--network=stage2_layerb_internal_test", res_cmd)
             self.assertIn("--dns=127.0.0.1", res_cmd)
-            self.assertIn(f"/mnt/cache/{art_name}", res_cmd)
+            self.assertIn(f"/mnt/cache/{art_name}", " ".join(res_cmd))
+            joined_res_cmd = " ".join(res_cmd)
+            self.assertIn("--report", joined_res_cmd)
+            self.assertIn("/mnt/stage2_report/pip_report.json", joined_res_cmd)
+            self.assertNotIn("--report -", joined_res_cmd)
+            self.assertNotIn("STAGE2_PIP_REPORT_JSON=", joined_res_cmd)
 
             # Verify Layer C mounted /mnt/cache:ro and installed exact file path
             inst_cmd = seen_cmds[6]  # build_and_installation
             self.assertIn("--network=none", inst_cmd)
             self.assertIn(f"--volume={Path(td) / 'a'}:/mnt/cache:ro", inst_cmd)
             self.assertIn(f"/mnt/cache/{art_name}", " ".join(inst_cmd))
+
+
+    def test_dependency_report_capture_error_is_measurement_tool_error(self):
+        from stage2_framework.failure_classifier import FailureEvidence, classify_failure
+        with tempfile.TemporaryDirectory() as td:
+            def fake_exec(cmd, timeout):
+                return subprocess.CompletedProcess(cmd, 0, stdout="Would install demo-1.0\n", stderr="")
+            runner = ContainerSandboxRunner("docker", Path(td)/"a", Path(td)/"b", exec_fn=fake_exec)
+            cfg = SandboxConfig(backend="ephemeral_vm_docker", image_digest="sha256:"+"22"*32, python_version="3.12")
+            target = {"target_id":"t1","canonical_name":"demo","canonical_version":"1.0","_artifact_filename":"demo-1.0.tar.gz","_artifact_sha256":"a"*64}
+            result = runner.run_stage("dependency_resolution", target, cfg)
+            self.assertFalse(result.success)
+            self.assertEqual(result.exit_code, 0)
+            self.assertTrue(result.measurement_tool_error)
+            self.assertEqual(result.report_parse_status, "missing")
+            category, _ = classify_failure(FailureEvidence(
+                stage="dependency_resolution",
+                exit_code=result.exit_code,
+                stdout=result.stdout,
+                stderr=result.stderr,
+                measurement_tool_error=result.measurement_tool_error,
+                measurement_tool_error_reason=result.measurement_tool_error_reason,
+            ))
+            self.assertEqual(category, "measurement_tool_error")
+
+    def test_malformed_host_pip_report_file_fails_closed_and_stdout_sentinel_ignored(self):
+        with tempfile.TemporaryDirectory() as td:
+            cfg = SandboxConfig(backend="ephemeral_vm_docker", image_digest="sha256:"+"22"*32, python_version="3.12")
+            target = {"target_id":"t1","canonical_name":"demo","canonical_version":"1.0","_artifact_filename":"demo-1.0.tar.gz","_artifact_sha256":"a"*64}
+            def fake_exec_malformed(cmd, timeout):
+                for arg in cmd:
+                    if arg.startswith("--volume=") and arg.endswith(":/mnt/stage2_report:rw"):
+                        host_rdir = Path(arg.split("=", 1)[1].rsplit(":/mnt/stage2_report:rw", 1)[0])
+                        (host_rdir / "pip_report.json").write_text("{not-json", encoding="utf-8")
+                return subprocess.CompletedProcess(cmd, 0, stdout="STAGE2_PIP_REPORT_JSON={}\n", stderr="")
+            runner = ContainerSandboxRunner("docker", Path(td)/"a", Path(td)/"b", exec_fn=fake_exec_malformed)
+            result = runner.run_stage("dependency_resolution", target, cfg)
+            self.assertFalse(result.success)
+            self.assertTrue(result.measurement_tool_error)
+            self.assertEqual(result.report_parse_status, "malformed")
+
+    def test_pip_failure_exit_code_is_not_overwritten_by_report_parser(self):
+        with tempfile.TemporaryDirectory() as td:
+            def fake_exec(cmd, timeout):
+                return subprocess.CompletedProcess(cmd, 137, stdout="Killed\n", stderr="")
+            runner = ContainerSandboxRunner("docker", Path(td)/"a", Path(td)/"b", exec_fn=fake_exec)
+            cfg = SandboxConfig(backend="ephemeral_vm_docker", image_digest="sha256:"+"22"*32, python_version="3.12")
+            target = {"target_id":"t1","canonical_name":"demo","canonical_version":"1.0","_artifact_filename":"demo-1.0.tar.gz","_artifact_sha256":"a"*64}
+            result = runner.run_stage("dependency_resolution", target, cfg)
+            self.assertEqual(result.exit_code, 137)
+            self.assertTrue(result.oom_killed)
+            self.assertEqual(result.stdout, "Killed\n")
+            self.assertNotIn("REPORT_CAPTURE_ERROR", result.stderr)
 
 
 if __name__ == "__main__":
