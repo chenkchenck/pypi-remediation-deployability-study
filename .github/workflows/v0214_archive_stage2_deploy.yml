@@ -14,9 +14,14 @@ on:
         default: "67ea445f199c6ebbefc9afd80af53218193ed91c2188552ef6629de808811fad"
         type: string
       target_branch:
-        description: "Target non-main branch for the source import PR"
+        description: "Target branch (must be stage2-v0214-network-isolation-test)"
         required: true
         default: "stage2-v0214-network-isolation-test"
+        type: string
+      phase1_run_id:
+        description: "Optional Phase 1 inspect run ID (auto-detects latest matching run on BASE_COMMIT_SHA if empty)"
+        required: false
+        default: ""
         type: string
       deployment_mode:
         description: "Open a PR into target_branch or only push the deploy branch"
@@ -30,6 +35,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  actions: read
 
 jobs:
   stage2_source_import:
@@ -42,21 +48,75 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Guard target branch and record base commit provenance
+      - name: Guard workflow ref, target branch, and record base commit provenance
         env:
           TARGET_BRANCH: ${{ github.event.inputs.target_branch }}
+          WORKFLOW_REF: ${{ github.ref }}
         run: |
+          REQUIRED_BRANCH="stage2-v0214-network-isolation-test"
+          REQUIRED_REF="refs/heads/${REQUIRED_BRANCH}"
           TARGET_CLEAN="$(echo "${TARGET_BRANCH}" | xargs)"
-          if [ -z "${TARGET_CLEAN}" ] || [ "${TARGET_CLEAN}" = "main" ] || [ "${TARGET_CLEAN}" = "master" ]; then
-            echo "ERROR: target_branch must be a non-main working branch, got '${TARGET_CLEAN}'"
+          if [ "${WORKFLOW_REF}" != "${REQUIRED_REF}" ]; then
+            echo "ERROR: workflow must run from '${REQUIRED_REF}', got '${WORKFLOW_REF}'"
+            exit 1
+          fi
+          if [ "${TARGET_CLEAN}" != "${REQUIRED_BRANCH}" ]; then
+            echo "ERROR: target_branch must be '${REQUIRED_BRANCH}', got '${TARGET_CLEAN}'"
             exit 1
           fi
           ACTUAL_SHA="$(git rev-parse HEAD)"
           test "${ACTUAL_SHA}" = "${GITHUB_SHA}"
           echo "BASE_COMMIT_SHA=${ACTUAL_SHA}" >> "$GITHUB_ENV"
           echo "TARGET_BRANCH_CLEAN=${TARGET_CLEAN}" >> "$GITHUB_ENV"
-          mkdir -p output/v0214_stage2_deploy
-      - name: Verify ZIP and apply incremental overlay without deleting historical files
+          mkdir -p output/v0214_stage2_deploy output/phase1_manifest
+      - name: Fetch and verify Phase 1 manifest artifact (fail-closed if provenance mismatches)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_PHASE1_RUN_ID: ${{ github.event.inputs.phase1_run_id }}
+        run: |
+          RUN_ID="$(echo "${INPUT_PHASE1_RUN_ID}" | xargs)"
+          if [ -z "${RUN_ID}" ]; then
+            RUN_ID="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?event=workflow_dispatch&branch=stage2-v0214-network-isolation-test&per_page=30" \
+              --jq ".workflow_runs | map(select(.path == \".github/workflows/v0214_archive_stage1_inspect.yml\" and .head_branch == \"stage2-v0214-network-isolation-test\" and .conclusion == \"success\" and .event == \"workflow_dispatch\" and .head_sha == \"${BASE_COMMIT_SHA}\")) | .[0].id // \"\"")"
+          fi
+          if [ -z "${RUN_ID}" ]; then
+            echo "ERROR: Cannot locate a matching successful Phase 1 (v0214_archive_stage1_inspect.yml) run on head_sha=${BASE_COMMIT_SHA}; refusing Phase 2 import."
+            exit 1
+          fi
+          case "${RUN_ID}" in
+            ""|*[!0-9]*)
+              echo "ERROR: Invalid Phase 1 RUN_ID '${RUN_ID}': must contain digits only."
+              exit 1
+              ;;
+          esac
+
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}" > output/phase1_manifest/phase1_run_metadata.json
+          python3 - << 'RUNEOF'
+          import json
+          import os
+          from pathlib import Path
+
+          meta = json.loads(Path("output/phase1_manifest/phase1_run_metadata.json").read_text(encoding="utf-8"))
+          base_sha = os.environ["BASE_COMMIT_SHA"].strip()
+          checks = {
+              "path": (meta.get("path"), ".github/workflows/v0214_archive_stage1_inspect.yml"),
+              "head_branch": (meta.get("head_branch"), "stage2-v0214-network-isolation-test"),
+              "conclusion": (meta.get("conclusion"), "success"),
+              "event": (meta.get("event"), "workflow_dispatch"),
+              "head_sha": (meta.get("head_sha"), base_sha),
+          }
+          failures = [f"{k}: got={got!r} expected={exp!r}" for k, (got, exp) in checks.items() if got != exp]
+          if failures:
+              raise SystemExit("Phase 1 run provenance verification failed: " + "; ".join(failures))
+          print(f"Verified Phase 1 run_id={meta.get('id')} on head_sha={base_sha}")
+          RUNEOF
+
+          gh run download "${RUN_ID}" -n "v0214-stage1-archive-manifest" -D "output/phase1_manifest"
+          test -f "output/phase1_manifest/archive_inspection_report.json"
+          test -f "output/phase1_manifest/archive_file_manifest.json"
+          test -f "output/phase1_manifest/phase2_overlay_preview.json"
+          echo "PHASE1_MANIFEST_DIR=output/phase1_manifest" >> "$GITHUB_ENV"
+      - name: Verify ZIP, cross-check Phase 1 manifest per-file, and apply incremental overlay
         env:
           INPUT_ZIP_PATH: ${{ github.event.inputs.zip_path }}
           INPUT_EXPECTED_SHA256: ${{ github.event.inputs.expected_sha256 }}
@@ -66,6 +126,7 @@ jobs:
 
           import csv
           import hashlib
+          import itertools
           import json
           import os
           import posixpath
@@ -74,15 +135,111 @@ jobs:
           from datetime import datetime, timezone
           from pathlib import Path
 
+          def _validate_manifest_relpath(rel: object, source: str) -> str:
+              if not isinstance(rel, str) or not rel:
+                  raise SystemExit(f"Invalid relative_path type or empty value in {source}: {rel!r}")
+              if (
+                  "\x00" in rel
+                  or "\\" in rel
+                  or rel.startswith("/")
+                  or (len(rel) >= 2 and rel[1] == ":")
+                  or any(seg in {".", ".."} for seg in rel.split("/"))
+                  or posixpath.normpath(rel) != rel
+              ):
+                  raise SystemExit(f"Unsafe path in {source}: {rel!r}")
+              if rel == ".git" or rel.startswith(".git/") or rel == "output" or rel.startswith("output/"):
+                  raise SystemExit(f"Forbidden .git/ or output/ path in {source}: {rel!r}")
+              return rel
+
+          def _assert_no_symlink_components(base_dir: Path, rel: str) -> Path:
+              cur = base_dir
+              for part in Path(rel).parts:
+                  cur = cur / part
+                  if cur.is_symlink():
+                      raise SystemExit(f"Symlink component rejected in deployment target path: {cur}")
+              resolved = cur.resolve()
+              if not resolved.is_relative_to(base_dir):
+                  raise SystemExit(f"Refusing path outside repo_root: {rel}")
+              return resolved
+
           repo_root = Path(".").resolve()
           zip_rel = os.environ["INPUT_ZIP_PATH"].strip()
           expected_sha = os.environ["INPUT_EXPECTED_SHA256"].strip().lower()
           base_sha = os.environ["BASE_COMMIT_SHA"].strip()
+          p1_dir = Path(os.environ.get("PHASE1_MANIFEST_DIR", "output/phase1_manifest")).resolve()
           out_dir = (repo_root / "output" / "v0214_stage2_deploy").resolve()
           out_dir.mkdir(parents=True, exist_ok=True)
 
           if len(expected_sha) != 64 or any(c not in "0123456789abcdef" for c in expected_sha):
               raise SystemExit(f"Invalid expected_sha256 format: {expected_sha!r}")
+
+          # Load and strictly validate Phase 1 manifests (fail closed on type/duplicate/unsafe/overlap errors)
+          try:
+              p1_report = json.loads((p1_dir / "archive_inspection_report.json").read_text(encoding="utf-8"))
+              p1_files = json.loads((p1_dir / "archive_file_manifest.json").read_text(encoding="utf-8"))
+              p1_preview = json.loads((p1_dir / "phase2_overlay_preview.json").read_text(encoding="utf-8"))
+          except (OSError, ValueError) as exc:
+              raise SystemExit(f"Failed to load complete Phase 1 manifest from {p1_dir}: {exc}") from exc
+
+          if not isinstance(p1_report, dict):
+              raise SystemExit("Phase 1 archive_inspection_report.json must be a JSON object")
+          if p1_report.get("commit_sha") != base_sha:
+              raise SystemExit(
+                  f"Phase 1 archive_inspection_report.json commit_sha mismatch: "
+                  f"p1={p1_report.get('commit_sha')!r} != base_sha={base_sha!r}"
+              )
+          if str(p1_report.get("zip_sha256_actual", "")).lower() != expected_sha:
+              raise SystemExit("Phase 1 report ZIP SHA-256 does not match expected_sha256")
+          if p1_report.get("zip_crc_test") != "PASS" or p1_report.get("path_traversal_and_symlink_check") != "PASS":
+              raise SystemExit("Phase 1 report did not pass CRC/path-traversal checks")
+          if p1_report.get("repo_modified") is not False:
+              raise SystemExit(f"Phase 1 report repo_modified must be strictly false, got {p1_report.get('repo_modified')!r}")
+          if p1_report.get("third_party_code_executed") is not False:
+              raise SystemExit(f"Phase 1 report third_party_code_executed must be strictly false, got {p1_report.get('third_party_code_executed')!r}")
+
+          if not isinstance(p1_files, list) or not p1_files:
+              raise SystemExit("Phase 1 archive_file_manifest.json must be a non-empty JSON list")
+          p1_sha_by_rel: dict[str, str] = {}
+          for row in p1_files:
+              if not isinstance(row, dict):
+                  raise SystemExit(f"Malformed Phase 1 archive_file_manifest row (expected object): {row!r}")
+              rel = _validate_manifest_relpath(row.get("relative_path"), "archive_file_manifest")
+              if rel in p1_sha_by_rel:
+                  raise SystemExit(f"Duplicate relative_path in Phase 1 archive_file_manifest: {rel!r}")
+              sha_raw = row.get("sha256")
+              if not isinstance(sha_raw, str):
+                  raise SystemExit(f"Invalid sha256 type in Phase 1 archive_file_manifest for {rel!r}")
+              sha = sha_raw.lower()
+              if len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha):
+                  raise SystemExit(f"Invalid sha256 hex digest in Phase 1 archive_file_manifest for {rel!r}: {sha!r}")
+              p1_sha_by_rel[rel] = sha
+
+          if not isinstance(p1_preview, dict):
+              raise SystemExit("Phase 1 phase2_overlay_preview.json must be a JSON object")
+          p1_sets: dict[str, set[str]] = {}
+          for cat in ("create", "overwrite", "unchanged", "repo_only_preserved"):
+              raw_list = p1_preview.get(cat)
+              if not isinstance(raw_list, list):
+                  raise SystemExit(f"Phase 1 phase2_overlay_preview.{cat} must be a JSON list")
+              seen_cat: set[str] = set()
+              for item in raw_list:
+                  rel = _validate_manifest_relpath(item, f"phase2_overlay_preview.{cat}")
+                  if rel in seen_cat:
+                      raise SystemExit(f"Duplicate path in phase2_overlay_preview.{cat}: {rel!r}")
+                  seen_cat.add(rel)
+              p1_sets[cat] = seen_cat
+
+          for (c1, s1), (c2, s2) in itertools.combinations(p1_sets.items(), 2):
+              overlap = s1 & s2
+              if overlap:
+                  raise SystemExit(f"Overlapping paths between phase2_overlay_preview.{c1} and {c2}: {sorted(overlap)}")
+
+          p1_create = p1_sets["create"]
+          p1_overwrite = p1_sets["overwrite"]
+          p1_unchanged = p1_sets["unchanged"]
+          p1_preserved = p1_sets["repo_only_preserved"]
+          if (p1_create | p1_overwrite | p1_unchanged) != set(p1_sha_by_rel.keys()):
+              raise SystemExit("Phase 1 overlay preview archive paths do not match archive_file_manifest.json")
 
           zip_path = (repo_root / zip_rel).resolve()
           if not zip_path.is_relative_to(repo_root) or not zip_path.is_file():
@@ -141,12 +298,14 @@ jobs:
           rel_sha: dict[str, str] = {}
           for ap, data in sorted(members.items()):
               rel = ap[len(prefix):] if ap.startswith(prefix) else ap
+              _validate_manifest_relpath(rel, "zip_archive_member")
               rel_bytes[rel] = data
               rel_sha[rel] = hashlib.sha256(data).hexdigest().lower()
 
           if "SHA256SUMS.txt" not in rel_bytes or "pyproject.toml" not in rel_bytes:
               raise SystemExit("Missing SHA256SUMS.txt or pyproject.toml in archive root")
 
+          seen_sums: set[str] = set()
           for lineno, line in enumerate(rel_bytes["SHA256SUMS.txt"].decode("utf-8").splitlines(), 1):
               if not line.strip():
                   continue
@@ -154,10 +313,68 @@ jobs:
               if len(parts) != 2:
                   raise SystemExit(f"Malformed SHA256SUMS.txt line {lineno}")
               exp_d, rel_p = parts[0].lower(), parts[1].strip().lstrip("*")
-              if rel_sha.get(rel_p) != exp_d:
+              if len(exp_d) != 64 or any(c not in "0123456789abcdef" for c in exp_d):
+                  raise SystemExit(f"Invalid SHA256SUMS.txt digest on line {lineno}: {exp_d!r}")
+              if (
+                  not rel_p
+                  or "\x00" in rel_p
+                  or "\\" in rel_p
+                  or rel_p.startswith("/")
+                  or (len(rel_p) >= 2 and rel_p[1] == ":")
+                  or any(seg in {".", ".."} for seg in rel_p.split("/"))
+                  or posixpath.normpath(rel_p) != rel_p
+              ):
+                  raise SystemExit(f"Unsafe or out-of-root path in SHA256SUMS.txt line {lineno}: {rel_p!r}")
+              if rel_p == "SHA256SUMS.txt":
+                  raise SystemExit("SHA256SUMS.txt must not list itself")
+              if rel_p in seen_sums:
+                  raise SystemExit(f"Duplicate path in SHA256SUMS.txt: {rel_p!r}")
+              seen_sums.add(rel_p)
+              if rel_p not in rel_sha:
+                  raise SystemExit(f"SHA256SUMS.txt references missing archive file: {rel_p!r}")
+              if rel_sha[rel_p] != exp_d:
                   raise SystemExit(f"SHA256SUMS.txt mismatch for {rel_p}")
 
-          # 3. Snapshot repo-only historical files before overlay
+          expected_checksum_targets = set(rel_sha.keys()) - {"SHA256SUMS.txt"}
+          if seen_sums != expected_checksum_targets:
+              raise SystemExit(
+                  f"SHA256SUMS.txt incomplete coverage: "
+                  f"missing={sorted(expected_checksum_targets - seen_sums)}, "
+                  f"extra={sorted(seen_sums - expected_checksum_targets)}"
+              )
+
+          # 3. Per-file cross-check against Phase 1 BEFORE writing any file
+          if set(rel_sha.keys()) != set(p1_sha_by_rel.keys()):
+              raise SystemExit(
+                  f"Phase 1 vs Phase 2 archive path set mismatch: "
+                  f"added={sorted(set(rel_sha) - set(p1_sha_by_rel))}, "
+                  f"missing={sorted(set(p1_sha_by_rel) - set(rel_sha))}"
+              )
+          sha_diffs = [r for r in sorted(rel_sha) if rel_sha[r] != p1_sha_by_rel[r]]
+          if sha_diffs:
+              raise SystemExit(f"Phase 1 vs Phase 2 per-file SHA-256 mismatch: {sha_diffs}")
+
+          p2_plan: dict[str, tuple[str, str]] = {}
+          p2_sets: dict[str, set[str]] = {"create": set(), "overwrite": set(), "unchanged": set()}
+          for rel, after_sha in sorted(rel_sha.items()):
+              dest = _assert_no_symlink_components(repo_root, rel)
+              if dest.exists():
+                  before_sha = hashlib.sha256(dest.read_bytes()).hexdigest().lower()
+                  action = "unchanged" if before_sha == after_sha else "overwrite"
+              else:
+                  before_sha = ""
+                  action = "create"
+              p2_plan[rel] = (action, before_sha)
+              p2_sets[action].add(rel)
+
+          for act, p1_set in (("create", p1_create), ("overwrite", p1_overwrite), ("unchanged", p1_unchanged)):
+              if p2_sets[act] != p1_set:
+                  raise SystemExit(
+                      f"Phase 1 vs Phase 2 '{act}' file set mismatch: "
+                      f"extra={sorted(p2_sets[act] - p1_set)}, missing={sorted(p1_set - p2_sets[act])}"
+                  )
+
+          # 4. Snapshot repo-only historical files and verify all Phase 1 preserved files still exist
           repo_only_preserved: list[str] = []
           for p in sorted(repo_root.rglob("*")):
               if not p.is_file():
@@ -168,28 +385,21 @@ jobs:
               if r not in rel_bytes:
                   repo_only_preserved.append(r)
 
-          # 4. Incremental overlay write (no deletion of existing repo files)
+          missing_p1_preserved = sorted(p1_preserved - set(repo_only_preserved))
+          if missing_p1_preserved:
+              raise SystemExit(f"Phase 1 preserved files missing before overlay: {missing_p1_preserved}")
+
+          # 5. Apply incremental overlay (only create/overwrite; re-verify no symlink component before write)
           deploy_rows: list[dict[str, object]] = []
           counts = {"create": 0, "overwrite": 0, "unchanged": 0}
           for rel, data in sorted(rel_bytes.items()):
-              dest = (repo_root / rel).resolve()
-              if not dest.is_relative_to(repo_root):
-                  raise SystemExit(f"Refusing write outside repo_root: {rel}")
+              action, before_sha = p2_plan[rel]
               after_sha = rel_sha[rel]
-              if dest.exists():
-                  before_sha = hashlib.sha256(dest.read_bytes()).hexdigest().lower()
-                  if before_sha == after_sha:
-                      action = "unchanged"
-                  else:
-                      action = "overwrite"
-                      dest.parent.mkdir(parents=True, exist_ok=True)
-                      dest.write_bytes(data)
-              else:
-                  before_sha = ""
-                  action = "create"
+              if action in {"create", "overwrite"}:
+                  dest = _assert_no_symlink_components(repo_root, rel)
                   dest.parent.mkdir(parents=True, exist_ok=True)
+                  dest = _assert_no_symlink_components(repo_root, rel)
                   dest.write_bytes(data)
-
               counts[action] += 1
               deploy_rows.append(
                   {
@@ -201,11 +411,11 @@ jobs:
                   }
               )
 
-          # Verify all repo_only_preserved files still exist untouched
-          missing_preserved = [r for r in repo_only_preserved if not (repo_root / r).is_file()]
-          if missing_preserved:
-              raise SystemExit(f"Preserved files unexpectedly missing: {missing_preserved}")
+          missing_after = [r for r in p1_preserved if not (repo_root / r).is_file()]
+          if missing_after:
+              raise SystemExit(f"Preserved files unexpectedly missing after overlay: {missing_after}")
 
+          expected_staged_count = len(p1_create) + len(p1_overwrite)
           summary = {
               "phase": "phase2_source_import",
               "base_commit_sha": base_sha,
@@ -214,7 +424,9 @@ jobs:
               "zip_path": zip_rel,
               "zip_sha256": actual_sha,
               "project_root": project_root,
+              "phase1_crosscheck": "PASS",
               "action_counts": counts,
+              "expected_staged_count": expected_staged_count,
               "repo_only_preserved_count": len(repo_only_preserved),
               "repo_only_preserved_sample": repo_only_preserved[:20],
           }
@@ -250,11 +462,54 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "${DEPLOY_BRANCH}"
 
-          # Stage only imported/modified tracked & untracked project files, never output/
-          git add -A -- . ':!output'
+          # Fail closed on empty approved/staged set or any mismatch against dynamic Phase 1 expected count;
+          # stage ONLY approved create/overwrite files via :(literal) pathspec.
+          python3 - << 'PYEOF'
+          import json
+          import posixpath
+          import subprocess
+          from pathlib import Path
+
+          summary = json.loads(Path("output/v0214_stage2_deploy/phase2_summary.json").read_text(encoding="utf-8"))
+          expected_count = int(summary["expected_staged_count"])
+          manifest = json.loads(Path("output/v0214_stage2_deploy/phase2_deployment_manifest.json").read_text(encoding="utf-8"))
+
+          approved: list[str] = []
+          for r in manifest:
+              rel = r.get("relative_path", "")
+              if not isinstance(rel, str) or not rel or rel == "output" or rel.startswith("output/") or rel == ".git" or rel.startswith(".git/") or "\\" in rel or rel.startswith("/") or posixpath.normpath(rel) != rel:
+                  raise SystemExit(f"Unsafe or unexpected path in deployment manifest; refusing to stage: {rel!r}")
+              if r.get("action") in {"create", "overwrite"}:
+                  approved.append(rel)
+
+          if not approved or expected_count <= 0:
+              raise SystemExit(f"Empty approved staging list (approved={len(approved)}, expected_count={expected_count}); refusing empty deployment.")
+          if len(approved) != expected_count:
+              raise SystemExit(f"Approved file count ({len(approved)}) does not match dynamic Phase 1 expected_staged_count ({expected_count}).")
+
+          payload = b"\x00".join(f":(literal){p}".encode("utf-8") for p in approved) + b"\x00"
+          subprocess.run(
+              ["git", "add", "--pathspec-from-file=-", "--pathspec-file-nul"],
+              input=payload,
+              check=True,
+          )
+
+          raw_staged = subprocess.check_output(["git", "diff", "--cached", "--name-only", "-z"])
+          actual_staged = {p.decode("utf-8") for p in raw_staged.split(b"\x00") if p}
+          expected_staged = set(approved)
+          if not actual_staged:
+              raise SystemExit("Staging area is empty after git add despite non-empty approved list; refusing empty commit.")
+          if actual_staged != expected_staged:
+              raise SystemExit(
+                  f"Staged file set mismatch: "
+                  f"extra={sorted(actual_staged - expected_staged)}, "
+                  f"missing={sorted(expected_staged - actual_staged)}"
+              )
+          PYEOF
+
           if git diff --cached --quiet; then
-            echo "No source changes to commit."
-            exit 0
+            echo "ERROR: Staging area is empty; refusing empty commit."
+            exit 1
           fi
 
           git commit -m "Deploy Stage 2.1 v0.2.14 source from verified archive (${SHORT_SHA})"
@@ -269,7 +524,7 @@ jobs:
               --base "${TARGET_BRANCH_CLEAN}" \
               --head "${DEPLOY_BRANCH}" \
               --title "Deploy Stage 2.1 v0.2.14 source into ${TARGET_BRANCH_CLEAN}" \
-              --body "Automated Phase 2 source import from verified \`stage2-framework-v0.2.14-execution-audit-isolation.zip\` (SHA-256: \`67ea445f199c6ebbefc9afd80af53218193ed91c2188552ef6629de808811fad\`). Base commit: \`${BASE_COMMIT_SHA}\`. Deploy commit: \`${NEW_COMMIT_SHA}\`. Preserved all 29 repository-only historical files; passed \`SHA256SUMS.txt\`, \`compileall\`, and \`unittest\`."
+              --body "Automated Phase 2 source import from verified \`stage2-framework-v0.2.14-execution-audit-isolation.zip\` (SHA-256: \`67ea445f199c6ebbefc9afd80af53218193ed91c2188552ef6629de808811fad\`). Base commit: \`${BASE_COMMIT_SHA}\`. Deploy commit: \`${NEW_COMMIT_SHA}\`. Cross-checked per-file against Phase 1 manifest; passed \`SHA256SUMS.txt\`, \`compileall\`, and \`unittest\`."
           fi
       - uses: actions/upload-artifact@v4
         if: always()
