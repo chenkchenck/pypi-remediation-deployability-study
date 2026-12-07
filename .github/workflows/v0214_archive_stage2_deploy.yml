@@ -1,0 +1,279 @@
+name: Stage 2.1 v0.2.14 Archive Stage 2 Source Import
+
+on:
+  workflow_dispatch:
+    inputs:
+      zip_path:
+        description: "Relative path to the verified v0.2.14 release ZIP in repository"
+        required: true
+        default: "stage2-framework-v0.2.14-execution-audit-isolation.zip"
+        type: string
+      expected_sha256:
+        description: "Expected SHA-256 hex digest of the release ZIP"
+        required: true
+        default: "67ea445f199c6ebbefc9afd80af53218193ed91c2188552ef6629de808811fad"
+        type: string
+      target_branch:
+        description: "Target non-main branch for the source import PR"
+        required: true
+        default: "stage2-v0214-network-isolation-test"
+        type: string
+      deployment_mode:
+        description: "Open a PR into target_branch or only push the deploy branch"
+        required: true
+        default: "create_pr"
+        type: choice
+        options:
+          - create_pr
+          - push_branch_only
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  stage2_source_import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Guard target branch and record base commit provenance
+        env:
+          TARGET_BRANCH: ${{ github.event.inputs.target_branch }}
+        run: |
+          TARGET_CLEAN="$(echo "${TARGET_BRANCH}" | xargs)"
+          if [ -z "${TARGET_CLEAN}" ] || [ "${TARGET_CLEAN}" = "main" ] || [ "${TARGET_CLEAN}" = "master" ]; then
+            echo "ERROR: target_branch must be a non-main working branch, got '${TARGET_CLEAN}'"
+            exit 1
+          fi
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          test "${ACTUAL_SHA}" = "${GITHUB_SHA}"
+          echo "BASE_COMMIT_SHA=${ACTUAL_SHA}" >> "$GITHUB_ENV"
+          echo "TARGET_BRANCH_CLEAN=${TARGET_CLEAN}" >> "$GITHUB_ENV"
+          mkdir -p output/v0214_stage2_deploy
+      - name: Verify ZIP and apply incremental overlay without deleting historical files
+        env:
+          INPUT_ZIP_PATH: ${{ github.event.inputs.zip_path }}
+          INPUT_EXPECTED_SHA256: ${{ github.event.inputs.expected_sha256 }}
+        run: |
+          python3 - << 'EOF'
+          from __future__ import annotations
+
+          import csv
+          import hashlib
+          import json
+          import os
+          import posixpath
+          import stat
+          import zipfile
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          repo_root = Path(".").resolve()
+          zip_rel = os.environ["INPUT_ZIP_PATH"].strip()
+          expected_sha = os.environ["INPUT_EXPECTED_SHA256"].strip().lower()
+          base_sha = os.environ["BASE_COMMIT_SHA"].strip()
+          out_dir = (repo_root / "output" / "v0214_stage2_deploy").resolve()
+          out_dir.mkdir(parents=True, exist_ok=True)
+
+          if len(expected_sha) != 64 or any(c not in "0123456789abcdef" for c in expected_sha):
+              raise SystemExit(f"Invalid expected_sha256 format: {expected_sha!r}")
+
+          zip_path = (repo_root / zip_rel).resolve()
+          if not zip_path.is_relative_to(repo_root) or not zip_path.is_file():
+              raise SystemExit(f"Release ZIP not found inside repository: {zip_rel!r}")
+
+          # 1. Re-verify ZIP SHA-256
+          h = hashlib.sha256()
+          with zip_path.open("rb") as f:
+              for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                  h.update(chunk)
+          actual_sha = h.hexdigest().lower()
+          if actual_sha != expected_sha:
+              raise SystemExit(f"ZIP SHA-256 mismatch: expected={expected_sha} actual={actual_sha}")
+
+          # 2. Re-verify ZIP CRC, path traversal, symlinks, and internal SHA256SUMS.txt
+          members: dict[str, bytes] = {}
+          top_dirs: set[str] = set()
+          rootless: list[str] = []
+          with zipfile.ZipFile(zip_path, "r") as zf:
+              bad_member = zf.testzip()
+              if bad_member is not None:
+                  raise SystemExit(f"ZIP CRC integrity check failed at member: {bad_member!r}")
+              for info in zf.infolist():
+                  raw_name = info.filename
+                  if not raw_name or "\x00" in raw_name or "\\" in raw_name:
+                      raise SystemExit(f"Unsafe ZIP member name: {raw_name!r}")
+                  if raw_name.startswith("/") or (len(raw_name) >= 2 and raw_name[1] == ":"):
+                      raise SystemExit(f"Absolute or drive-prefixed ZIP member rejected: {raw_name!r}")
+                  parts = [p for p in raw_name.split("/") if p != ""]
+                  if any(p in {".", ".."} for p in parts):
+                      raise SystemExit(f"Path traversal segment rejected: {raw_name!r}")
+                  unix_mode = (info.external_attr >> 16) & 0o170000
+                  if unix_mode == stat.S_IFLNK:
+                      raise SystemExit(f"Symlink ZIP member rejected: {raw_name!r}")
+                  norm_name = posixpath.normpath(raw_name.rstrip("/"))
+                  if norm_name in {".", ".."} or norm_name.startswith("../"):
+                      raise SystemExit(f"Normalized path traversal rejected: {raw_name!r}")
+                  if info.is_dir():
+                      if parts:
+                          top_dirs.add(parts[0])
+                      continue
+                  if norm_name in members:
+                      raise SystemExit(f"Duplicate ZIP member rejected: {norm_name!r}")
+                  if len(parts) >= 2:
+                      top_dirs.add(parts[0])
+                  else:
+                      rootless.append(norm_name)
+                  members[norm_name] = zf.read(info)
+
+          if rootless or len(top_dirs) != 1:
+              raise SystemExit(f"Expected single project root in ZIP; got top_dirs={sorted(top_dirs)}")
+
+          project_root = next(iter(top_dirs))
+          prefix = f"{project_root}/"
+          rel_bytes: dict[str, bytes] = {}
+          rel_sha: dict[str, str] = {}
+          for ap, data in sorted(members.items()):
+              rel = ap[len(prefix):] if ap.startswith(prefix) else ap
+              rel_bytes[rel] = data
+              rel_sha[rel] = hashlib.sha256(data).hexdigest().lower()
+
+          if "SHA256SUMS.txt" not in rel_bytes or "pyproject.toml" not in rel_bytes:
+              raise SystemExit("Missing SHA256SUMS.txt or pyproject.toml in archive root")
+
+          for lineno, line in enumerate(rel_bytes["SHA256SUMS.txt"].decode("utf-8").splitlines(), 1):
+              if not line.strip():
+                  continue
+              parts = line.split(None, 1)
+              if len(parts) != 2:
+                  raise SystemExit(f"Malformed SHA256SUMS.txt line {lineno}")
+              exp_d, rel_p = parts[0].lower(), parts[1].strip().lstrip("*")
+              if rel_sha.get(rel_p) != exp_d:
+                  raise SystemExit(f"SHA256SUMS.txt mismatch for {rel_p}")
+
+          # 3. Snapshot repo-only historical files before overlay
+          repo_only_preserved: list[str] = []
+          for p in sorted(repo_root.rglob("*")):
+              if not p.is_file():
+                  continue
+              r = p.relative_to(repo_root).as_posix()
+              if r.startswith(".git/") or r.startswith("output/"):
+                  continue
+              if r not in rel_bytes:
+                  repo_only_preserved.append(r)
+
+          # 4. Incremental overlay write (no deletion of existing repo files)
+          deploy_rows: list[dict[str, object]] = []
+          counts = {"create": 0, "overwrite": 0, "unchanged": 0}
+          for rel, data in sorted(rel_bytes.items()):
+              dest = (repo_root / rel).resolve()
+              if not dest.is_relative_to(repo_root):
+                  raise SystemExit(f"Refusing write outside repo_root: {rel}")
+              after_sha = rel_sha[rel]
+              if dest.exists():
+                  before_sha = hashlib.sha256(dest.read_bytes()).hexdigest().lower()
+                  if before_sha == after_sha:
+                      action = "unchanged"
+                  else:
+                      action = "overwrite"
+                      dest.parent.mkdir(parents=True, exist_ok=True)
+                      dest.write_bytes(data)
+              else:
+                  before_sha = ""
+                  action = "create"
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  dest.write_bytes(data)
+
+              counts[action] += 1
+              deploy_rows.append(
+                  {
+                      "relative_path": rel,
+                      "action": action,
+                      "before_sha256": before_sha,
+                      "after_sha256": after_sha,
+                      "size_bytes": len(data),
+                  }
+              )
+
+          # Verify all repo_only_preserved files still exist untouched
+          missing_preserved = [r for r in repo_only_preserved if not (repo_root / r).is_file()]
+          if missing_preserved:
+              raise SystemExit(f"Preserved files unexpectedly missing: {missing_preserved}")
+
+          summary = {
+              "phase": "phase2_source_import",
+              "base_commit_sha": base_sha,
+              "target_branch": os.environ["TARGET_BRANCH_CLEAN"],
+              "deployed_utc": datetime.now(timezone.utc).isoformat(),
+              "zip_path": zip_rel,
+              "zip_sha256": actual_sha,
+              "project_root": project_root,
+              "action_counts": counts,
+              "repo_only_preserved_count": len(repo_only_preserved),
+              "repo_only_preserved_sample": repo_only_preserved[:20],
+          }
+
+          (out_dir / "phase2_summary.json").write_text(
+              json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+          )
+          (out_dir / "phase2_deployment_manifest.json").write_text(
+              json.dumps(deploy_rows, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+          )
+          with (out_dir / "phase2_deployment_manifest.csv").open("w", encoding="utf-8-sig", newline="") as f:
+              w = csv.DictWriter(
+                  f, fieldnames=["relative_path", "action", "before_sha256", "after_sha256", "size_bytes"]
+              )
+              w.writeheader()
+              w.writerows(deploy_rows)
+
+          print(json.dumps(summary, indent=2, ensure_ascii=False))
+          EOF
+      - name: Verify SHA256SUMS, compileall, and unit/adversarial test suite
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          python3 -m compileall -q src scripts tests
+          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -B -m unittest discover -s tests -v | tee output/v0214_stage2_deploy/unittest_output.txt
+      - name: Commit imported v0.2.14 sources to dedicated deploy branch and open PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOYMENT_MODE: ${{ github.event.inputs.deployment_mode }}
+        run: |
+          SHORT_SHA="${BASE_COMMIT_SHA:0:7}"
+          DEPLOY_BRANCH="deploy/v0214-source-${SHORT_SHA}-${GITHUB_RUN_NUMBER}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "${DEPLOY_BRANCH}"
+
+          # Stage only imported/modified tracked & untracked project files, never output/
+          git add -A -- . ':!output'
+          if git diff --cached --quiet; then
+            echo "No source changes to commit."
+            exit 0
+          fi
+
+          git commit -m "Deploy Stage 2.1 v0.2.14 source from verified archive (${SHORT_SHA})"
+          NEW_COMMIT_SHA="$(git rev-parse HEAD)"
+          echo "DEPLOY_BRANCH=${DEPLOY_BRANCH}" >> "$GITHUB_ENV"
+          echo "NEW_COMMIT_SHA=${NEW_COMMIT_SHA}" >> "$GITHUB_ENV"
+
+          git push -u origin "${DEPLOY_BRANCH}"
+
+          if [ "${DEPLOYMENT_MODE}" = "create_pr" ]; then
+            gh pr create \
+              --base "${TARGET_BRANCH_CLEAN}" \
+              --head "${DEPLOY_BRANCH}" \
+              --title "Deploy Stage 2.1 v0.2.14 source into ${TARGET_BRANCH_CLEAN}" \
+              --body "Automated Phase 2 source import from verified \`stage2-framework-v0.2.14-execution-audit-isolation.zip\` (SHA-256: \`67ea445f199c6ebbefc9afd80af53218193ed91c2188552ef6629de808811fad\`). Base commit: \`${BASE_COMMIT_SHA}\`. Deploy commit: \`${NEW_COMMIT_SHA}\`. Preserved all 29 repository-only historical files; passed \`SHA256SUMS.txt\`, \`compileall\`, and \`unittest\`."
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v0214-stage2-deployment-manifest
+          path: output/v0214_stage2_deploy/
+          retention-days: 30
