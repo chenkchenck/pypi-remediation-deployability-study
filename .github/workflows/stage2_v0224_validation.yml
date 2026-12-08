@@ -1,0 +1,227 @@
+name: Stage 2.1 v0.2.24 Audited Validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      zip_path:
+        description: "Relative path to the v0.2.24 release ZIP in the repository"
+        required: true
+        default: "stage2-framework-v0.2.24-internal-route-attestation.zip"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  ci_gate:
+    name: v0.2.24 Integrity and Offline Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      ZIP_PATH: ${{ inputs.zip_path }}
+      EXPECTED_SHA256: 0a8b5a9b048695e82605baf79b8d8adc47a9a54b5586cf25daa7e011091b2df6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify release ZIP SHA-256
+        shell: bash
+        run: |
+          test -f "$ZIP_PATH"
+          ACTUAL="$(sha256sum "$ZIP_PATH" | cut -d ' ' -f1)"
+          echo "Expected: ${EXPECTED_SHA256}"
+          echo "Actual:   ${ACTUAL}"
+          test "${ACTUAL}" = "${EXPECTED_SHA256}"
+      - name: Safely inspect and extract release ZIP
+        shell: bash
+        run: |
+          python - "$ZIP_PATH" "$RUNNER_TEMP/stage2-v0224-ci" <<'PY'
+          import pathlib, stat, sys, zipfile
+          archive = pathlib.Path(sys.argv[1])
+          destination = pathlib.Path(sys.argv[2]).resolve()
+          required = {
+              "SHA256SUMS.txt", "pyproject.toml",
+              "scripts/verify_layer_b_network_isolation.py",
+              "tests/test_v0224_internal_route_attestation.py",
+              "V0.2.24_REMEDIATION_REPORT.md",
+          }
+          with zipfile.ZipFile(archive) as zf:
+              infos = zf.infolist()
+              names = set()
+              seen_names = set()
+              total = 0
+              for info in infos:
+                  name = info.filename
+                  if name in seen_names:
+                      raise SystemExit(f"Duplicate ZIP member: {name!r}")
+                  seen_names.add(name)
+                  path = pathlib.PurePosixPath(name)
+                  mode = (info.external_attr >> 16) & 0xFFFF
+                  if (not name or name.startswith("/") or "\\" in name
+                      or ".." in path.parts or path.is_absolute()
+                      or info.flag_bits & 0x1 or stat.S_ISLNK(mode)):
+                      raise SystemExit(f"Unsafe ZIP member: {name!r}")
+                  total += info.file_size
+                  if total > 25 * 1024 * 1024:
+                      raise SystemExit("ZIP uncompressed size exceeds 25 MiB safety limit")
+                  names.add(name.rstrip("/"))
+              missing = required - names
+              if missing:
+                  raise SystemExit(f"Required ZIP members missing: {sorted(missing)}")
+              destination.mkdir(parents=True, exist_ok=True)
+              for info in infos:
+                  if info.is_dir():
+                      continue
+                  target = (destination / pathlib.PurePosixPath(info.filename)).resolve()
+                  if destination not in target.parents:
+                      raise SystemExit(f"ZIP path escapes destination: {info.filename!r}")
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  with zf.open(info) as src, target.open("wb") as dst:
+                      while True:
+                          chunk = src.read(1024 * 1024)
+                          if not chunk:
+                              break
+                          dst.write(chunk)
+          print(f"Safely extracted to {destination}")
+          PY
+      - name: Verify internal source manifest and release version
+        working-directory: ${{ runner.temp }}/stage2-v0224-ci
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          python - <<'PY'
+          import sys, tomllib
+          from pathlib import Path
+          sys.path.insert(0, "src")
+          from stage2_framework import __version__
+          version = tomllib.loads(Path("pyproject.toml").read_text())['project']['version']
+          assert version == "0.2.24", version
+          assert __version__ == "0.2.24", __version__
+          print("Release version 0.2.24 verified")
+          PY
+      - name: Install declared test dependencies
+        working-directory: ${{ runner.temp }}/stage2-v0224-ci
+        run: python -m pip install --disable-pip-version-check -e ".[test]"
+      - name: Compile-check Python sources
+        working-directory: ${{ runner.temp }}/stage2-v0224-ci
+        run: python -m compileall -q src scripts tests
+      - name: Run full offline test suite
+        working-directory: ${{ runner.temp }}/stage2-v0224-ci
+        shell: bash
+        run: |
+          set -o pipefail
+          PYTHONPATH=src python -m unittest discover -s tests -v 2>&1 | tee "$RUNNER_TEMP/v0224-unit-tests.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage2-v0224-ci-evidence
+          path: ${{ runner.temp }}/v0224-unit-tests.log
+          retention-days: 30
+
+  network_isolation_test:
+    name: v0.2.24 Real Docker Network Attestation
+    needs: ci_gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ZIP_PATH: ${{ inputs.zip_path }}
+      EXPECTED_SHA256: 0a8b5a9b048695e82605baf79b8d8adc47a9a54b5586cf25daa7e011091b2df6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Independently verify release ZIP SHA-256
+        shell: bash
+        run: |
+          test -f "$ZIP_PATH"
+          ACTUAL="$(sha256sum "$ZIP_PATH" | cut -d ' ' -f1)"
+          echo "Expected: ${EXPECTED_SHA256}"
+          echo "Actual:   ${ACTUAL}"
+          test "${ACTUAL}" = "${EXPECTED_SHA256}"
+      - name: Safely inspect and extract release ZIP
+        shell: bash
+        run: |
+          python - "$ZIP_PATH" "$RUNNER_TEMP/stage2-v0224-docker" <<'PY'
+          import pathlib, stat, sys, zipfile
+          archive = pathlib.Path(sys.argv[1])
+          destination = pathlib.Path(sys.argv[2]).resolve()
+          required = {
+              "SHA256SUMS.txt", "pyproject.toml",
+              "scripts/verify_layer_b_network_isolation.py",
+              "tests/test_v0224_internal_route_attestation.py",
+              "V0.2.24_REMEDIATION_REPORT.md",
+          }
+          with zipfile.ZipFile(archive) as zf:
+              infos = zf.infolist()
+              names = set()
+              seen_names = set()
+              total = 0
+              for info in infos:
+                  name = info.filename
+                  if name in seen_names:
+                      raise SystemExit(f"Duplicate ZIP member: {name!r}")
+                  seen_names.add(name)
+                  path = pathlib.PurePosixPath(name)
+                  mode = (info.external_attr >> 16) & 0xFFFF
+                  if (not name or name.startswith("/") or "\\" in name
+                      or ".." in path.parts or path.is_absolute()
+                      or info.flag_bits & 0x1 or stat.S_ISLNK(mode)):
+                      raise SystemExit(f"Unsafe ZIP member: {name!r}")
+                  total += info.file_size
+                  if total > 25 * 1024 * 1024:
+                      raise SystemExit("ZIP uncompressed size exceeds 25 MiB safety limit")
+                  names.add(name.rstrip("/"))
+              missing = required - names
+              if missing:
+                  raise SystemExit(f"Required ZIP members missing: {sorted(missing)}")
+              destination.mkdir(parents=True, exist_ok=True)
+              for info in infos:
+                  if info.is_dir():
+                      continue
+                  target = (destination / pathlib.PurePosixPath(info.filename)).resolve()
+                  if destination not in target.parents:
+                      raise SystemExit(f"ZIP path escapes destination: {info.filename!r}")
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  with zf.open(info) as src, target.open("wb") as dst:
+                      while True:
+                          chunk = src.read(1024 * 1024)
+                          if not chunk:
+                              break
+                          dst.write(chunk)
+          print(f"Safely extracted to {destination}")
+          PY
+      - name: Independently verify extracted source manifest
+        working-directory: ${{ runner.temp }}/stage2-v0224-docker
+        run: sha256sum -c SHA256SUMS.txt
+      - name: Install declared test dependencies
+        working-directory: ${{ runner.temp }}/stage2-v0224-docker
+        run: python -m pip install --disable-pip-version-check -e ".[test]"
+      - name: Record Docker environment and pull pinned architecture
+        shell: bash
+        run: |
+          docker version
+          docker info
+          docker pull --platform linux/amd64 python:3.12-slim
+          docker image inspect python:3.12-slim --format '{{json .RepoDigests}}' | tee "$RUNNER_TEMP/v0224-image-digests.json"
+      - name: Run real Docker Layer B isolation test
+        working-directory: ${{ runner.temp }}/stage2-v0224-docker
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/v0224-network-evidence"
+          set +e
+          python scripts/verify_layer_b_network_isolation.py \
+            --image python:3.12-slim \
+            --output "$RUNNER_TEMP/v0224-network-evidence/network_isolation_report.json"
+          RESULT=$?
+          set -e
+          echo "$RESULT" > "$RUNNER_TEMP/v0224-network-evidence/exit_code.txt"
+          exit "$RESULT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage2-v0224-real-docker-evidence
+          path: |
+            ${{ runner.temp }}/v0224-network-evidence/
+            ${{ runner.temp }}/v0224-image-digests.json
+          retention-days: 30
