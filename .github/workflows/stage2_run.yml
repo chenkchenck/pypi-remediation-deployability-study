@@ -53,6 +53,10 @@ jobs:
         run: sha256sum -c SHA256SUMS.txt
       - name: Compile-check Python sources
         run: python3 -m compileall -q src scripts tests
+      - name: Install Python dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Verify packaging import
+        run: python -c "import packaging; print(packaging.__version__)"
       - name: Run full unit & adversarial test suite
         run: PYTHONPATH=src python3 -m unittest discover -s tests -v
       - uses: actions/upload-artifact@v4
