@@ -1,0 +1,237 @@
+name: Stage 2.1 v0.2.23 Audited Validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci_gate:
+    name: v0.2.23 Integrity and Offline Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout validation branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify audited ZIP SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="stage2-framework-v0.2.23-gateway-verdict-cleanup.zip"
+          EXPECTED="995b1389d0f7c8bab6b5e2e771427e9f320fcdff81f424eadd3e27bc04d29c8d"
+
+          test -f "$ZIP"
+          ACTUAL="$(sha256sum "$ZIP" | awk '{print $1}')"
+
+          echo "Expected: $EXPECTED"
+          echo "Actual:   $ACTUAL"
+
+          test "$ACTUAL" = "$EXPECTED"
+
+          mkdir -p output/v0223
+          printf '%s\n' "$ACTUAL" > output/v0223/zip_sha256.txt
+          echo "ZIP SHA-256 verified." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Safely inspect and extract audited ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ZIP="stage2-framework-v0.2.23-gateway-verdict-cleanup.zip"
+          ROOT="$RUNNER_TEMP/stage2-v0223"
+
+          python3 - "$ZIP" <<'PY'
+          import sys
+          import zipfile
+          from pathlib import PurePosixPath
+
+          archive = sys.argv[1]
+
+          with zipfile.ZipFile(archive) as z:
+              for info in z.infolist():
+                  name = info.filename
+                  path = PurePosixPath(name)
+
+                  if path.is_absolute() or ".." in path.parts:
+                      raise SystemExit(f"Unsafe ZIP path: {name!r}")
+
+                  if "\\" in name:
+                      raise SystemExit(f"Unexpected ZIP path separator: {name!r}")
+
+                  if info.flag_bits & 0x1:
+                      raise SystemExit(f"Encrypted ZIP member rejected: {name!r}")
+
+              required = {
+                  "pyproject.toml",
+                  "SHA256SUMS.txt",
+                  "scripts/verify_layer_b_network_isolation.py",
+                  "tests/test_v0223_gateway_status_cleanup_rigor.py",
+              }
+
+              names = {i.filename for i in z.infolist()}
+              missing = required - names
+
+              if missing:
+                  raise SystemExit(f"Missing required files: {sorted(missing)}")
+
+              z.extractall(sys.argv[1] + ".extract")
+          PY
+
+          mkdir -p "$ROOT"
+          cp -a "${ZIP}.extract/." "$ROOT/"
+          rm -rf "${ZIP}.extract"
+
+          test -f "$ROOT/pyproject.toml"
+          test -f "$ROOT/SHA256SUMS.txt"
+          test -f "$ROOT/scripts/verify_layer_b_network_isolation.py"
+
+          echo "V0.2.23 archive extracted." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify internal SHA256SUMS
+        working-directory: ${{ runner.temp }}/stage2-v0223
+        run: sha256sum -c SHA256SUMS.txt
+
+      - name: Verify package version
+        working-directory: ${{ runner.temp }}/stage2-v0223
+        run: |
+          python3 - <<'PY'
+          import tomllib
+
+          with open("pyproject.toml", "rb") as f:
+              data = tomllib.load(f)
+
+          version = data["project"]["version"]
+          print("Archive project version:", version)
+          assert version == "0.2.23", f"Unexpected version: {version}"
+          PY
+
+      - name: Install test dependency
+        working-directory: ${{ runner.temp }}/stage2-v0223
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+
+      - name: Compile Python sources
+        working-directory: ${{ runner.temp }}/stage2-v0223
+        run: python3 -m compileall -q src scripts tests
+
+      - name: Run complete offline test suite
+        working-directory: ${{ runner.temp }}/stage2-v0223
+        run: |
+          set -o pipefail
+          PYTHONPATH=src python3 -m unittest discover -s tests -v 2>&1 | tee "$RUNNER_TEMP/v0223-unittest.log"
+
+      - name: Save CI evidence
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p output/v0223
+          if [ -f "$RUNNER_TEMP/v0223-unittest.log" ]; then
+            cp "$RUNNER_TEMP/v0223-unittest.log" output/v0223/
+          fi
+          {
+            echo "GitHub SHA: $GITHUB_SHA"
+            echo "Git ref: $GITHUB_REF"
+            echo "Runner OS: $RUNNER_OS"
+            python3 --version
+          } > output/v0223/runner_provenance.txt
+
+      - name: Upload CI evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v0223-ci-evidence
+          path: output/v0223/
+          if-no-files-found: warn
+          retention-days: 30
+
+  network_isolation_test:
+    name: v0.2.23 Real Docker Network Isolation
+    needs: ci_gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout validation branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify audited ZIP SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="stage2-framework-v0.2.23-gateway-verdict-cleanup.zip"
+          EXPECTED="995b1389d0f7c8bab6b5e2e771427e9f320fcdff81f424eadd3e27bc04d29c8d"
+          ACTUAL="$(sha256sum "$ZIP" | awk '{print $1}')"
+          test "$ACTUAL" = "$EXPECTED"
+
+      - name: Extract audited v0.2.23 source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/stage2-v0223"
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import PurePosixPath
+
+          archive = "stage2-framework-v0.2.23-gateway-verdict-cleanup.zip"
+          destination = "${{ runner.temp }}/stage2-v0223"
+
+          with zipfile.ZipFile(archive) as z:
+              for info in z.infolist():
+                  path = PurePosixPath(info.filename)
+                  if path.is_absolute() or ".." in path.parts or "\\" in info.filename:
+                      raise SystemExit(f"Unsafe ZIP path: {info.filename!r}")
+              z.extractall(destination)
+          PY
+
+          test -f "$RUNNER_TEMP/stage2-v0223/scripts/verify_layer_b_network_isolation.py"
+
+      - name: Install test dependency
+        working-directory: ${{ runner.temp }}/stage2-v0223
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+
+      - name: Record Docker and runner environment
+        run: |
+          mkdir -p output/network_isolation
+          uname -a > output/network_isolation/runner_uname.txt
+          docker version > output/network_isolation/docker_version.txt
+          docker info > output/network_isolation/docker_info.txt
+
+      - name: Pull Python probe image
+        run: |
+          docker pull --platform linux/amd64 python:3.12-slim
+          docker image inspect python:3.12-slim \
+            --format '{{json .RepoDigests}}' \
+            > output/network_isolation/image_digests.json
+
+      - name: Run v0.2.23 network isolation probe
+        working-directory: ${{ runner.temp }}/stage2-v0223
+        shell: bash
+        run: |
+          set +e
+          python3 scripts/verify_layer_b_network_isolation.py \
+            --image python:3.12-slim \
+            --output "$GITHUB_WORKSPACE/output/network_isolation/network_isolation_report.json"
+          RESULT=$?
+          echo "$RESULT" > "$GITHUB_WORKSPACE/output/network_isolation/exit_code.txt"
+          exit "$RESULT"
+
+      - name: Upload real Docker isolation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v0223-network-isolation-evidence
+          path: output/network_isolation/
+          if-no-files-found: warn
+          retention-days: 30
