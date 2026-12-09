@@ -1,3 +1,4 @@
+
 name: Stage 2.1 PyPI Deployability Runner — Verified Release
 
 on:
@@ -35,11 +36,6 @@ env:
   RELEASE_VERSION: "0.2.24"
 
 jobs:
-
-  # ---------------------------------------------------------
-  # 1. Verify the immutable release ZIP and publish its package
-  # ---------------------------------------------------------
-
   ci_gate:
     name: Verified Release Integrity and Offline Tests
     runs-on: ubuntu-latest
@@ -54,26 +50,20 @@ jobs:
           python-version: "3.12"
 
       - name: Create release workspace
-        shell: bash
-        run: |
-          mkdir -p "$RUNNER_TEMP/stage2-release/package"
+        run: mkdir -p "$RUNNER_TEMP/stage2-release/package"
 
       - name: Verify immutable release ZIP SHA-256
         shell: bash
         run: |
+          set -euo pipefail
           test -f "$RELEASE_ZIP"
-
           ACTUAL="$(sha256sum "$RELEASE_ZIP" | cut -d ' ' -f1)"
-
           echo "Expected: $EXPECTED_RELEASE_SHA256"
           echo "Actual:   $ACTUAL"
-
           test "$ACTUAL" = "$EXPECTED_RELEASE_SHA256"
+          cp "$RELEASE_ZIP" "$RUNNER_TEMP/stage2-release/release_archive.zip"
 
-          cp "$RELEASE_ZIP" \
-            "$RUNNER_TEMP/stage2-release/release_archive.zip"
-
-      - name: Safely extract the audited release package
+      - name: Safely extract audited release package
         shell: bash
         run: |
           python - "$RELEASE_ZIP" "$RUNNER_TEMP/stage2-release/package" <<'PY'
@@ -84,7 +74,6 @@ jobs:
 
           archive = pathlib.Path(sys.argv[1])
           destination = pathlib.Path(sys.argv[2]).resolve()
-
           required = {
               "SHA256SUMS.txt",
               "pyproject.toml",
@@ -102,25 +91,20 @@ jobs:
               "V0.2.24_REMEDIATION_REPORT.md",
               "data/p2_target_results.csv",
           }
-
           seen = set()
           total = 0
 
           with zipfile.ZipFile(archive) as zf:
               infos = zf.infolist()
-
               for info in infos:
                   name = info.filename
                   path = pathlib.PurePosixPath(name)
                   mode = (info.external_attr >> 16) & 0xFFFF
-
                   normalized = name.rstrip("/")
+                  file_type = stat.S_IFMT(mode)
 
                   if not name or normalized in seen:
-                      raise SystemExit(
-                          f"Empty or duplicate ZIP member: {name!r}"
-                      )
-
+                      raise SystemExit(f"Empty or duplicate ZIP member: {name!r}")
                   seen.add(normalized)
 
                   if (
@@ -130,50 +114,31 @@ jobs:
                       or path.is_absolute()
                       or info.flag_bits & 0x1
                       or stat.S_ISLNK(mode)
+                      or file_type not in (0, stat.S_IFREG, stat.S_IFDIR)
                   ):
-                      raise SystemExit(
-                          f"Unsafe ZIP member: {name!r}"
-                      )
+                      raise SystemExit(f"Unsafe ZIP member: {name!r}")
 
                   total += info.file_size
-
                   if total > 25 * 1024 * 1024:
-                      raise SystemExit(
-                          "ZIP uncompressed size exceeds 25 MiB"
-                      )
+                      raise SystemExit("ZIP uncompressed size exceeds 25 MiB")
 
               missing = required - seen
-
               if missing:
-                  raise SystemExit(
-                      f"Required members missing: {sorted(missing)}"
-                  )
+                  raise SystemExit(f"Required members missing: {sorted(missing)}")
 
               destination.mkdir(parents=True, exist_ok=True)
-
               for info in infos:
                   if info.is_dir():
                       continue
-
-                  target = (
-                      destination /
-                      pathlib.PurePosixPath(info.filename)
-                  ).resolve()
-
+                  target = (destination / pathlib.PurePosixPath(info.filename)).resolve()
                   if destination not in target.parents:
-                      raise SystemExit(
-                          f"ZIP path escapes destination: {info.filename}"
-                      )
-
+                      raise SystemExit(f"ZIP path escapes destination: {info.filename}")
                   target.parent.mkdir(parents=True, exist_ok=True)
-
                   with zf.open(info) as src, target.open("wb") as dst:
                       while True:
                           chunk = src.read(1024 * 1024)
-
                           if not chunk:
                               break
-
                           dst.write(chunk)
 
           print(f"Safely extracted {len(seen)} ZIP members")
@@ -181,8 +146,7 @@ jobs:
 
       - name: Verify release internal SHA256SUMS
         working-directory: ${{ runner.temp }}/stage2-release/package
-        run: |
-          sha256sum -c SHA256SUMS.txt
+        run: sha256sum -c SHA256SUMS.txt
 
       - name: Verify release version
         working-directory: ${{ runner.temp }}/stage2-release/package
@@ -194,107 +158,197 @@ jobs:
           from pathlib import Path
 
           sys.path.insert(0, "src")
-
           from stage2_framework import __version__
 
           version = tomllib.loads(
               Path("pyproject.toml").read_text(encoding="utf-8")
           )["project"]["version"]
-
           assert version == "0.2.24", version
           assert __version__ == "0.2.24", __version__
-
           print("Release version verified:", version)
           PY
 
-      - name: Generate immutable source inventory
+      - name: Generate immutable source inventory and provenance
         shell: bash
         run: |
           python - "$RUNNER_TEMP/stage2-release" <<'PY'
           import hashlib
           import json
+          import os
           import sys
           from pathlib import Path
 
           root = Path(sys.argv[1])
           package = root / "package"
-
           files = []
 
           for path in sorted(package.rglob("*")):
-              if not path.is_file():
-                  continue
+              if path.is_symlink():
+                  raise SystemExit(f"Symlink found in release package: {path}")
+              if path.is_file():
+                  relative = path.relative_to(package).as_posix()
+                  data = path.read_bytes()
+                  files.append({
+                      "path": relative,
+                      "size": len(data),
+                      "sha256": hashlib.sha256(data).hexdigest(),
+                  })
 
-              relative = path.relative_to(package).as_posix()
-
-              files.append({
-                  "path": relative,
-                  "size": path.stat().st_size,
-                  "sha256": hashlib.sha256(
-                      path.read_bytes()
-                  ).hexdigest(),
-              })
-
-          inventory = {
-              "release_version": "0.2.24",
-              "files": files,
-          }
-
-          inventory_path = root / "release_inventory.json"
-
+          inventory = {"release_version": "0.2.24", "files": files}
           inventory_bytes = json.dumps(
-              inventory,
-              indent=2,
-              sort_keys=True,
+              inventory, indent=2, sort_keys=True
           ).encode("utf-8")
+          (root / "release_inventory.json").write_bytes(inventory_bytes)
 
-          inventory_path.write_bytes(inventory_bytes)
+          archive_hash = hashlib.sha256(
+              (root / "release_archive.zip").read_bytes()
+          ).hexdigest()
 
           provenance = {
               "release_version": "0.2.24",
               "archive_file": "release_archive.zip",
-              "archive_sha256": hashlib.sha256(
-                  (root / "release_archive.zip").read_bytes()
-              ).hexdigest(),
-              "workflow_commit_sha": __import__("os").environ["GITHUB_SHA"],
-              "workflow_ref": __import__("os").environ["GITHUB_WORKFLOW_REF"],
-              "workflow_sha": __import__("os").environ["WORKFLOW_SHA"],
-              "run_id": __import__("os").environ["GITHUB_RUN_ID"],
-              "run_attempt": __import__("os").environ["GITHUB_RUN_ATTEMPT"],
+              "archive_sha256": archive_hash,
+              "workflow_commit_sha": os.environ["GITHUB_SHA"],
+              "workflow_ref": os.environ["GITHUB_WORKFLOW_REF"],
+              "workflow_sha": os.environ["WORKFLOW_SHA"],
+              "run_id": os.environ["GITHUB_RUN_ID"],
+              "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
               "file_count": len(files),
-              "inventory_sha256": hashlib.sha256(
-                  inventory_bytes
-              ).hexdigest(),
+              "inventory_sha256": hashlib.sha256(inventory_bytes).hexdigest(),
           }
-
           (root / "release_provenance.json").write_text(
-              json.dumps(provenance, indent=2),
+              json.dumps(provenance, indent=2, sort_keys=True),
               encoding="utf-8",
           )
-
           print(json.dumps(provenance, indent=2))
           PY
         env:
           WORKFLOW_SHA: ${{ github.workflow_sha }}
 
+      - name: Create reusable release verification script
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/stage2-release/verify_release.py" <<'PY'
+          import hashlib
+          import json
+          import sys
+          import tomllib
+          from pathlib import Path
+
+          root = Path(sys.argv[1]).resolve()
+          expected_archive = sys.argv[2]
+          expected_commit = sys.argv[3]
+          package = root / "package"
+
+          def fail(message):
+              raise SystemExit(f"RELEASE VERIFICATION FAILED: {message}")
+
+          for name in (
+              "release_archive.zip",
+              "release_inventory.json",
+              "release_provenance.json",
+          ):
+              path = root / name
+              if not path.is_file() or path.is_symlink():
+                  fail(f"Missing or unsafe artifact: {name}")
+
+          provenance = json.loads(
+              (root / "release_provenance.json").read_text(encoding="utf-8")
+          )
+          inventory_path = root / "release_inventory.json"
+          inventory_bytes = inventory_path.read_bytes()
+          inventory = json.loads(inventory_bytes)
+
+          archive_hash = hashlib.sha256(
+              (root / "release_archive.zip").read_bytes()
+          ).hexdigest()
+          if archive_hash != expected_archive:
+              fail("Archive SHA-256 mismatch")
+          if provenance.get("archive_sha256") != expected_archive:
+              fail("Provenance archive hash mismatch")
+          if provenance.get("workflow_commit_sha") != expected_commit:
+              fail("Workflow commit mismatch")
+          if hashlib.sha256(inventory_bytes).hexdigest() != provenance.get(
+              "inventory_sha256"
+          ):
+              fail("Inventory SHA-256 mismatch")
+          if inventory.get("release_version") != "0.2.24":
+              fail("Inventory release version mismatch")
+          if provenance.get("release_version") != "0.2.24":
+              fail("Provenance release version mismatch")
+          if not package.is_dir() or package.is_symlink():
+              fail("Package directory missing or unsafe")
+
+          entries = inventory.get("files")
+          if not isinstance(entries, list) or not entries:
+              fail("Inventory files must be a non-empty list")
+
+          expected_paths = set()
+          for item in entries:
+              if not isinstance(item, dict):
+                  fail("Malformed inventory entry")
+              name = item.get("path")
+              if not isinstance(name, str) or not name:
+                  fail("Invalid inventory path")
+              relative = Path(name)
+              if relative.is_absolute() or ".." in relative.parts or "\\" in name:
+                  fail(f"Unsafe inventory path: {name}")
+              normalized = relative.as_posix()
+              if normalized in expected_paths:
+                  fail(f"Duplicate inventory path: {normalized}")
+              target = (package / relative).resolve()
+              if package not in target.parents:
+                  fail(f"Inventory path escapes package: {name}")
+              if target.is_symlink() or not target.is_file():
+                  fail(f"Missing or unsafe file: {name}")
+              data = target.read_bytes()
+              if len(data) != item.get("size"):
+                  fail(f"File size mismatch: {name}")
+              if hashlib.sha256(data).hexdigest() != item.get("sha256"):
+                  fail(f"File SHA-256 mismatch: {name}")
+              expected_paths.add(normalized)
+
+          actual_paths = set()
+          for path in package.rglob("*"):
+              if path.is_symlink():
+                  fail(f"Unexpected symlink: {path}")
+              if path.is_file():
+                  actual_paths.add(path.relative_to(package).as_posix())
+
+          if actual_paths != expected_paths:
+              missing = sorted(expected_paths - actual_paths)
+              extra = sorted(actual_paths - expected_paths)
+              fail(f"File set mismatch; missing={missing}, extra={extra}")
+
+          pyproject = tomllib.loads(
+              (package / "pyproject.toml").read_text(encoding="utf-8")
+          )
+          if pyproject["project"]["version"] != "0.2.24":
+              fail("pyproject version mismatch")
+          if len(expected_paths) != provenance.get("file_count"):
+              fail("Inventory file count mismatch")
+
+          print("RELEASE VERIFICATION PASSED")
+          print("Version: 0.2.24")
+          print("Files verified:", len(expected_paths))
+          print("Archive SHA-256:", archive_hash)
+          print("Workflow commit:", expected_commit)
+          PY
+
       - name: Install dependencies from verified release
         working-directory: ${{ runner.temp }}/stage2-release/package
-        run: |
-          python -m pip install --disable-pip-version-check -e ".[test]"
+        run: python -m pip install --disable-pip-version-check -e ".[test]"
 
       - name: Compile-check verified release
         working-directory: ${{ runner.temp }}/stage2-release/package
-        run: |
-          python -m compileall -q src scripts tests
+        run: python -m compileall -q src scripts tests
 
       - name: Run full offline test suite
         working-directory: ${{ runner.temp }}/stage2-release/package
         shell: bash
         run: |
           set -o pipefail
-
-          PYTHONPATH=src python -m unittest discover \
-            -s tests -v 2>&1 \
+          PYTHONPATH=src python -m unittest discover -s tests -v 2>&1 \
             | tee "$RUNNER_TEMP/v0225-release-tests.log"
 
       - name: Remove generated Python build artifacts
@@ -307,17 +361,22 @@ jobs:
           from pathlib import Path
 
           root = Path(sys.argv[1])
-
           for path in sorted(root.rglob("*"), reverse=True):
               if path.is_dir() and (
-                  path.name == "__pycache__"
-                  or path.name.endswith(".egg-info")
+                  path.name == "__pycache__" or path.name.endswith(".egg-info")
               ):
                   shutil.rmtree(path, ignore_errors=True)
-
               elif path.is_file() and path.suffix == ".pyc":
                   path.unlink(missing_ok=True)
           PY
+
+      - name: Verify clean package after tests
+        shell: bash
+        run: |
+          python "$RUNNER_TEMP/stage2-release/verify_release.py" \
+            "$RUNNER_TEMP/stage2-release" \
+            "$EXPECTED_RELEASE_SHA256" \
+            "$GITHUB_SHA"
 
       - name: Upload verified immutable release package
         if: success()
@@ -337,11 +396,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-  # ---------------------------------------------------------
-  # 2. Independent release artifact verification template
-  #    Every execution job verifies the transferred package.
-  # ---------------------------------------------------------
-
   network_isolation_test:
     name: Verified Release Docker Network Test
     needs: ci_gate
@@ -359,105 +413,24 @@ jobs:
           name: stage2-v0224-verified-release
           path: ${{ runner.temp }}/stage2-release
 
-      - name: Verify transferred release provenance and every source file
+      - name: Verify complete transferred release
         shell: bash
         run: |
-          python - "$RUNNER_TEMP/stage2-release" "$EXPECTED_RELEASE_SHA256" <<'PY'
-          import hashlib
-          import json
-          import os
-          import sys
-          import tomllib
-          from pathlib import Path
-
-          root = Path(sys.argv[1])
-          expected_archive = sys.argv[2]
-          package = root / "package"
-
-          provenance = json.loads(
-              (root / "release_provenance.json").read_text()
-          )
-
-          inventory_path = root / "release_inventory.json"
-          inventory_bytes = inventory_path.read_bytes()
-          inventory = json.loads(inventory_bytes)
-
-          archive_hash = hashlib.sha256(
-              (root / "release_archive.zip").read_bytes()
-          ).hexdigest()
-
-          assert archive_hash == expected_archive
-          assert provenance["archive_sha256"] == expected_archive
-          assert provenance["workflow_commit_sha"] == os.environ["GITHUB_SHA"]
-
-          assert hashlib.sha256(
-              inventory_bytes
-          ).hexdigest() == provenance["inventory_sha256"]
-
-          assert inventory["release_version"] == "0.2.24"
-          assert provenance["release_version"] == "0.2.24"
-
-          expected_paths = set()
-
-          for item in inventory["files"]:
-              relative = Path(item["path"])
-
-              if relative.is_absolute() or ".." in relative.parts:
-                  raise SystemExit("Unsafe inventory path")
-
-              target = (package / relative).resolve()
-
-              if package.resolve() not in target.parents:
-                  raise SystemExit("Inventory path escaped package")
-
-              if not target.is_file() or target.is_symlink():
-                  raise SystemExit(f"Missing or unsafe file: {relative}")
-
-              data = target.read_bytes()
-
-              if len(data) != item["size"]:
-                  raise SystemExit(f"Size mismatch: {relative}")
-
-              if hashlib.sha256(data).hexdigest() != item["sha256"]:
-                  raise SystemExit(f"SHA-256 mismatch: {relative}")
-
-              expected_paths.add(relative.as_posix())
-
-          actual_paths = {
-              p.relative_to(package).as_posix()
-              for p in package.rglob("*")
-              if p.is_file()
-          }
-
-          if actual_paths != expected_paths:
-              raise SystemExit(
-                  "Package file set differs from verified inventory"
-              )
-
-          version = tomllib.loads(
-              (package / "pyproject.toml").read_text()
-          )["project"]["version"]
-
-          assert version == "0.2.24"
-
-          print("Transferred release package verified")
-          print("File count:", len(expected_paths))
-          print("Archive SHA-256:", archive_hash)
-          PY
+          python "$RUNNER_TEMP/stage2-release/verify_release.py" \
+            "$RUNNER_TEMP/stage2-release" \
+            "$EXPECTED_RELEASE_SHA256" \
+            "$GITHUB_SHA"
 
       - name: Install dependencies from verified release
         working-directory: ${{ runner.temp }}/stage2-release/package
-        run: |
-          python -m pip install --disable-pip-version-check -e ".[test]"
+        run: python -m pip install --disable-pip-version-check -e ".[test]"
 
       - name: Record Docker environment and pull image
         shell: bash
         run: |
           docker version
           docker info
-
           docker pull --platform linux/amd64 python:3.12-slim
-
           docker image inspect python:3.12-slim \
             --format '{{json .RepoDigests}}' \
             | tee "$RUNNER_TEMP/v0225-image-digests.json"
@@ -467,7 +440,6 @@ jobs:
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/v0225-network-evidence"
-
           python scripts/verify_layer_b_network_isolation.py \
             --image python:3.12-slim \
             --output "$RUNNER_TEMP/v0225-network-evidence/network_isolation_report.json"
@@ -484,17 +456,12 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-  # ---------------------------------------------------------
-  # 3. Not-found audit
-  # ---------------------------------------------------------
-
   not_found_audit:
     name: Verified Release Not-Found Audit
     needs: ci_gate
     if: ${{ inputs.task == 'not_found_audit' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-
     env:
       TARGETS_CSV_PATH: ${{ inputs.targets_csv_path }}
 
@@ -508,36 +475,17 @@ jobs:
           name: stage2-v0224-verified-release
           path: ${{ runner.temp }}/stage2-release
 
-      - name: Verify transferred release archive
+      - name: Verify complete transferred release
         shell: bash
         run: |
-          python - "$RUNNER_TEMP/stage2-release" "$EXPECTED_RELEASE_SHA256" <<'PY'
-          import hashlib
-          import json
-          import sys
-          from pathlib import Path
-
-          root = Path(sys.argv[1])
-          expected = sys.argv[2]
-
-          provenance = json.loads(
-              (root / "release_provenance.json").read_text()
-          )
-
-          actual = hashlib.sha256(
-              (root / "release_archive.zip").read_bytes()
-          ).hexdigest()
-
-          assert actual == expected
-          assert provenance["archive_sha256"] == expected
-
-          print("Verified release archive:", actual)
-          PY
+          python "$RUNNER_TEMP/stage2-release/verify_release.py" \
+            "$RUNNER_TEMP/stage2-release" \
+            "$EXPECTED_RELEASE_SHA256" \
+            "$GITHUB_SHA"
 
       - name: Install dependencies from verified release
         working-directory: ${{ runner.temp }}/stage2-release/package
-        run: |
-          python -m pip install --disable-pip-version-check -e ".[test]"
+        run: python -m pip install --disable-pip-version-check -e ".[test]"
 
       - name: Validate CSV path inside release package
         working-directory: ${{ runner.temp }}/stage2-release/package
@@ -548,13 +496,8 @@ jobs:
 
           root = Path.cwd().resolve()
           target = (root / sys.argv[1]).resolve()
-
-          if root not in target.parents:
-              raise SystemExit("CSV path escapes release package")
-
-          if not target.is_file():
-              raise SystemExit(f"CSV not found: {target}")
-
+          if root not in target.parents or not target.is_file():
+              raise SystemExit("Invalid CSV path inside release package")
           print("Using verified release data:", target)
           PY
 
@@ -562,7 +505,6 @@ jobs:
         working-directory: ${{ runner.temp }}/stage2-release/package
         run: |
           mkdir -p output/not_found_audit
-
           python scripts/audit_not_found.py \
             --results "$TARGETS_CSV_PATH" \
             --output-csv output/not_found_audit/not_found_audit_precheck.csv \
@@ -574,11 +516,8 @@ jobs:
         with:
           name: stage2-not-found-audit
           path: ${{ runner.temp }}/stage2-release/package/output/
+          if-no-files-found: warn
           retention-days: 30
-
-  # ---------------------------------------------------------
-  # 4. Twelve-target Pilot
-  # ---------------------------------------------------------
 
   pilot:
     name: Verified Release 12-Target Pilot
@@ -586,7 +525,6 @@ jobs:
     if: ${{ inputs.task == 'pilot' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
-
     env:
       TARGETS_CSV_PATH: ${{ inputs.targets_csv_path }}
 
@@ -600,36 +538,17 @@ jobs:
           name: stage2-v0224-verified-release
           path: ${{ runner.temp }}/stage2-release
 
-      - name: Verify transferred release archive
+      - name: Verify complete transferred release
         shell: bash
         run: |
-          python - "$RUNNER_TEMP/stage2-release" "$EXPECTED_RELEASE_SHA256" <<'PY'
-          import hashlib
-          import json
-          import sys
-          from pathlib import Path
-
-          root = Path(sys.argv[1])
-          expected = sys.argv[2]
-
-          provenance = json.loads(
-              (root / "release_provenance.json").read_text()
-          )
-
-          actual = hashlib.sha256(
-              (root / "release_archive.zip").read_bytes()
-          ).hexdigest()
-
-          assert actual == expected
-          assert provenance["archive_sha256"] == expected
-
-          print("Verified release archive:", actual)
-          PY
+          python "$RUNNER_TEMP/stage2-release/verify_release.py" \
+            "$RUNNER_TEMP/stage2-release" \
+            "$EXPECTED_RELEASE_SHA256" \
+            "$GITHUB_SHA"
 
       - name: Install dependencies from verified release
         working-directory: ${{ runner.temp }}/stage2-release/package
-        run: |
-          python -m pip install --disable-pip-version-check -e ".[test]"
+        run: python -m pip install --disable-pip-version-check -e ".[test]"
 
       - name: Validate pilot CSV path
         working-directory: ${{ runner.temp }}/stage2-release/package
@@ -640,10 +559,8 @@ jobs:
 
           root = Path.cwd().resolve()
           target = (root / sys.argv[1]).resolve()
-
           if root not in target.parents or not target.is_file():
               raise SystemExit("Invalid pilot CSV path")
-
           print("Pilot data:", target)
           PY
 
@@ -663,33 +580,31 @@ jobs:
       - name: Pull and pin Python OCI image digests
         shell: bash
         run: |
+          set -euo pipefail
           for v in 3.11 3.12 3.13; do
             docker pull --platform linux/amd64 "python:${v}-slim"
           done
-
           python - <<'PY'
           import json
           import subprocess
           from pathlib import Path
 
           digests = {}
-
           for version in ("3.11", "3.12", "3.13"):
               ref = subprocess.check_output(
-                  [
-                      "docker",
-                      "inspect",
-                      "--format={{index .RepoDigests 0}}",
-                      f"python:{version}-slim",
-                  ],
+                  ["docker", "inspect", "--format={{index .RepoDigests 0}}",
+                   f"python:{version}-slim"],
                   text=True,
               ).strip()
-
+              if not ref or "@" not in ref:
+                  raise SystemExit(
+                      f"Could not resolve immutable digest for Python {version}"
+                  )
               digests[version] = ref
 
-          path = Path("/tmp/image_digests.json")
-          path.write_text(json.dumps(digests, indent=2))
-
+          Path("/tmp/image_digests.json").write_text(
+              json.dumps(digests, indent=2)
+          )
           print(json.dumps(digests, indent=2))
           PY
 
@@ -704,7 +619,6 @@ jobs:
             --pythons 3.11,3.12,3.13 \
             --sandbox-backend ephemeral_vm_docker \
             --work-dir output/stage2_1_pilot_run
-
           cp /tmp/image_digests.json \
             output/stage2_1_pilot_run/image_digests.json
 
@@ -716,7 +630,6 @@ jobs:
             python scripts/export_stage2_results.py \
               --results-jsonl output/stage2_1_pilot_run/stage2_results_shard0.jsonl \
               --output-csv output/stage2_1_pilot_run/stage2_results.csv
-
             python scripts/validate_stage2_results.py \
               --results output/stage2_1_pilot_run/stage2_results.csv
           fi
@@ -732,17 +645,12 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-  # ---------------------------------------------------------
-  # 5. Full matrix
-  # ---------------------------------------------------------
-
   full:
     name: Verified Release Full Matrix — Python ${{ matrix.python_version }}
     needs: [ci_gate, network_isolation_test]
     if: ${{ inputs.task == 'full' }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
-
     strategy:
       fail-fast: false
       matrix:
@@ -762,36 +670,17 @@ jobs:
           name: stage2-v0224-verified-release
           path: ${{ runner.temp }}/stage2-release
 
-      - name: Verify transferred release archive
+      - name: Verify complete transferred release
         shell: bash
         run: |
-          python - "$RUNNER_TEMP/stage2-release" "$EXPECTED_RELEASE_SHA256" <<'PY'
-          import hashlib
-          import json
-          import sys
-          from pathlib import Path
-
-          root = Path(sys.argv[1])
-          expected = sys.argv[2]
-
-          provenance = json.loads(
-              (root / "release_provenance.json").read_text()
-          )
-
-          actual = hashlib.sha256(
-              (root / "release_archive.zip").read_bytes()
-          ).hexdigest()
-
-          assert actual == expected
-          assert provenance["archive_sha256"] == expected
-
-          print("Verified release archive:", actual)
-          PY
+          python "$RUNNER_TEMP/stage2-release/verify_release.py" \
+            "$RUNNER_TEMP/stage2-release" \
+            "$EXPECTED_RELEASE_SHA256" \
+            "$GITHUB_SHA"
 
       - name: Install dependencies from verified release
         working-directory: ${{ runner.temp }}/stage2-release/package
-        run: |
-          python -m pip install --disable-pip-version-check -e ".[test]"
+        run: python -m pip install --disable-pip-version-check -e ".[test]"
 
       - name: Validate full CSV path
         working-directory: ${{ runner.temp }}/stage2-release/package
@@ -802,20 +691,17 @@ jobs:
 
           root = Path.cwd().resolve()
           target = (root / sys.argv[1]).resolve()
-
           if root not in target.parents or not target.is_file():
               raise SystemExit("Invalid full-run CSV path")
-
           print("Full-run data:", target)
           PY
 
       - name: Pull and pin Python OCI image digest
         shell: bash
         run: |
+          set -euo pipefail
           VERSION="${{ matrix.python_version }}"
-
           docker pull --platform linux/amd64 "python:${VERSION}-slim"
-
           python - "$VERSION" <<'PY'
           import json
           import subprocess
@@ -823,21 +709,20 @@ jobs:
           from pathlib import Path
 
           version = sys.argv[1]
-
           ref = subprocess.check_output(
-              [
-                  "docker",
-                  "inspect",
-                  "--format={{index .RepoDigests 0}}",
-                  f"python:{version}-slim",
-              ],
+              ["docker", "inspect", "--format={{index .RepoDigests 0}}",
+               f"python:{version}-slim"],
               text=True,
           ).strip()
+
+          if not ref or "@" not in ref:
+              raise SystemExit(
+                  f"Could not resolve immutable digest for Python {version}"
+              )
 
           Path("/tmp/image_digests.json").write_text(
               json.dumps({version: ref}, indent=2)
           )
-
           print(ref)
           PY
 
@@ -845,10 +730,10 @@ jobs:
         working-directory: ${{ runner.temp }}/stage2-release/package
         shell: bash
         run: |
-          EXTRA_FLAGS=""
-
+          set -euo pipefail
+          EXTRA_FLAGS=()
           if [ "$INCLUDE_YANKED" = "true" ]; then
-            EXTRA_FLAGS="--include-yanked-exact-pin"
+            EXTRA_FLAGS+=(--include-yanked-exact-pin)
           fi
 
           python scripts/run_stage2_host.py \
@@ -856,7 +741,7 @@ jobs:
             --mode full \
             --image-digests /tmp/image_digests.json \
             --pythons "${{ matrix.python_version }}" \
-            $EXTRA_FLAGS \
+            "${EXTRA_FLAGS[@]}" \
             --sandbox-backend ephemeral_vm_docker \
             --work-dir "output/stage2_full_py${{ matrix.python_version }}"
 
@@ -868,12 +753,10 @@ jobs:
         working-directory: ${{ runner.temp }}/stage2-release/package
         run: |
           DIR="output/stage2_full_py${{ matrix.python_version }}"
-
           if [ -s "$DIR/stage2_results_shard0.jsonl" ]; then
             python scripts/export_stage2_results.py \
               --results-jsonl "$DIR/stage2_results_shard0.jsonl" \
               --output-csv "$DIR/stage2_results.csv"
-
             python scripts/validate_stage2_results.py \
               --results "$DIR/stage2_results.csv"
           fi
@@ -887,10 +770,6 @@ jobs:
             ${{ runner.temp }}/stage2-release/package/output/stage2_full_py${{ matrix.python_version }}/
           if-no-files-found: warn
           retention-days: 30
-
-  # ---------------------------------------------------------
-  # 6. Full matrix analysis
-  # ---------------------------------------------------------
 
   full_analysis:
     name: Verified Release Full Matrix Analysis
@@ -913,42 +792,23 @@ jobs:
           name: stage2-v0224-verified-release
           path: ${{ runner.temp }}/stage2-release
 
-      - name: Verify transferred release archive
+      - name: Verify complete transferred release
         shell: bash
         run: |
-          python - "$RUNNER_TEMP/stage2-release" "$EXPECTED_RELEASE_SHA256" <<'PY'
-          import hashlib
-          import json
-          import sys
-          from pathlib import Path
-
-          root = Path(sys.argv[1])
-          expected = sys.argv[2]
-
-          provenance = json.loads(
-              (root / "release_provenance.json").read_text()
-          )
-
-          actual = hashlib.sha256(
-              (root / "release_archive.zip").read_bytes()
-          ).hexdigest()
-
-          assert actual == expected
-          assert provenance["archive_sha256"] == expected
-
-          print("Verified release archive:", actual)
-          PY
+          python "$RUNNER_TEMP/stage2-release/verify_release.py" \
+            "$RUNNER_TEMP/stage2-release" \
+            "$EXPECTED_RELEASE_SHA256" \
+            "$GITHUB_SHA"
 
       - name: Install dependencies from verified release
         working-directory: ${{ runner.temp }}/stage2-release/package
-        run: |
-          python -m pip install --disable-pip-version-check -e ".[test]"
+        run: python -m pip install --disable-pip-version-check -e ".[test]"
 
       - name: Download all Python matrix artifacts
         uses: actions/download-artifact@v4
         with:
           pattern: stage2-full-py*
-          path: output/matrix_artifacts
+          path: ${{ runner.temp }}/stage2-release/package/output/matrix_artifacts
           merge-multiple: false
 
       - name: Validate full analysis CSV path
@@ -960,10 +820,8 @@ jobs:
 
           root = Path.cwd().resolve()
           target = (root / sys.argv[1]).resolve()
-
           if root not in target.parents or not target.is_file():
               raise SystemExit("Invalid analysis CSV path")
-
           print("Analysis data:", target)
           PY
 
@@ -971,26 +829,25 @@ jobs:
         working-directory: ${{ runner.temp }}/stage2-release/package
         shell: bash
         run: |
-          PREPARE_FLAGS=""
-
+          set -euo pipefail
+          PREPARE_FLAGS=()
           if [ "$INCLUDE_YANKED" = "true" ]; then
-            PREPARE_FLAGS="--include-yanked-exact-pin"
+            PREPARE_FLAGS+=(--include-yanked-exact-pin)
           fi
 
           python scripts/prepare_stage2.py \
             --results "$TARGETS_CSV_PATH" \
             --output output/stage2_plan \
-            $PREPARE_FLAGS
+            "${PREPARE_FLAGS[@]}"
 
       - name: Merge and enforce complete target x Python matrix
         working-directory: ${{ runner.temp }}/stage2-release/package
         shell: bash
         run: |
+          set -euo pipefail
           mapfile -t inputs < <(
-            find output/matrix_artifacts \
-              -name stage2_results.csv -type f | sort
+            find output/matrix_artifacts -name stage2_results.csv -type f | sort
           )
-
           test "${#inputs[@]}" -eq 3
 
           python scripts/merge_stage2_matrix.py \
