@@ -20,6 +20,7 @@ jobs:
     env:
       ZIP_PATH: ${{ github.event.inputs.zip_path }}
       EXPECTED_SHA256: 0a8b5a9b048695e82605baf79b8d8adc47a9a54b5586cf25daa7e011091b2df6
+
     steps:
       - uses: actions/checkout@v4
 
@@ -40,7 +41,10 @@ jobs:
         shell: bash
         run: |
           python - "$ZIP_PATH" "$RUNNER_TEMP/stage2-v0224-ci" <<'PY'
-          import pathlib, stat, sys, zipfile
+          import pathlib
+          import stat
+          import sys
+          import zipfile
 
           archive = pathlib.Path(sys.argv[1])
           destination = pathlib.Path(sys.argv[2]).resolve()
@@ -63,7 +67,9 @@ jobs:
                   name = info.filename
 
                   if name in seen_names:
-                      raise SystemExit(f"Duplicate ZIP member: {name!r}")
+                      raise SystemExit(
+                          f"Duplicate ZIP member: {name!r}"
+                      )
 
                   seen_names.add(name)
                   path = pathlib.PurePosixPath(name)
@@ -78,13 +84,15 @@ jobs:
                       or info.flag_bits & 0x1
                       or stat.S_ISLNK(mode)
                   ):
-                      raise SystemExit(f"Unsafe ZIP member: {name!r}")
+                      raise SystemExit(
+                          f"Unsafe ZIP member: {name!r}"
+                      )
 
                   total += info.file_size
 
                   if total > 25 * 1024 * 1024:
                       raise SystemExit(
-                          "ZIP uncompressed size exceeds 25 MiB safety limit"
+                          "ZIP uncompressed size exceeds 25 MiB"
                       )
 
                   names.add(name.rstrip("/"))
@@ -103,7 +111,8 @@ jobs:
                       continue
 
                   target = (
-                      destination / pathlib.PurePosixPath(info.filename)
+                      destination /
+                      pathlib.PurePosixPath(info.filename)
                   ).resolve()
 
                   if destination not in target.parents:
@@ -123,10 +132,53 @@ jobs:
           print(f"Safely extracted to {destination}")
           PY
 
+      - name: Inventory audited release package
+        working-directory: ${{ runner.temp }}/stage2-v0224-ci
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          root = Path(".")
+          files = sorted(
+              p for p in root.rglob("*")
+              if p.is_file()
+          )
+
+          inventory = {
+              "release_version": "0.2.24",
+              "files": [
+                  {
+                      "path": p.as_posix(),
+                      "size": p.stat().st_size,
+                      "sha256": hashlib.sha256(
+                          p.read_bytes()
+                      ).hexdigest(),
+                  }
+                  for p in files
+              ],
+          }
+
+          output = Path(os.environ["RUNNER_TEMP"])
+          target = output / "v0224-release-inventory.json"
+
+          target.write_text(
+              json.dumps(inventory, indent=2),
+              encoding="utf-8",
+          )
+
+          print(json.dumps(inventory, indent=2))
+          print(f"Inventory written to: {target}")
+          PY
+
       - name: Verify internal source manifest and release version
         working-directory: ${{ runner.temp }}/stage2-v0224-ci
         run: |
           sha256sum -c SHA256SUMS.txt
+
           python - <<'PY'
           import sys
           import tomllib
@@ -148,11 +200,13 @@ jobs:
 
       - name: Install declared test dependencies
         working-directory: ${{ runner.temp }}/stage2-v0224-ci
-        run: python -m pip install --disable-pip-version-check -e ".[test]"
+        run: |
+          python -m pip install --disable-pip-version-check -e ".[test]"
 
       - name: Compile-check Python sources
         working-directory: ${{ runner.temp }}/stage2-v0224-ci
-        run: python -m compileall -q src scripts tests
+        run: |
+          python -m compileall -q src scripts tests
 
       - name: Run full offline test suite
         working-directory: ${{ runner.temp }}/stage2-v0224-ci
@@ -166,7 +220,9 @@ jobs:
         if: always()
         with:
           name: stage2-v0224-ci-evidence
-          path: ${{ runner.temp }}/v0224-unit-tests.log
+          path: |
+            ${{ runner.temp }}/v0224-unit-tests.log
+            ${{ runner.temp }}/v0224-release-inventory.json
           retention-days: 30
 
   network_isolation_test:
@@ -174,6 +230,7 @@ jobs:
     needs: ci_gate
     runs-on: ubuntu-latest
     timeout-minutes: 30
+
     env:
       ZIP_PATH: ${{ github.event.inputs.zip_path }}
       EXPECTED_SHA256: 0a8b5a9b048695e82605baf79b8d8adc47a9a54b5586cf25daa7e011091b2df6
@@ -198,7 +255,10 @@ jobs:
         shell: bash
         run: |
           python - "$ZIP_PATH" "$RUNNER_TEMP/stage2-v0224-docker" <<'PY'
-          import pathlib, stat, sys, zipfile
+          import pathlib
+          import stat
+          import sys
+          import zipfile
 
           archive = pathlib.Path(sys.argv[1])
           destination = pathlib.Path(sys.argv[2]).resolve()
@@ -221,7 +281,9 @@ jobs:
                   name = info.filename
 
                   if name in seen_names:
-                      raise SystemExit(f"Duplicate ZIP member: {name!r}")
+                      raise SystemExit(
+                          f"Duplicate ZIP member: {name!r}"
+                      )
 
                   seen_names.add(name)
                   path = pathlib.PurePosixPath(name)
@@ -236,13 +298,15 @@ jobs:
                       or info.flag_bits & 0x1
                       or stat.S_ISLNK(mode)
                   ):
-                      raise SystemExit(f"Unsafe ZIP member: {name!r}")
+                      raise SystemExit(
+                          f"Unsafe ZIP member: {name!r}"
+                      )
 
                   total += info.file_size
 
                   if total > 25 * 1024 * 1024:
                       raise SystemExit(
-                          "ZIP uncompressed size exceeds 25 MiB safety limit"
+                          "ZIP uncompressed size exceeds 25 MiB"
                       )
 
                   names.add(name.rstrip("/"))
@@ -261,7 +325,8 @@ jobs:
                       continue
 
                   target = (
-                      destination / pathlib.PurePosixPath(info.filename)
+                      destination /
+                      pathlib.PurePosixPath(info.filename)
                   ).resolve()
 
                   if destination not in target.parents:
@@ -283,18 +348,22 @@ jobs:
 
       - name: Independently verify extracted source manifest
         working-directory: ${{ runner.temp }}/stage2-v0224-docker
-        run: sha256sum -c SHA256SUMS.txt
+        run: |
+          sha256sum -c SHA256SUMS.txt
 
       - name: Install declared test dependencies
         working-directory: ${{ runner.temp }}/stage2-v0224-docker
-        run: python -m pip install --disable-pip-version-check -e ".[test]"
+        run: |
+          python -m pip install --disable-pip-version-check -e ".[test]"
 
       - name: Record Docker environment and pull linux/amd64 image
         shell: bash
         run: |
           docker version
           docker info
+
           docker pull --platform linux/amd64 python:3.12-slim
+
           docker image inspect python:3.12-slim \
             --format '{{json .RepoDigests}}' \
             | tee "$RUNNER_TEMP/v0224-image-digests.json"
