@@ -1,5 +1,6 @@
 """One candidate dispatch. The Actions needs graph is the source of parent hashes."""
 from verify import *
+import stat_gate, hashlib
 import os, subprocess as sp, time, shutil, sys, re
 from datetime import datetime, timezone
 
@@ -70,6 +71,7 @@ def ci():
     verify(release)
     suite(ROOT,108,'repository')
     sp.run(['python','-B','audit25/negative.py',out/'negative'],check=True)
+    sp.run(['python','-B','audit25/regression.py'],check=True)
 
 def pull(v):
     ref=IMAGES[v]
@@ -123,7 +125,7 @@ def plan(d):
     execute('scripts/prepare_stage2.py','--results',P2,'--output',d,'--include-yanked-exact-pin')
     cohort=rows(d/'stage2_cohort.csv')
     original=rows(ROOT/P2)
-    check(len(cohort)==420,'cohort length')
+    stat_gate.validate_cohort(cohort,original)
     for r,o in zip(cohort,original):
         compare(r,o)
     expected={(r['target_id'],v,PLATFORM) for r in original if r['usability_status'] in ('usable','yanked_release') for v in VERSIONS}
@@ -152,7 +154,7 @@ def results(d,expected):
         ev=r['evidence_manifest']
         check(r['sandbox_backend']=='ephemeral_vm_docker' and ev['stage_logs'] and not ev.get('measurement_tool_error')
               and not ev.get('network_denied_events'),'execution evidence')
-        check(r['overall_status']=='installed_verified' or (r['failure_category'] in categories and r['failure_rationale']),'classification')
+        check(r['overall_status']=='installed_verified' or (r['failure_category'] in categories and r['failure_rationale']),f"classification {r['target_id']} {r['python_version']} {r.get('failure_stage')} {r.get('failure_category')}")
         for stage,status in r['stage_status'].items():
             if status in ('passed','failed') and stage!='evidence_archival':
                 log=ev['stage_logs'][stage]
@@ -199,6 +201,7 @@ def merged():
     sensitivity=[r for r in rows(merged) if r['target_id'] in yanked]
     check(len(sensitivity)==6,'sensitivity')
     write(out/'exact_pin.json',sensitivity)
+    stat_gate.validate_endpoints(rows(out/'stage2_cohort.csv'),rows(merged),VERSIONS)
     execute('scripts/analyze_stage2.py','--cohort',out/'stage2_cohort.csv','--results',merged,
             '--output',out/'analysis.json','--infra-policy','fail')
     analysis=read(out/'analysis.json')
@@ -268,6 +271,30 @@ def full():
           shard=job,attempt=env['GITHUB_RUN_ATTEMPT'],consumed_at=utc(time.time())))
     experiment(versions[job])
 
+def preserve(evidence,workspace):
+    # Keep downloaded software out of the archive even on failed jobs. Never follow links.
+    for name in ('site_mounts','layer_a_cache','layer_b_proxy_cache'):
+        root=evidence/name
+        if not root.exists():
+            continue
+        moved=workspace/name
+        root.rename(moved)
+        check(not moved.is_symlink() and moved.is_dir(),'unexpected cache type')
+        manifest={}
+        for path in moved.rglob('*'):
+            key=str(path.relative_to(moved))
+            if path.is_symlink():
+                manifest[key]={'symlink':os.readlink(path)}
+            elif path.is_file():
+                with path.open('rb') as f:
+                    manifest[key]=hashlib.file_digest(f,'sha256').hexdigest()
+        write(evidence/(name+'.json'),manifest)
+    if (evidence/raw).is_file():
+        records=rows(evidence/raw)
+        summary=dict(records=len(records),categories=Counter(r.get('failure_category') or 'none' for r in records))
+        write(evidence/'diagnostic.json',summary)
+        print('Result diagnostics',summary)
+
 def main():
     if sys.argv[1]=='prepare':
         out.mkdir()
@@ -291,12 +318,8 @@ def main():
     try:
         actions[job]()
     finally:
-        # Retain file-level evidence, never distribute the downloaded software.
-        for name in ('layer_a_cache','layer_b_proxy_cache'):
-            cache=out/name
-            if cache.is_dir():
-                write(out/(name+'.json'),files(cache))
-                cache.rename(temp/name)
+        preserve(out,temp)
+        write(out/'provenance.json',dict(**info,parents=dependencies,complete=False,files=files(out)))
     verify(release)
     write(out/'resources.json',dict(disk=command('df','-h'),memory=command('free','-h'),docker=command('docker','info')))
     p=out/'provenance.json'
