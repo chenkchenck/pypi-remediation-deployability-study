@@ -325,12 +325,28 @@ class V0213EvidenceIntegrityTests(unittest.TestCase):
         self.assertIn("0.2.14", (ROOT / "src/stage2_framework/layer_b_proxy.py").read_text(encoding="utf-8"))
         self.assertIn("stage2-framework-0.2.14", (ROOT / "scripts/prepare_stage2.py").read_text(encoding="utf-8"))
         wf = (ROOT / ".github/workflows/stage2_run.yml").read_text(encoding="utf-8")
-        self.assertIn("ci_gate:", wf)
-        self.assertIn("sha256sum -c SHA256SUMS.txt", wf)
-        self.assertIn("python3 -m compileall -q src scripts tests", wf)
-        self.assertIn("unittest discover -s tests", wf)
-        self.assertIn("git rev-parse HEAD", wf)
-        self.assertIn("needs: [ci_gate, network_isolation_test]", wf)
+        import yaml
+        from unittest.mock import patch
+        import sys
+        sys.path.insert(0, str(ROOT / "audit25"))
+        import run
+        jobs = yaml.safe_load(wf)["jobs"]
+        self.assertIn("python -B audit25/run.py execute",
+                      [step.get("run") for step in jobs["ci_gate"]["steps"]])
+        for job in ("pilot", "full311", "full312", "full313"):
+            self.assertTrue({"ci_gate", "network_isolation_test"} <= set(jobs[job]["needs"]))
+        with patch.object(run.sp, "run") as shell, patch.object(run, "verify"), patch.object(run, "suite") as suite:
+            run.ci()
+            commands = [c.args[0] for c in shell.call_args_list]
+            self.assertIn(["sha256sum", "-c", "SHA256SUMS.txt"], commands)
+            self.assertTrue(any(cmd[0] in ("python", "python3") and
+                                cmd[-6:] == ["-m","compileall","-q","src","scripts","tests"] for cmd in commands))
+            suite.assert_any_call(run.pkg, 191, "release")
+            suite.assert_any_call(ROOT, 108, "repository")
+        with patch.object(run, "command", return_value="wrong") as git:
+            with self.assertRaises(ValueError), patch.dict(run.env, GITHUB_SHA="expected"):
+                run.identity("ci_gate")
+            git.assert_called_once_with("git", "rev-parse", "HEAD")
 
     # --- P2-1: Pilot 12-target guardrail ---
     def test_p2_1_pilot_guardrail_rejects_wrong_counts_duplicates_and_audit_mismatch(self):

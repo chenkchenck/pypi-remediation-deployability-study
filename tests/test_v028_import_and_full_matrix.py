@@ -120,8 +120,27 @@ class V028ImportAndMatrixTests(unittest.TestCase):
 
     def test_prepare_script_yanked_option_is_explicit_and_workflow_wires_same_input(self):
         workflow = (ROOT / '.github/workflows/stage2_run.yml').read_text(encoding='utf-8')
-        self.assertIn('PREPARE_FLAGS="--include-yanked-exact-pin"', workflow)
-        self.assertIn('PREPARE_FLAGS}', workflow)
+        import yaml
+        from unittest.mock import patch
+        sys.path.insert(0, str(ROOT / "audit25"))
+        import run
+        jobs = yaml.safe_load(workflow)["jobs"]
+        for job in (*run.versions, "full_analysis"):
+            self.assertIn("pilot_gate", jobs[job]["needs"])
+            self.assertIn("inputs.task == 'candidate'", jobs[job]["if"])
+        # Inspect the actual expanded argument vectors, independent of shell syntax.
+        with patch.object(run, "execute", side_effect=StopIteration) as call:
+            with self.assertRaises(StopIteration):
+                run.plan(ROOT)
+            prepare = call.call_args.args
+            self.assertEqual(prepare[0], "scripts/prepare_stage2.py")
+            with patch.object(run, "plan", return_value=set()), patch.object(run, "pull"):
+                with self.assertRaises(StopIteration):
+                    run.experiment("3.11")
+            host = call.call_args.args
+            self.assertEqual(host[0], "scripts/run_stage2_host.py")
+            for argv in (prepare, host):
+                self.assertEqual(argv.count("--include-yanked-exact-pin"), 1)
         script = (ROOT / 'scripts/prepare_stage2.py').read_text(encoding='utf-8')
         self.assertIn('--include-yanked-exact-pin', script)
 

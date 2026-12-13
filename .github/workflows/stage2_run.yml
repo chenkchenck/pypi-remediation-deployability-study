@@ -1,877 +1,381 @@
-
-name: Stage 2.1 PyPI Deployability Runner — Verified Release
-
+name: Stage 2.1 v0.2.25 candidate
 on:
   workflow_dispatch:
     inputs:
       task:
-        description: "Experiment task to run"
-        required: true
-        default: "network_isolation_test"
+        description: Last permitted stage (candidate includes gated Full)
         type: choice
-        options:
-          - network_isolation_test
-          - not_found_audit
-          - pilot
-          - full
-
-      include_yanked_exact_pin:
-        description: "Include yanked_release targets under Exact-Pin regime (full mode)"
-        required: false
-        default: true
-        type: boolean
-
-      targets_csv_path:
-        description: "CSV path relative to the verified release package"
-        required: false
-        default: "data/p2_target_results.csv"
-        type: string
-
+        required: true
+        default: network_isolation_test
+        options: [network_isolation_test, not_found_audit, pilot, candidate]
 permissions:
   contents: read
-
 env:
-  RELEASE_ZIP: stage2-framework-v0.2.24-internal-route-attestation.zip
-  EXPECTED_RELEASE_SHA256: 0a8b5a9b048695e82605baf79b8d8adc47a9a54b5586cf25daa7e011091b2df6
-  RELEASE_VERSION: "0.2.24"
-
+  WORKFLOW_SHA: ${{ github.workflow_sha }}
+  PYTHONDONTWRITEBYTECODE: '1'
+  REVOKED: ${{ vars.STAGE2_REVOKED }}
 jobs:
+
   ci_gate:
-    name: Verified Release Integrity and Offline Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
+    if: success() && (inputs.task == 'candidate' || inputs.task == 'pilot' || inputs.task == 'not_found_audit' || inputs.task == 'network_isolation_test')
 
+    outputs:
+      seal: ${{ steps.run.outputs.seal }}
+      artifact_id: ${{ steps.archive.outputs.artifact-id }}
     steps:
-      - name: Checkout repository for release archive only
-        uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          python-version: "3.12"
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12.10'
+      - id: verify
+        run: python -B audit25/run.py prepare
+      - if: success() && steps.verify.outcome == 'success'
+        run: "python -m pip install --only-binary=:all: -r audit25/constraints.txt"
 
-      - name: Create release workspace
-        run: mkdir -p "$RUNNER_TEMP/stage2-release/package"
-
-      - name: Verify immutable release ZIP SHA-256
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -f "$RELEASE_ZIP"
-          ACTUAL="$(sha256sum "$RELEASE_ZIP" | cut -d ' ' -f1)"
-          echo "Expected: $EXPECTED_RELEASE_SHA256"
-          echo "Actual:   $ACTUAL"
-          test "$ACTUAL" = "$EXPECTED_RELEASE_SHA256"
-          cp "$RELEASE_ZIP" "$RUNNER_TEMP/stage2-release/release_archive.zip"
-
-      - name: Safely extract audited release package
-        shell: bash
-        run: |
-          python - "$RELEASE_ZIP" "$RUNNER_TEMP/stage2-release/package" <<'PY'
-          import pathlib
-          import stat
-          import sys
-          import zipfile
-
-          archive = pathlib.Path(sys.argv[1])
-          destination = pathlib.Path(sys.argv[2]).resolve()
-          required = {
-              "SHA256SUMS.txt",
-              "pyproject.toml",
-              "scripts/run_stage2_host.py",
-              "scripts/verify_layer_b_network_isolation.py",
-              "scripts/select_stage2_pilot.py",
-              "scripts/prepare_stage2.py",
-              "scripts/analyze_stage2.py",
-              "scripts/merge_stage2_matrix.py",
-              "scripts/export_stage2_results.py",
-              "scripts/validate_stage2_results.py",
-              "scripts/audit_not_found.py",
-              "src/stage2_framework/__init__.py",
-              "tests/test_v0224_internal_route_attestation.py",
-              "V0.2.24_REMEDIATION_REPORT.md",
-              "data/p2_target_results.csv",
-          }
-          seen = set()
-          total = 0
-
-          with zipfile.ZipFile(archive) as zf:
-              infos = zf.infolist()
-              for info in infos:
-                  name = info.filename
-                  path = pathlib.PurePosixPath(name)
-                  mode = (info.external_attr >> 16) & 0xFFFF
-                  normalized = name.rstrip("/")
-                  file_type = stat.S_IFMT(mode)
-
-                  if not name or normalized in seen:
-                      raise SystemExit(f"Empty or duplicate ZIP member: {name!r}")
-                  seen.add(normalized)
-
-                  if (
-                      name.startswith("/")
-                      or "\\" in name
-                      or ".." in path.parts
-                      or path.is_absolute()
-                      or info.flag_bits & 0x1
-                      or stat.S_ISLNK(mode)
-                      or file_type not in (0, stat.S_IFREG, stat.S_IFDIR)
-                  ):
-                      raise SystemExit(f"Unsafe ZIP member: {name!r}")
-
-                  total += info.file_size
-                  if total > 25 * 1024 * 1024:
-                      raise SystemExit("ZIP uncompressed size exceeds 25 MiB")
-
-              missing = required - seen
-              if missing:
-                  raise SystemExit(f"Required members missing: {sorted(missing)}")
-
-              destination.mkdir(parents=True, exist_ok=True)
-              for info in infos:
-                  if info.is_dir():
-                      continue
-                  target = (destination / pathlib.PurePosixPath(info.filename)).resolve()
-                  if destination not in target.parents:
-                      raise SystemExit(f"ZIP path escapes destination: {info.filename}")
-                  target.parent.mkdir(parents=True, exist_ok=True)
-                  with zf.open(info) as src, target.open("wb") as dst:
-                      while True:
-                          chunk = src.read(1024 * 1024)
-                          if not chunk:
-                              break
-                          dst.write(chunk)
-
-          print(f"Safely extracted {len(seen)} ZIP members")
-          PY
-
-      - name: Verify release internal SHA256SUMS
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        run: sha256sum -c SHA256SUMS.txt
-
-      - name: Verify release version
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        shell: bash
-        run: |
-          python - <<'PY'
-          import sys
-          import tomllib
-          from pathlib import Path
-
-          sys.path.insert(0, "src")
-          from stage2_framework import __version__
-
-          version = tomllib.loads(
-              Path("pyproject.toml").read_text(encoding="utf-8")
-          )["project"]["version"]
-          assert version == "0.2.24", version
-          assert __version__ == "0.2.24", __version__
-          print("Release version verified:", version)
-          PY
-
-      - name: Generate immutable source inventory and provenance
-        shell: bash
-        run: |
-          python - "$RUNNER_TEMP/stage2-release" <<'PY'
-          import hashlib
-          import json
-          import os
-          import sys
-          from pathlib import Path
-
-          root = Path(sys.argv[1])
-          package = root / "package"
-          files = []
-
-          for path in sorted(package.rglob("*")):
-              if path.is_symlink():
-                  raise SystemExit(f"Symlink found in release package: {path}")
-              if path.is_file():
-                  relative = path.relative_to(package).as_posix()
-                  data = path.read_bytes()
-                  files.append({
-                      "path": relative,
-                      "size": len(data),
-                      "sha256": hashlib.sha256(data).hexdigest(),
-                  })
-
-          inventory = {"release_version": "0.2.24", "files": files}
-          inventory_bytes = json.dumps(
-              inventory, indent=2, sort_keys=True
-          ).encode("utf-8")
-          (root / "release_inventory.json").write_bytes(inventory_bytes)
-
-          archive_hash = hashlib.sha256(
-              (root / "release_archive.zip").read_bytes()
-          ).hexdigest()
-
-          provenance = {
-              "release_version": "0.2.24",
-              "archive_file": "release_archive.zip",
-              "archive_sha256": archive_hash,
-              "workflow_commit_sha": os.environ["GITHUB_SHA"],
-              "workflow_ref": os.environ["GITHUB_WORKFLOW_REF"],
-              "workflow_sha": os.environ["WORKFLOW_SHA"],
-              "run_id": os.environ["GITHUB_RUN_ID"],
-              "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
-              "file_count": len(files),
-              "inventory_sha256": hashlib.sha256(inventory_bytes).hexdigest(),
-          }
-          (root / "release_provenance.json").write_text(
-              json.dumps(provenance, indent=2, sort_keys=True),
-              encoding="utf-8",
-          )
-          print(json.dumps(provenance, indent=2))
-          PY
+      - id: run
+        if: success() && steps.verify.outcome == 'success'
         env:
-          WORKFLOW_SHA: ${{ github.workflow_sha }}
-
-      - name: Create reusable release verification script
-        shell: bash
-        run: |
-          cat > "$RUNNER_TEMP/stage2-release/verify_release.py" <<'PY'
-          import hashlib
-          import json
-          import sys
-          import tomllib
-          from pathlib import Path
-
-          root = Path(sys.argv[1]).resolve()
-          expected_archive = sys.argv[2]
-          expected_commit = sys.argv[3]
-          package = root / "package"
-
-          def fail(message):
-              raise SystemExit(f"RELEASE VERIFICATION FAILED: {message}")
-
-          for name in (
-              "release_archive.zip",
-              "release_inventory.json",
-              "release_provenance.json",
-          ):
-              path = root / name
-              if not path.is_file() or path.is_symlink():
-                  fail(f"Missing or unsafe artifact: {name}")
-
-          provenance = json.loads(
-              (root / "release_provenance.json").read_text(encoding="utf-8")
-          )
-          inventory_path = root / "release_inventory.json"
-          inventory_bytes = inventory_path.read_bytes()
-          inventory = json.loads(inventory_bytes)
-
-          archive_hash = hashlib.sha256(
-              (root / "release_archive.zip").read_bytes()
-          ).hexdigest()
-          if archive_hash != expected_archive:
-              fail("Archive SHA-256 mismatch")
-          if provenance.get("archive_sha256") != expected_archive:
-              fail("Provenance archive hash mismatch")
-          if provenance.get("workflow_commit_sha") != expected_commit:
-              fail("Workflow commit mismatch")
-          if hashlib.sha256(inventory_bytes).hexdigest() != provenance.get(
-              "inventory_sha256"
-          ):
-              fail("Inventory SHA-256 mismatch")
-          if inventory.get("release_version") != "0.2.24":
-              fail("Inventory release version mismatch")
-          if provenance.get("release_version") != "0.2.24":
-              fail("Provenance release version mismatch")
-          if not package.is_dir() or package.is_symlink():
-              fail("Package directory missing or unsafe")
-
-          entries = inventory.get("files")
-          if not isinstance(entries, list) or not entries:
-              fail("Inventory files must be a non-empty list")
-
-          expected_paths = set()
-          for item in entries:
-              if not isinstance(item, dict):
-                  fail("Malformed inventory entry")
-              name = item.get("path")
-              if not isinstance(name, str) or not name:
-                  fail("Invalid inventory path")
-              relative = Path(name)
-              if relative.is_absolute() or ".." in relative.parts or "\\" in name:
-                  fail(f"Unsafe inventory path: {name}")
-              normalized = relative.as_posix()
-              if normalized in expected_paths:
-                  fail(f"Duplicate inventory path: {normalized}")
-              target = (package / relative).resolve()
-              if package not in target.parents:
-                  fail(f"Inventory path escapes package: {name}")
-              if target.is_symlink() or not target.is_file():
-                  fail(f"Missing or unsafe file: {name}")
-              data = target.read_bytes()
-              if len(data) != item.get("size"):
-                  fail(f"File size mismatch: {name}")
-              if hashlib.sha256(data).hexdigest() != item.get("sha256"):
-                  fail(f"File SHA-256 mismatch: {name}")
-              expected_paths.add(normalized)
-
-          actual_paths = set()
-          for path in package.rglob("*"):
-              if path.is_symlink():
-                  fail(f"Unexpected symlink: {path}")
-              if path.is_file():
-                  actual_paths.add(path.relative_to(package).as_posix())
-
-          if actual_paths != expected_paths:
-              missing = sorted(expected_paths - actual_paths)
-              extra = sorted(actual_paths - expected_paths)
-              fail(f"File set mismatch; missing={missing}, extra={extra}")
-
-          pyproject = tomllib.loads(
-              (package / "pyproject.toml").read_text(encoding="utf-8")
-          )
-          if pyproject["project"]["version"] != "0.2.24":
-              fail("pyproject version mismatch")
-          if len(expected_paths) != provenance.get("file_count"):
-              fail("Inventory file count mismatch")
-
-          print("RELEASE VERIFICATION PASSED")
-          print("Version: 0.2.24")
-          print("Files verified:", len(expected_paths))
-          print("Archive SHA-256:", archive_hash)
-          print("Workflow commit:", expected_commit)
-          PY
-
-      - name: Install dependencies from verified release
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        run: python -m pip install --disable-pip-version-check -e ".[test]"
-
-      - name: Compile-check verified release
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        run: python -m compileall -q src scripts tests
-
-      - name: Run full offline test suite
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        shell: bash
-        run: |
-          set -o pipefail
-          PYTHONPATH=src python -m unittest discover -s tests -v 2>&1 \
-            | tee "$RUNNER_TEMP/v0225-release-tests.log"
-
-      - name: Remove generated Python build artifacts
-        if: success()
-        shell: bash
-        run: |
-          python - "$RUNNER_TEMP/stage2-release/package" <<'PY'
-          import shutil
-          import sys
-          from pathlib import Path
-
-          root = Path(sys.argv[1])
-          for path in sorted(root.rglob("*"), reverse=True):
-              if path.is_dir() and (
-                  path.name == "__pycache__" or path.name.endswith(".egg-info")
-              ):
-                  shutil.rmtree(path, ignore_errors=True)
-              elif path.is_file() and path.suffix == ".pyc":
-                  path.unlink(missing_ok=True)
-          PY
-
-      - name: Verify clean package after tests
-        shell: bash
-        run: |
-          python "$RUNNER_TEMP/stage2-release/verify_release.py" \
-            "$RUNNER_TEMP/stage2-release" \
-            "$EXPECTED_RELEASE_SHA256" \
-            "$GITHUB_SHA"
-
-      - name: Upload verified immutable release package
-        if: success()
-        uses: actions/upload-artifact@v4
+          NEEDS: ${{ toJSON(needs) }}
+        run: python -B audit25/run.py execute
+      - id: archive
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: stage2-v0224-verified-release
-          path: ${{ runner.temp }}/stage2-release/
+          name: ${{ github.job }}
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: error
           include-hidden-files: true
           retention-days: 30
 
-      - name: Upload CI test log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: stage2-v0225-release-ci-log
-          path: ${{ runner.temp }}/v0225-release-tests.log
-          if-no-files-found: ignore
-          retention-days: 30
-
   network_isolation_test:
-    name: Verified Release Docker Network Test
-    needs: ci_gate
-    if: ${{ inputs.task == 'network_isolation_test' || inputs.task == 'pilot' || inputs.task == 'full' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    if: success() && (inputs.task == 'candidate' || inputs.task == 'pilot' || inputs.task == 'not_found_audit' || inputs.task == 'network_isolation_test')
+    needs: [ci_gate]
 
+    outputs:
+      seal: ${{ steps.run.outputs.seal }}
+      artifact_id: ${{ steps.archive.outputs.artifact-id }}
     steps:
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          python-version: "3.12"
-
-      - uses: actions/download-artifact@v4
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
-          name: stage2-v0224-verified-release
-          path: ${{ runner.temp }}/stage2-release
+          python-version: '3.12.10'
+      - id: verify
+        run: python -B audit25/run.py prepare
+      - if: success() && steps.verify.outcome == 'success'
+        run: "python -m pip install --only-binary=:all: -r audit25/constraints.txt"
 
-      - name: Verify complete transferred release
-        shell: bash
-        run: |
-          python "$RUNNER_TEMP/stage2-release/verify_release.py" \
-            "$RUNNER_TEMP/stage2-release" \
-            "$EXPECTED_RELEASE_SHA256" \
-            "$GITHUB_SHA"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          path: ${{ runner.temp }}/parents
 
-      - name: Install dependencies from verified release
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        run: python -m pip install --disable-pip-version-check -e ".[test]"
-
-      - name: Record Docker environment and pull image
-        shell: bash
-        run: |
-          docker version
-          docker info
-          docker pull --platform linux/amd64 python:3.12-slim
-          docker image inspect python:3.12-slim \
-            --format '{{json .RepoDigests}}' \
-            | tee "$RUNNER_TEMP/v0225-image-digests.json"
-
-      - name: Execute network isolation test from verified release
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        shell: bash
-        run: |
-          mkdir -p "$RUNNER_TEMP/v0225-network-evidence"
-          python scripts/verify_layer_b_network_isolation.py \
-            --image python:3.12-slim \
-            --output "$RUNNER_TEMP/v0225-network-evidence/network_isolation_report.json"
-
-      - name: Upload network isolation evidence
+      - id: run
+        if: success() && steps.verify.outcome == 'success'
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python -B audit25/run.py execute
+      - id: archive
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: stage2-v0225-network-evidence
-          path: |
-            ${{ runner.temp }}/v0225-network-evidence/
-            ${{ runner.temp }}/v0225-image-digests.json
-            ${{ runner.temp }}/stage2-release/release_provenance.json
-          if-no-files-found: warn
+          name: ${{ github.job }}
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: error
+          include-hidden-files: true
           retention-days: 30
 
   not_found_audit:
-    name: Verified Release Not-Found Audit
-    needs: ci_gate
-    if: ${{ inputs.task == 'not_found_audit' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      TARGETS_CSV_PATH: ${{ inputs.targets_csv_path }}
+    if: success() && (inputs.task == 'candidate' || inputs.task == 'pilot' || inputs.task == 'not_found_audit')
+    needs: [ci_gate, network_isolation_test]
 
+    outputs:
+      seal: ${{ steps.run.outputs.seal }}
+      artifact_id: ${{ steps.archive.outputs.artifact-id }}
     steps:
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          python-version: "3.12"
-
-      - uses: actions/download-artifact@v4
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
-          name: stage2-v0224-verified-release
-          path: ${{ runner.temp }}/stage2-release
+          python-version: '3.12.10'
+      - id: verify
+        run: python -B audit25/run.py prepare
+      - if: success() && steps.verify.outcome == 'success'
+        run: "python -m pip install --only-binary=:all: -r audit25/constraints.txt"
 
-      - name: Verify complete transferred release
-        shell: bash
-        run: |
-          python "$RUNNER_TEMP/stage2-release/verify_release.py" \
-            "$RUNNER_TEMP/stage2-release" \
-            "$EXPECTED_RELEASE_SHA256" \
-            "$GITHUB_SHA"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          path: ${{ runner.temp }}/parents
 
-      - name: Install dependencies from verified release
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        run: python -m pip install --disable-pip-version-check -e ".[test]"
-
-      - name: Validate CSV path inside release package
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        run: |
-          python - "$TARGETS_CSV_PATH" <<'PY'
-          import sys
-          from pathlib import Path
-
-          root = Path.cwd().resolve()
-          target = (root / sys.argv[1]).resolve()
-          if root not in target.parents or not target.is_file():
-              raise SystemExit("Invalid CSV path inside release package")
-          print("Using verified release data:", target)
-          PY
-
-      - name: Run not-found pre-audit from verified release
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        run: |
-          mkdir -p output/not_found_audit
-          python scripts/audit_not_found.py \
-            --results "$TARGETS_CSV_PATH" \
-            --output-csv output/not_found_audit/not_found_audit_precheck.csv \
-            --cache-dir output/not_found_project_cache \
-            --cache-ttl-hours 24
-
-      - uses: actions/upload-artifact@v4
+      - id: run
+        if: success() && steps.verify.outcome == 'success'
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python -B audit25/run.py execute
+      - id: archive
         if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: stage2-not-found-audit
-          path: ${{ runner.temp }}/stage2-release/package/output/
-          if-no-files-found: warn
+          name: ${{ github.job }}
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: error
+          include-hidden-files: true
           retention-days: 30
 
   pilot:
-    name: Verified Release 12-Target Pilot
-    needs: [ci_gate, network_isolation_test]
-    if: ${{ inputs.task == 'pilot' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
-    env:
-      TARGETS_CSV_PATH: ${{ inputs.targets_csv_path }}
+    if: success() && (inputs.task == 'candidate' || inputs.task == 'pilot')
+    needs: [ci_gate, network_isolation_test, not_found_audit]
 
+    outputs:
+      seal: ${{ steps.run.outputs.seal }}
+      artifact_id: ${{ steps.archive.outputs.artifact-id }}
     steps:
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          python-version: "3.12"
-
-      - uses: actions/download-artifact@v4
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
-          name: stage2-v0224-verified-release
-          path: ${{ runner.temp }}/stage2-release
+          python-version: '3.12.10'
+      - id: verify
+        run: python -B audit25/run.py prepare
+      - if: success() && steps.verify.outcome == 'success'
+        run: "python -m pip install --only-binary=:all: -r audit25/constraints.txt"
 
-      - name: Verify complete transferred release
-        shell: bash
-        run: |
-          python "$RUNNER_TEMP/stage2-release/verify_release.py" \
-            "$RUNNER_TEMP/stage2-release" \
-            "$EXPECTED_RELEASE_SHA256" \
-            "$GITHUB_SHA"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          path: ${{ runner.temp }}/parents
 
-      - name: Install dependencies from verified release
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        run: python -m pip install --disable-pip-version-check -e ".[test]"
-
-      - name: Validate pilot CSV path
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        run: |
-          python - "$TARGETS_CSV_PATH" <<'PY'
-          import sys
-          from pathlib import Path
-
-          root = Path.cwd().resolve()
-          target = (root / sys.argv[1]).resolve()
-          if root not in target.parents or not target.is_file():
-              raise SystemExit("Invalid pilot CSV path")
-          print("Pilot data:", target)
-          PY
-
-      - name: Generate deterministic pilot selection
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        run: |
-          python scripts/select_stage2_pilot.py \
-            --results "$TARGETS_CSV_PATH" \
-            --output output/stage2_1_pilot
-
-      - name: Verify pilot selection files
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        run: |
-          test -s output/stage2_1_pilot/stage2_1_pilot_targets.csv
-          test -s output/stage2_1_pilot/stage2_1_pilot_audit.json
-
-      - name: Pull and pin Python OCI image digests
-        shell: bash
-        run: |
-          set -euo pipefail
-          for v in 3.11 3.12 3.13; do
-            docker pull --platform linux/amd64 "python:${v}-slim"
-          done
-          python - <<'PY'
-          import json
-          import subprocess
-          from pathlib import Path
-
-          digests = {}
-          for version in ("3.11", "3.12", "3.13"):
-              ref = subprocess.check_output(
-                  ["docker", "inspect", "--format={{index .RepoDigests 0}}",
-                   f"python:{version}-slim"],
-                  text=True,
-              ).strip()
-              if not ref or "@" not in ref:
-                  raise SystemExit(
-                      f"Could not resolve immutable digest for Python {version}"
-                  )
-              digests[version] = ref
-
-          Path("/tmp/image_digests.json").write_text(
-              json.dumps(digests, indent=2)
-          )
-          print(json.dumps(digests, indent=2))
-          PY
-
-      - name: Execute 12-target x 3-Python Pilot from verified release
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        run: |
-          python scripts/run_stage2_host.py \
-            --targets-csv output/stage2_1_pilot/stage2_1_pilot_targets.csv \
-            --pilot-audit-json output/stage2_1_pilot/stage2_1_pilot_audit.json \
-            --mode pilot \
-            --image-digests /tmp/image_digests.json \
-            --pythons 3.11,3.12,3.13 \
-            --sandbox-backend ephemeral_vm_docker \
-            --work-dir output/stage2_1_pilot_run
-          cp /tmp/image_digests.json \
-            output/stage2_1_pilot_run/image_digests.json
-
-      - name: Export and validate Pilot results
+      - id: run
+        if: success() && steps.verify.outcome == 'success'
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python -B audit25/run.py execute
+      - id: archive
         if: always()
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        run: |
-          if [ -s output/stage2_1_pilot_run/stage2_results_shard0.jsonl ]; then
-            python scripts/export_stage2_results.py \
-              --results-jsonl output/stage2_1_pilot_run/stage2_results_shard0.jsonl \
-              --output-csv output/stage2_1_pilot_run/stage2_results.csv
-            python scripts/validate_stage2_results.py \
-              --results output/stage2_1_pilot_run/stage2_results.csv
-          fi
-
-      - uses: actions/upload-artifact@v4
-        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: stage2-v0225-pilot-results
-          path: |
-            ${{ runner.temp }}/stage2-release/release_provenance.json
-            ${{ runner.temp }}/stage2-release/package/output/stage2_1_pilot/
-            ${{ runner.temp }}/stage2-release/package/output/stage2_1_pilot_run/
-          if-no-files-found: warn
+          name: ${{ github.job }}
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: error
+          include-hidden-files: true
           retention-days: 30
 
-  full:
-    name: Verified Release Full Matrix — Python ${{ matrix.python_version }}
-    needs: [ci_gate, network_isolation_test]
-    if: ${{ inputs.task == 'full' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    strategy:
-      fail-fast: false
-      matrix:
-        python_version: ["3.11", "3.12", "3.13"]
+  pilot_gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    if: success() && (inputs.task == 'candidate' || inputs.task == 'pilot')
+    needs: [ci_gate, network_isolation_test, not_found_audit, pilot]
 
-    env:
-      TARGETS_CSV_PATH: ${{ inputs.targets_csv_path }}
-      INCLUDE_YANKED: ${{ inputs.include_yanked_exact_pin }}
-
+    outputs:
+      seal: ${{ steps.run.outputs.seal }}
+      artifact_id: ${{ steps.archive.outputs.artifact-id }}
     steps:
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          python-version: "3.12"
-
-      - uses: actions/download-artifact@v4
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
-          name: stage2-v0224-verified-release
-          path: ${{ runner.temp }}/stage2-release
+          python-version: '3.12.10'
+      - id: verify
+        run: python -B audit25/run.py prepare
+      - if: success() && steps.verify.outcome == 'success'
+        run: "python -m pip install --only-binary=:all: -r audit25/constraints.txt"
 
-      - name: Verify complete transferred release
-        shell: bash
-        run: |
-          python "$RUNNER_TEMP/stage2-release/verify_release.py" \
-            "$RUNNER_TEMP/stage2-release" \
-            "$EXPECTED_RELEASE_SHA256" \
-            "$GITHUB_SHA"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          path: ${{ runner.temp }}/parents
 
-      - name: Install dependencies from verified release
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        run: python -m pip install --disable-pip-version-check -e ".[test]"
-
-      - name: Validate full CSV path
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        run: |
-          python - "$TARGETS_CSV_PATH" <<'PY'
-          import sys
-          from pathlib import Path
-
-          root = Path.cwd().resolve()
-          target = (root / sys.argv[1]).resolve()
-          if root not in target.parents or not target.is_file():
-              raise SystemExit("Invalid full-run CSV path")
-          print("Full-run data:", target)
-          PY
-
-      - name: Pull and pin Python OCI image digest
-        shell: bash
-        run: |
-          set -euo pipefail
-          VERSION="${{ matrix.python_version }}"
-          docker pull --platform linux/amd64 "python:${VERSION}-slim"
-          python - "$VERSION" <<'PY'
-          import json
-          import subprocess
-          import sys
-          from pathlib import Path
-
-          version = sys.argv[1]
-          ref = subprocess.check_output(
-              ["docker", "inspect", "--format={{index .RepoDigests 0}}",
-               f"python:{version}-slim"],
-              text=True,
-          ).strip()
-
-          if not ref or "@" not in ref:
-              raise SystemExit(
-                  f"Could not resolve immutable digest for Python {version}"
-              )
-
-          Path("/tmp/image_digests.json").write_text(
-              json.dumps({version: ref}, indent=2)
-          )
-          print(ref)
-          PY
-
-      - name: Execute full Stage 2 from verified release
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        shell: bash
-        run: |
-          set -euo pipefail
-          EXTRA_FLAGS=()
-          if [ "$INCLUDE_YANKED" = "true" ]; then
-            EXTRA_FLAGS+=(--include-yanked-exact-pin)
-          fi
-
-          python scripts/run_stage2_host.py \
-            --targets-csv "$TARGETS_CSV_PATH" \
-            --mode full \
-            --image-digests /tmp/image_digests.json \
-            --pythons "${{ matrix.python_version }}" \
-            "${EXTRA_FLAGS[@]}" \
-            --sandbox-backend ephemeral_vm_docker \
-            --work-dir "output/stage2_full_py${{ matrix.python_version }}"
-
-          cp /tmp/image_digests.json \
-            "output/stage2_full_py${{ matrix.python_version }}/image_digests.json"
-
-      - name: Export and validate full results
+      - id: run
+        if: success() && steps.verify.outcome == 'success'
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python -B audit25/run.py execute
+      - id: archive
         if: always()
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        run: |
-          DIR="output/stage2_full_py${{ matrix.python_version }}"
-          if [ -s "$DIR/stage2_results_shard0.jsonl" ]; then
-            python scripts/export_stage2_results.py \
-              --results-jsonl "$DIR/stage2_results_shard0.jsonl" \
-              --output-csv "$DIR/stage2_results.csv"
-            python scripts/validate_stage2_results.py \
-              --results "$DIR/stage2_results.csv"
-          fi
-
-      - uses: actions/upload-artifact@v4
-        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: stage2-full-py${{ matrix.python_version }}
-          path: |
-            ${{ runner.temp }}/stage2-release/release_provenance.json
-            ${{ runner.temp }}/stage2-release/package/output/stage2_full_py${{ matrix.python_version }}/
-          if-no-files-found: warn
+          name: ${{ github.job }}
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 30
+
+  full311:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    if: success() && (inputs.task == 'candidate')
+    needs: [ci_gate, network_isolation_test, not_found_audit, pilot, pilot_gate]
+
+    outputs:
+      seal: ${{ steps.run.outputs.seal }}
+      artifact_id: ${{ steps.archive.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12.10'
+      - id: verify
+        run: python -B audit25/run.py prepare
+      - if: success() && steps.verify.outcome == 'success'
+        run: "python -m pip install --only-binary=:all: -r audit25/constraints.txt"
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          path: ${{ runner.temp }}/parents
+
+      - id: run
+        if: success() && steps.verify.outcome == 'success'
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python -B audit25/run.py execute
+      - id: archive
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ github.job }}
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 30
+
+  full312:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    if: success() && (inputs.task == 'candidate')
+    needs: [ci_gate, network_isolation_test, not_found_audit, pilot, pilot_gate]
+
+    outputs:
+      seal: ${{ steps.run.outputs.seal }}
+      artifact_id: ${{ steps.archive.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12.10'
+      - id: verify
+        run: python -B audit25/run.py prepare
+      - if: success() && steps.verify.outcome == 'success'
+        run: "python -m pip install --only-binary=:all: -r audit25/constraints.txt"
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          path: ${{ runner.temp }}/parents
+
+      - id: run
+        if: success() && steps.verify.outcome == 'success'
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python -B audit25/run.py execute
+      - id: archive
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ github.job }}
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 30
+
+  full313:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    if: success() && (inputs.task == 'candidate')
+    needs: [ci_gate, network_isolation_test, not_found_audit, pilot, pilot_gate]
+
+    outputs:
+      seal: ${{ steps.run.outputs.seal }}
+      artifact_id: ${{ steps.archive.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12.10'
+      - id: verify
+        run: python -B audit25/run.py prepare
+      - if: success() && steps.verify.outcome == 'success'
+        run: "python -m pip install --only-binary=:all: -r audit25/constraints.txt"
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          path: ${{ runner.temp }}/parents
+
+      - id: run
+        if: success() && steps.verify.outcome == 'success'
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python -B audit25/run.py execute
+      - id: archive
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ github.job }}
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: error
+          include-hidden-files: true
           retention-days: 30
 
   full_analysis:
-    name: Verified Release Full Matrix Analysis
-    needs: full
-    if: ${{ always() && needs.full.result == 'success' && inputs.task == 'full' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
+    if: success() && (inputs.task == 'candidate')
+    needs: [ci_gate, network_isolation_test, not_found_audit, pilot, pilot_gate, full311, full312, full313]
 
-    env:
-      TARGETS_CSV_PATH: ${{ inputs.targets_csv_path }}
-      INCLUDE_YANKED: ${{ inputs.include_yanked_exact_pin }}
-
+    outputs:
+      seal: ${{ steps.run.outputs.seal }}
+      artifact_id: ${{ steps.archive.outputs.artifact-id }}
     steps:
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          python-version: "3.12"
-
-      - uses: actions/download-artifact@v4
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
-          name: stage2-v0224-verified-release
-          path: ${{ runner.temp }}/stage2-release
+          python-version: '3.12.10'
+      - id: verify
+        run: python -B audit25/run.py prepare
+      - if: success() && steps.verify.outcome == 'success'
+        run: "python -m pip install --only-binary=:all: -r audit25/constraints.txt"
 
-      - name: Verify complete transferred release
-        shell: bash
-        run: |
-          python "$RUNNER_TEMP/stage2-release/verify_release.py" \
-            "$RUNNER_TEMP/stage2-release" \
-            "$EXPECTED_RELEASE_SHA256" \
-            "$GITHUB_SHA"
-
-      - name: Install dependencies from verified release
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        run: python -m pip install --disable-pip-version-check -e ".[test]"
-
-      - name: Download all Python matrix artifacts
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          pattern: stage2-full-py*
-          path: ${{ runner.temp }}/stage2-release/package/output/matrix_artifacts
-          merge-multiple: false
+          path: ${{ runner.temp }}/parents
 
-      - name: Validate full analysis CSV path
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        run: |
-          python - "$TARGETS_CSV_PATH" <<'PY'
-          import sys
-          from pathlib import Path
-
-          root = Path.cwd().resolve()
-          target = (root / sys.argv[1]).resolve()
-          if root not in target.parents or not target.is_file():
-              raise SystemExit("Invalid analysis CSV path")
-          print("Analysis data:", target)
-          PY
-
-      - name: Prepare authoritative cohort and environment plan
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        shell: bash
-        run: |
-          set -euo pipefail
-          PREPARE_FLAGS=()
-          if [ "$INCLUDE_YANKED" = "true" ]; then
-            PREPARE_FLAGS+=(--include-yanked-exact-pin)
-          fi
-
-          python scripts/prepare_stage2.py \
-            --results "$TARGETS_CSV_PATH" \
-            --output output/stage2_plan \
-            "${PREPARE_FLAGS[@]}"
-
-      - name: Merge and enforce complete target x Python matrix
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        shell: bash
-        run: |
-          set -euo pipefail
-          mapfile -t inputs < <(
-            find output/matrix_artifacts -name stage2_results.csv -type f | sort
-          )
-          test "${#inputs[@]}" -eq 3
-
-          python scripts/merge_stage2_matrix.py \
-            --inputs "${inputs[@]}" \
-            --output output/stage2_full_merged/stage2_results_merged.csv \
-            --expected-python-versions 3.11,3.12,3.13 \
-            --expected-targets-csv output/stage2_plan/stage2_environment_plan.csv
-
-      - name: Run design-based analysis
-        working-directory: ${{ runner.temp }}/stage2-release/package
-        run: |
-          python scripts/analyze_stage2.py \
-            --cohort output/stage2_plan/stage2_cohort.csv \
-            --results output/stage2_full_merged/stage2_results_merged.csv \
-            --output output/stage2_full_merged/stage2_analysis.json \
-            --infra-policy fail
-
-      - uses: actions/upload-artifact@v4
+      - id: run
+        if: success() && steps.verify.outcome == 'success'
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python -B audit25/run.py execute
+      - id: archive
         if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: stage2-full-merged-analysis
-          path: |
-            ${{ runner.temp }}/stage2-release/release_provenance.json
-            ${{ runner.temp }}/stage2-release/package/output/stage2_plan/
-            ${{ runner.temp }}/stage2-release/package/output/stage2_full_merged/
-          if-no-files-found: warn
+          name: ${{ github.job }}
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: error
+          include-hidden-files: true
           retention-days: 30
