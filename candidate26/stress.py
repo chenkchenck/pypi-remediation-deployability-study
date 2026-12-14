@@ -1,0 +1,82 @@
+"""Run only in disposable Actions VM. Host provisions each synthetic filesystem."""
+import concurrent.futures,contextlib,hashlib,json,os,subprocess as sp,tempfile,time,uuid
+from pathlib import Path
+base=Path(__file__).resolve().parent
+config=(base/'config.json').read_bytes()
+cfg=json.loads(config)
+out=Path(os.environ['RUNNER_TEMP'])/'stress'
+out.mkdir()
+def cmd(*args):
+    return sp.check_output(args,text=True).strip()
+def space(p):
+    s=os.statvfs(p)
+    return [s.f_bavail*s.f_frsize,s.f_favail]
+@contextlib.contextmanager
+def volume():
+    with tempfile.TemporaryDirectory() as d:
+        p=Path(d)
+        mount=p/'volume'
+        mount.mkdir()
+        if space(p)[0]<2*cfg['volume_bytes']:raise RuntimeError('host reserve')
+        cmd('fallocate','-l',str(cfg['volume_bytes']),p/'disk')
+        cmd('mkfs.ext4','-q','-F','-m','0','-N',str(cfg['inodes']),p/'disk')
+        cmd('sudo','mount','-o','loop,nosuid,nodev,noexec',p/'disk',mount)
+        try:
+            cell=mount/'cell'
+            cmd('sudo','install','-d','-m','700','-o','65534','-g','65534',cell)
+            yield cell
+        finally:
+            cmd('sudo','umount',mount)
+def run(cell,mode,v):
+    uid=uuid.uuid4().hex
+    image=json.loads((base.parent/'audit25/images.json').read_text())[v]
+    cid=cmd('docker','create','--read-only','--network=none','--cap-drop=ALL','--security-opt=no-new-privileges',
+        '--user=65534:65534','--memory='+str(cfg['memory']),'--memory-swap='+str(cfg['memory']),
+        '--pids-limit='+str(cfg['pids']),'--cpus=1','-v',str(cell)+':/scratch:rw',
+        '-v',str(base/'probe.py')+':/probe.py:ro',image,'python','-B','/probe.py',mode)
+    record=dict(execution_id=uid,stage=mode,key=['synthetic-'+uid,v,'linux/amd64'],image=image,
+        fingerprint=hashlib.sha256(config).hexdigest(),host_before=space(cell.parent),host_disk=space(out),container=cid)
+    start=time.monotonic()
+    try:
+        cmd('docker','start',cid)
+        try: sp.run(['docker','wait',cid],timeout=4 if mode=='timeout' else 40,check=True)
+        except sp.TimeoutExpired:
+            record['timeout']=True
+            cmd('docker','kill',cid)
+            cmd('docker','wait',cid)
+        state=json.loads(cmd('docker','inspect',cid))[0]['State']
+        logs=cmd('docker','logs',cid)
+        record.update(state=state,stdout=logs,elapsed=time.monotonic()-start,host_after=space(cell.parent))
+        assert not state['Running'] and state['Pid']==0 and state['OOMKilled']==(mode=='oom')
+        assert state['ExitCode']==(137 if mode in ['timeout','exit137','oom'] else 0)
+        assert bool(record.get('timeout'))==(mode=='timeout')
+        samples=[json.loads(x) for x in logs.splitlines()]
+        first=samples[0]
+        assert first['inodes']==cfg['inodes'] and first['bytes']<=cfg['volume_bytes']
+        assert first['cgroup']['memory.max']==str(cfg['memory']) and first['cgroup']['pids.max']=='32'
+        assert [first['free'],first['ifree']]==record['host_before']
+        if mode in ['bytes','inodes']:
+            limit=samples[1]
+            assert limit['event']=='ENOSPC'
+            assert limit['ifree']==0 if mode=='inodes' else limit['ifree']>0 and limit['free']<1048576
+        if mode=='pids':assert samples[1]['event']=='pids_limit'
+    finally:
+        try:
+            cmd('docker','rm','-f',cid)
+            assert cmd('sudo','cat',cell/'marker')==mode
+            cmd('sudo','find',cell,'-mindepth','1','-delete')
+            cmd('sync','-f',cell.parent)
+            record['recovered']=space(cell.parent)
+            assert record['recovered']==record['host_before']
+            record['cleanup']=True
+        finally:
+            (out/(uid+'.json')).write_text(json.dumps(record,indent=2))
+def main():
+    for v,image in json.loads((base.parent/'audit25/images.json').read_text()).items():
+        cmd('docker','pull','--platform','linux/amd64',image)
+        with volume() as a,volume() as b:
+            with concurrent.futures.ThreadPoolExecutor(2) as pool:
+                list(pool.map(lambda pair:run(*pair,v),[(a,'bytes'),(b,'inodes')]))
+            for mode in ['normal','pids','timeout','exit137','oom','normal']:run(a,mode,v)
+    print('24 synthetic containers PASS')
+if __name__=='__main__':main()

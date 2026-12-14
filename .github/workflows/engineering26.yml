@@ -1,0 +1,21 @@
+name: Stage 2.26 engineering
+on:
+  push:
+    branches: [stage2-v0226-candidate]
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 -B candidate26/stress.py
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: stress26
+          path: ${{ runner.temp }}/stress
+          if-no-files-found: error
