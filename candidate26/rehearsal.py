@@ -30,7 +30,7 @@ def prepare(temp):
         for k,b in files.items():z.writestr(zipfile.ZipInfo(k),b)
     return path
 
-def replay(temp,path,v,image,dest):
+def replay(temp,path,v,image,dest, *, admitted=False):
     from stage2_framework.host_runner import ContainerSandboxRunner
     from stage2_framework.sandbox_runner import SandboxConfig
     target=dict(target_id='synthetic-fixture',canonical_name='fixture',canonical_version='1',
@@ -65,6 +65,9 @@ def replay(temp,path,v,image,dest):
         with scratch(cell) as root:
             for stage in stages:
                 r=dict(stage=stage,python_version=v,image=image,execution_id=f'fixture-{v}-{stage}')
+                if admitted:
+                    r.update(synthetic=True, admission_probe=True, run_id=cell['run_id'],
+                             attempt=cell['attempt'], commit=cell['commit'], fingerprint=fingerprint)
                 cell['records'].append(r)
                 result=runner.run_stage(stage,target,cfg,offline_mode=True)
                 check(result.success and not result.measurement_tool_error and not result.oom_killed

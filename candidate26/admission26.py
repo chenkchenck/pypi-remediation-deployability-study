@@ -4,7 +4,9 @@ import subprocess
 import time
 from pathlib import Path
 
-from runtime26 import METRICS, cmd, observe, policy
+from runtime26 import METRICS, cmd, policy, space, deltas
+from scope26 import hierarchy, runtime_contract, sample
+import errno
 
 # Isolated Python ignores user files and startup environment. Replace the process
 # rather than keeping a supervisor inside the target's PID and memory allowance.
@@ -41,7 +43,7 @@ def check_limits(metrics):
             raise ValueError("initial resource event")
 
 
-def admit_process(cid, parent, record):
+def admit_process(cid, parent, record, root):
     info = json.loads(cmd("docker", "inspect", cid))[0]
     host = info["HostConfig"]
     state = info["State"]
@@ -49,6 +51,8 @@ def admit_process(cid, parent, record):
             or host["CgroupParent"] != parent or not state["Running"]
             or info["Path"] != "/usr/local/bin/python" or info["Args"][:5] != ["-I", "-S", "-B", "-c", BOOT]):
         raise RuntimeError("bootstrap identity")
+    record["runtime_contract"] = runtime_contract(info, root)
+    record["hierarchy"] = hierarchy()
     pid = state["Pid"]
     relative = f"/{parent}/docker-{cid}.scope"
     if Path(f"/proc/{pid}/cgroup").read_text().strip() != "0::" + relative:
@@ -76,24 +80,35 @@ def start(cid, parent, root, record, limit):
                 if attach.poll() is not None or time.monotonic() - started > 10:
                     raise RuntimeError("bootstrap startup")
                 time.sleep(.01)
-            admit_process(cid, parent, record)
+            admit_process(cid, parent, record, root)
             remaining = limit - (time.monotonic() - started)
             if remaining <= 0:
                 raise TimeoutError("admission expired")
             attach.stdin.write(b"G")
             attach.stdin.flush()
             record.update(payload_released=True, released_at=time.monotonic())
-            try:
-                observe(cid, root, record, remaining)
-            except (OSError, RuntimeError) as exc:
-                # Never infer absence of events when the process was too short.
-                import errno
-                if isinstance(exc, OSError):
+            leaf = Path('/sys/fs/cgroup') / record['cgroup'][1:]
+            rows = record['samples'] = []
+            while attach.poll() is None:
+                if time.monotonic() - started >= limit:
+                    record['timeout'] = True
+                    cmd('docker','kill',cid)
+                    break
+                try:
+                    row = sample(leaf, record['leaf_inode'], started)
+                except OSError as exc:
                     if exc.errno not in (errno.ENOENT, errno.ENODEV, errno.ESRCH):
                         raise
-                elif str(exc) not in ("monitor missed process", "no host samples"):
-                    raise
-                record.update(monitor_status="missing_payload_sample", sampling_error=str(exc))
+                    record['read_errno'] = exc.errno
+                    break
+                rows.append(dict(row,space=space(root),host=space(root.parent)))
+                time.sleep(.02)
+            record['elapsed'] = time.monotonic()-started
+            record['monitor_status'] = 'sampled_missing_terminal' if rows else 'missing_payload_sample'
+            if rows:
+                record['observed_delta'] = deltas(rows)
+            if hierarchy() != record['hierarchy']:
+                raise RuntimeError('hierarchy changed')
             record["attach_status"] = attach.wait(timeout=5)
             info = json.loads(cmd("docker", "inspect", cid))[0]
             if (info["Id"] != cid or info["State"]["Status"] != "exited"

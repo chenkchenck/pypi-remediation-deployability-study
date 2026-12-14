@@ -17,3 +17,13 @@ class Admission(unittest.TestCase):
     def test_scope(self):
         with self.assertRaises(PermissionError):
             wrap([], {"synthetic": False})
+
+    def test_hierarchy(self):
+        from scope26 import validate_mount
+        line = '22 1 0:31 / /sys/fs/cgroup rw - cgroup2 cgroup rw'
+        validate_mount(line)
+        for option in ('memory_localevents', 'pids_localevents'):
+            with self.assertRaisesRegex(ValueError, 'local-only'):
+                validate_mount(line + ',' + option)
+        with self.assertRaisesRegex(ValueError, 'root'):
+            validate_mount(line.replace('cgroup2','cgroup'))
