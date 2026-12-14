@@ -12,7 +12,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - run: python3 -B -m unittest discover -s candidate26 -v
+          fetch-depth: 0
+      - shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/rc2"
+          python3 -B -m unittest discover -s candidate26 -v 2>&1 | tee "$RUNNER_TEMP/rc2/tests.log"
+          python3 -B candidate26/package26.py "$RUNNER_TEMP/rc2"
+          python3 -B candidate26/plan26.py "$RUNNER_TEMP/rc2/plan.json"
       - run: python3 -B candidate26/stress.py
       - run: python3 -B candidate26/cell26.py
       - if: always()
@@ -36,3 +43,10 @@ jobs:
           path: ${{ runner.temp }}/replay26
           if-no-files-found: error
           retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Stage226-rc2-engineering
+          path: ${{ runner.temp }}/rc2
+          if-no-files-found: error
+          retention-days: 14

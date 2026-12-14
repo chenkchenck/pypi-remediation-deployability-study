@@ -12,6 +12,12 @@ for d in ['/tmp','/mnt/site','/mnt/stage2_report']:
 for tool in ['c','rust']:
     shutil.copy('/fixture/'+tool,tool)
     subprocess.run(['./'+tool],check=True)
+# No headers, linker or downloads. Test native code generation separately from linking.
+env=dict(os.environ,LD_LIBRARY_PATH='/fixture/lib')
+subprocess.run(['/fixture/cc1','-quiet','/fixture/probe.c','-o','test.s'],env=env,check=True)
+subprocess.run(['/fixture/bin/rustc','--sysroot','/fixture','--emit=asm','/fixture/probe.rs','-o','rust.s'],env=env,check=True)
+assert all(pathlib.Path(k).stat().st_size>0 for k in ('test.s','rust.s'))
+print(pathlib.Path('/fixture/versions').read_text())
 if shutil.which('cc'):
     subprocess.run(['cc','/fixture/probe.c','-o','native'],check=True)
     subprocess.run(['./native'],check=True)
@@ -25,4 +31,4 @@ def build_wheel(wheel_directory,config_settings=None,metadata_directory=None):
     return n
 """)
 subprocess.run([sys.executable,'-m','pip','wheel','--no-index','--no-deps','--no-build-isolation','.'],check=True)
-print(json.dumps(dict(cc=shutil.which('cc'),rustc=shutil.which('rustc'),pep517=True)))
+print(json.dumps(dict(cc=shutil.which('cc'),rustc=shutil.which('rustc'),pep517=True,c_asm=True,rust_asm=True)))

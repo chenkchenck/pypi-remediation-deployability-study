@@ -1,5 +1,5 @@
 """One private ext4 volume per cell. Only synthetic entry is enabled."""
-import contextlib,json,os,subprocess as sp,tempfile,time,uuid
+import shutil,contextlib,json,os,subprocess as sp,tempfile,time,uuid
 from pathlib import Path
 from runtime26 import policy,fingerprint,base,observe,cmd,remove,admission,space
 
@@ -19,7 +19,7 @@ def scratch(r):
         r['admission']=admission(root,disk)
         for d in ('tmp','site','report'):
             cmd('sudo','install','-d','-m','755' if d=='report' else '700','-o','65534','-g','65534',root/d)
-        admission(root,disk)
+        r['admission']=admission(root,disk)
         yield root
     finally:
         if os.path.ismount(root):cmd('sudo','umount',root)
@@ -63,6 +63,21 @@ def main():
         (f/'probe.rs').write_text('fn main(){}')
         cmd('cc','-static',f/'probe.c','-o',f/'c')
         cmd('rustc','-C','target-feature=+crt-static',f/'probe.rs','-o',f/'rust')
+        # Only compiler files for trusted fixtures, never a host toolchain bind.
+        shutil.copy2(cmd('cc','-print-prog-name=cc1'),f/'cc1')
+        rust=Path(cmd('rustc','--print','sysroot'))
+        (f/'bin').mkdir()
+        (f/'lib').mkdir()
+        shutil.copy2(rust/'bin/rustc',f/'bin/rustc')
+        for lib in (rust/'lib').glob('*.so*'):
+            if lib.is_file():shutil.copy2(lib,f/'lib'/lib.name)
+        target='lib/rustlib/x86_64-unknown-linux-gnu/lib'
+        shutil.copytree(rust/target,f/target)
+        # GCC's internal compiler requires these shared libraries on slim images.
+        for line in cmd('ldd',f/'cc1').splitlines():
+            if '=>' in line and line.split()[0].startswith(('libisl','libmpc','libmpfr','libgmp','libzstd')):
+                shutil.copy2(line.split()[2],f/'lib'/line.split()[0])
+        (f/'versions').write_text(cmd('cc','--version')+'\n'+cmd('rustc','--version'))
         for v,image in json.loads((base.parent/'audit25/images.json').read_text()).items():
             for i in range(4):
                 uid=f'compile-{v}-{i}'

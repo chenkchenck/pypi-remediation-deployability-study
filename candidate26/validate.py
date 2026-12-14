@@ -5,7 +5,7 @@ from review import require
 
 def verify_member(name,mode):
     require(name and '/' not in name and '..' not in name and '\\' not in name
-            and PurePosixPath(name).suffix=='.json' and not stat.S_ISLNK(mode),'unsafe path')
+            and PurePosixPath(name).suffix=='.json' and stat.S_IFMT(mode) in (0,stat.S_IFREG),'unsafe path')
 
 def verify_state(r):
     require(r.get('cleanup') is True and r['recovered']==r['host_before'],'cleanup')
@@ -66,7 +66,7 @@ def verify(path,expected,commit=None,run=None,attempt=None,kind='stress'):
             require(r['key']==['synthetic-'+r['execution_id'],r['key'][1],'linux/amd64'],'cross-cell')
             require(commit and run and attempt,'missing independent identity')
             identity(r,commit,run,attempt,kind)
-            if kind=='build':
+            if kind=="build":
                 a=r['admission']
                 require(r['fingerprint']==fingerprint and a['config']==policy and r['synthetic'] is True,'config')
                 require(policy['min_free_bytes']<=a['available'][0]<=a['filesystem_capacity']<=policy['nominal_bytes']
