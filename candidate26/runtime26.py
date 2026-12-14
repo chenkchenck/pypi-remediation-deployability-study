@@ -113,6 +113,7 @@ def launch_observed(cid,parent,root,r,limit):
     cg=Path('/sys/fs/cgroup')/parent/('docker-'+cid+'.scope')
     if cg.exists():raise RuntimeError('preexisting leaf')
     r.update(cgroup='/'+parent+'/'+cg.name,samples=[],terminal_events='INCONCLUSIVE',monitor_status='failed')
+    enforced = False
     start=time.monotonic()
     with sp.Popen(['docker','start',cid],stdout=sp.DEVNULL) as launch:
         waiter=None
@@ -145,7 +146,16 @@ def launch_observed(cid,parent,root,r,limit):
                 # A scope may exist before runc installs the limits. Preserve these rows.
                 live=bool(int(metrics['pids.current']))
                 r['samples'].append(dict(t=elapsed,metrics=metrics,live=live,space=space(root),host=space(root.parent)))
-                time.sleep(.05 if live else .002)
+                if live:
+                    effective = (metrics['memory.max'] == str(policy['memory'])
+                                 and metrics['pids.max'] == str(policy['pids'])
+                                 and metrics['cpu.max'] == '200000 100000')
+                    if enforced and not effective:
+                        raise RuntimeError('limits changed after admission')
+                    if effective and not enforced:
+                        r['first_limited_sample'] = elapsed
+                        enforced = True
+                time.sleep(.05 if enforced else .001)
             if waiter is None or waiter.wait(timeout=10):raise RuntimeError('wait missing')
             info=json.loads(cmd('docker','inspect',cid))[0]
             state=info['State']
@@ -153,7 +163,8 @@ def launch_observed(cid,parent,root,r,limit):
                 or state['Pid'] or state['Status']!='exited' or state['Error']):
                 raise RuntimeError('unconfirmed exit')
             rows=r['samples']
-            if not any(row['live'] for row in rows):raise RuntimeError('no host samples')
+            if not enforced:
+                raise RuntimeError('no effective limit sample')
             r.update(observed_delta=deltas(rows),monitor_status='sampled_missing_terminal')
         finally:
             r['elapsed']=time.monotonic()-start
