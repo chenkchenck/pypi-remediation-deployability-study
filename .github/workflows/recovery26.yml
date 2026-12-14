@@ -1,0 +1,24 @@
+name: Bounded lifecycle recovery
+on:
+  push:
+    branches: [stage2-terminal-evidence-rc6]
+    paths: ['candidate26/recovery_probe.py','.github/workflows/recovery26.yml']
+permissions:
+  contents: read
+jobs:
+  events:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s candidate26 -v
+      - run: python3 -B candidate26/recovery_probe.py
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: recovery-evidence
+          retention-days: 7
+          path: ${{ runner.temp }}/recovery
+          if-no-files-found: error
