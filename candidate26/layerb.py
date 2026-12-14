@@ -19,10 +19,9 @@ def run(temp,wheel,v,image,out,index):
     try:
         with scratch(r) as root:
             cache=root/'proxy'
-            cache.mkdir()
+            cmd('sudo','install','-d','-m','755','-o',str(os.getuid()),cache)
             audit=root/'audit'
-            audit.mkdir()
-            audit.chmod(0o777)
+            cmd('sudo','install','-d','-m','755','-o','65534','-g','65534',audit)
             (cache/'simple').mkdir()
             (cache/'files').mkdir()
             (cache/'files'/name).write_bytes(wheel.read_bytes())
