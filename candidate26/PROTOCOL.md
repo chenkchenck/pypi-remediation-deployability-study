@@ -1,0 +1,7 @@
+# v0.2.26-rc1 engineering protocol
+
+Engineering inputs include both failed runs, the diagnostic Pilot and Full summaries, 161 flagged cells and 18 existing controls. Hook, DNS, quota and termination rules were designed after observation. They require independent adjudication. No new sampling, estimands or historical outcome edits are authorized by this package.
+
+Synthetic tests use the existing three image digests and isolated, short-lived ext4 filesystems. Each has a 32 MiB image with 1024 inodes including filesystem metadata. The synthetic mount is noexec. The proposed research mount must separately validate compiler execution in the approved sandbox. Capacity, inode count, memory, PID limit, timeout and billing budget require formal approval. Historical settings used 1 GiB tmpfs. Disk changes capacity, memory pressure, timing and possible dependency outcomes. Compare runs only as separate measurement conditions.
+
+The candidate is an engineering overlay. Only the trusted probe entry point runs in CI. Formal mode remains blocked. Preserve the original nine stages, domain weights, installation endpoint, separate exact-pin observations, raw failures and infra-policy fail. Before dispatch require external verifier identity, immutable approvals, protocol and budget, fresh three-image network evidence and a new gated Pilot. Host cleanup must follow evidence capture and confirmed process termination. On any cleanup failure quarantine the volume and fail the entire job.

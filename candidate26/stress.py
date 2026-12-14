@@ -27,6 +27,19 @@ def volume():
             yield cell
         finally:
             cmd('sudo','umount',mount)
+def preflight(cell):
+    # Model a constrained backing store on the disposable filesystem itself.
+    before=space(cell.parent)
+    path=cell.parent/'backing-test'
+    cmd('sudo','install','-o',str(os.getuid()),'-m','600','/dev/null',path)
+    try:
+        result=sp.run(['fallocate','-l',str(cfg['volume_bytes']),path],capture_output=True,text=True)
+        assert result.returncode!=0 and 'No space left on device' in result.stderr
+    finally:
+        cmd('sudo','unlink',path)
+    assert space(cell.parent)==before
+    print('bounded backing filesystem ENOSPC verified')
+
 def run(cell,mode,v):
     uid=uuid.uuid4().hex
     image=json.loads((base.parent/'audit25/images.json').read_text())[v]
@@ -46,7 +59,9 @@ def run(cell,mode,v):
             cmd('docker','wait',cid)
         state=json.loads(cmd('docker','inspect',cid))[0]['State']
         logs=cmd('docker','logs',cid)
-        record.update(state=state,stdout=logs,elapsed=time.monotonic()-start,host_after=space(cell.parent))
+        record.update(state=state,stdout=logs,run_id=os.environ['GITHUB_RUN_ID'],
+                      attempt=os.environ['GITHUB_RUN_ATTEMPT'],commit=os.environ['GITHUB_SHA'],
+                      cache_bytes=int(cmd('sudo','du','-sb',cell).split()[0]),elapsed=time.monotonic()-start,host_after=space(cell.parent))
         assert not state['Running'] and state['Pid']==0 and state['OOMKilled']==(mode=='oom')
         assert state['ExitCode']==(137 if mode in ['timeout','exit137','oom'] else 0)
         assert bool(record.get('timeout'))==(mode=='timeout')
@@ -77,6 +92,7 @@ def main():
     for v,image in json.loads((base.parent/'audit25/images.json').read_text()).items():
         cmd('docker','pull','--platform','linux/amd64',image)
         with volume() as a,volume() as b:
+            preflight(a)
             with concurrent.futures.ThreadPoolExecutor(2) as pool:
                 list(pool.map(lambda pair:run(*pair,v),[(a,'bytes'),(b,'inodes')]))
             for mode in ['normal','pids','timeout','exit137','oom','normal']:run(a,mode,v)
