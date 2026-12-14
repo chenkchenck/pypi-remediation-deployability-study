@@ -87,12 +87,22 @@ def start(cid, parent, root, record, limit):
             remaining = limit - (time.monotonic() - started)
             if remaining <= 0:
                 raise TimeoutError("admission expired")
+            if record.get('cancel_signal'):
+                raise InterruptedError('cancelled before release')
             attach.stdin.write(b"G")
             attach.stdin.flush()
             record.update(payload_released=True, released_at=time.monotonic())
             leaf = Path('/sys/fs/cgroup') / record['cgroup'][1:]
             rows = record['samples'] = []
             while attach.poll() is None:
+                if record.get('cancel_signal'):
+                    state = json.loads(cmd('docker','inspect',cid))[0]
+                    if state['Id'] != cid:
+                        raise RuntimeError('cancel identity mismatch')
+                    record['cancel_state'] = state['State']
+                    if state['State']['Running']:
+                        cmd('docker','kill',cid)
+                    break
                 if time.monotonic() - started >= limit:
                     record['timeout'] = True
                     cmd('docker','kill',cid)

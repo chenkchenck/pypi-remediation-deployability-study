@@ -1,0 +1,29 @@
+name: Admitted cancellation fixture
+on:
+  push:
+    branches: [stage2-terminal-evidence-rc6]
+    paths: ['candidate26/cancel_admitted.py','.github/workflows/cancel-admitted.yml']
+permissions: {contents: read}
+jobs:
+  interrupt:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 -B candidate26/cancel_admitted.py prepare
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: prior-state
+          path: ${{ runner.temp }}/interruption/before.json
+          retention-days: 7
+      - name: Interrupt admitted synthetic cell
+        run: exec python3 -B candidate26/cancel_admitted.py execute
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: interrupted-state
+          path: ${{ runner.temp }}/interruption/after.json
+          if-no-files-found: error
+          retention-days: 7
