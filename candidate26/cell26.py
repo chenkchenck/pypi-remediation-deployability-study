@@ -29,7 +29,15 @@ def scratch(r):
         parent.rmdir()
         r.update(cleanup=True,host_recovered=space(parent.parent))
 
-def execute(root,r,args,network='none'):
+def execute(root,r,args,network='none',*,lifetime_image=None):
+    if lifetime_image is None:return _execute(root,r,args,network,None)
+    from lifetime import bracket
+    images=json.loads((base.parent/'audit25/images.json').read_bytes())
+    if lifetime_image!=images[r['python_version']] or lifetime_image not in args:raise ValueError('image binding')
+    with bracket(lifetime_image,r) as parent:
+        return _execute(root,r,args,network,parent)
+
+def _execute(root,r,args,network,parent):
     if network!='none':
         info=json.loads(cmd('docker','network','inspect',network))[0]
         if not info['Internal'] or info['Driver']!='bridge' or not network.startswith('fixture26-'):
@@ -37,13 +45,17 @@ def execute(root,r,args,network='none'):
     # args come from the trusted command builder, never from the package.
     mounts=['--volume='+str(root/d)+':'+dest+(':ro' if d=='site' and r['stage']=='import_smoke_test' else ':rw') for d,dest in
             [('tmp','/tmp'),('site','/mnt/site'),('report','/mnt/stage2_report')]]
-    cid=cmd('docker','create','--platform=linux/amd64','--read-only','--ipc=none',
+    cid=cmd('docker','create',*(['--cgroup-parent='+parent] if parent else []),'--platform=linux/amd64','--read-only','--ipc=none',
         '--network='+network,*(['--dns=127.0.0.1'] if network!='none' else []),'--cap-drop=ALL','--security-opt=no-new-privileges',
         '--user=65534:65534','--memory='+str(policy['memory']),'--memory-swap='+str(policy['memory']),
         '--pids-limit='+str(policy['pids']),'--cpus='+str(policy['cpus']),
         '--env=HOME=/tmp','--env=TMPDIR=/tmp','--workdir=/tmp',*mounts,*args)
     r.update(container=cid,removed=False)
     try:
+        if parent:
+            info=json.loads(cmd('docker','inspect',cid))[0]
+            if info['Id']!=cid or info['HostConfig']['CgroupParent']!=parent or info['Config']['Image']!=r['image']:
+                raise RuntimeError('parent binding')
         cmd('docker','start',cid)
         observe(cid,root,r,policy['timeout'])
         info=json.loads(cmd('docker','inspect',cid))[0]
