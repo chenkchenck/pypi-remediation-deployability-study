@@ -75,6 +75,7 @@ def start(cid, parent, root, record, limit):
         raise PermissionError("synthetic fixture only")
     record.update(terminal_events="INCONCLUSIVE", payload_released=False)
     started = time.monotonic()
+    record['monitor_started_at']=started
     # The CLI remains attached until exit. Docker logs are collected separately.
     with subprocess.Popen(["docker", "start", "-ai", cid], stdin=subprocess.PIPE,
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as attach:
@@ -112,9 +113,18 @@ def start(cid, parent, root, record, limit):
                 except OSError as exc:
                     if exc.errno not in (errno.ENOENT, errno.ENODEV, errno.ESRCH):
                         raise
-                    record['read_errno'] = exc.errno
+                    record.update(read_errno=exc.errno,read_failed_at=time.monotonic())
+                    # Snapshot the runtime immediately. Never accept a lost live
+                    # leaf solely because its command finishes later.
+                    info=json.loads(cmd('docker','inspect',cid))[0]
+                    if info['Id']!=cid or info['Config']['Image']!=record['image']:
+                        raise RuntimeError('lost leaf identity')
+                    state=record['state_at_read_loss']=info['State']
+                    record['state_observed_at']=time.monotonic()
+                    if state['Running'] or state['Pid']!=0 or state['Status']!='exited' or state['Error']:
+                        raise RuntimeError('live or ambiguous monitor loss')
                     break
-                rows.append(dict(row,space=space(root),host=space(root.parent)))
+                rows.append(dict(row,leaf_inode=record['leaf_inode'],space=space(root),host=space(root.parent)))
                 time.sleep(.02)
             record['elapsed'] = time.monotonic()-started
             record['monitor_status'] = 'sampled_missing_terminal' if rows else 'missing_payload_sample'
@@ -127,6 +137,12 @@ def start(cid, parent, root, record, limit):
             if (info["Id"] != cid or info["State"]["Status"] != "exited"
                     or info["State"]["ExitCode"] != record["attach_status"]):
                 raise RuntimeError("exit mismatch")
+            record['exit_observed_at']=time.monotonic()
+            prior=record.get('state_at_read_loss')
+            if prior and any(prior[k]!=info['State'][k] for k in ('StartedAt','FinishedAt','ExitCode','OOMKilled')):
+                raise RuntimeError('runtime changed after leaf loss')
+            if not rows:
+                raise RuntimeError('missing payload samples')
         finally:
             if attach.poll() is None:
                 attach.kill()

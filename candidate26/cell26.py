@@ -1,7 +1,32 @@
 """One private ext4 volume per cell. Only synthetic entry is enabled."""
-import shutil,contextlib,json,os,subprocess as sp,tempfile,time,uuid
+import base64,hashlib,shutil,contextlib,json,os,subprocess as sp,tempfile,time,uuid
 from pathlib import Path
 from runtime26 import policy,fingerprint,base,observe,cmd,remove,admission,space
+
+def require_removed(cell):
+    # A replay has child records; checking only the container on the outer
+    # cell previously allowed unconfirmed child teardown to discard the disk.
+    for row in [cell, *cell.get('records',[])]:
+        if (('container' in row and row.get('removed') is not True) or
+                (('anchor' in row or 'parent' in row) and row.get('anchor_removed') is not True)):
+            cell['cleanup']=False
+            cell['quarantine_reason']='unconfirmed child teardown'
+            raise RuntimeError('quarantine')
+
+
+def capture_logs(cid,record):
+    logs=sp.run(['docker','logs',cid],capture_output=True,timeout=15,check=True)
+    for key in ('stdout','stderr'):
+        raw=getattr(logs,key)
+        record[key+'_b64']=base64.b64encode(raw).decode('ascii')
+        record[key+'_sha256']=hashlib.sha256(raw).hexdigest()
+        try:
+            record[key]=raw.decode('utf-8')
+        except UnicodeDecodeError:
+            record.setdefault('log_encoding_error',[]).append(key)
+            record['measurement_tool_error']=True
+            record[key]=raw.decode('utf-8',errors='backslashreplace')
+
 
 @contextlib.contextmanager
 def scratch(r):
@@ -23,7 +48,8 @@ def scratch(r):
         yield root
     finally:
         if os.path.ismount(root):cmd('sudo','umount',root)
-        if r.get('container') and not r.get('removed'):raise RuntimeError('quarantine')
+        require_removed(r)
+        if os.path.ismount(root):raise RuntimeError('mount still active')
         disk.unlink(missing_ok=True)
         root.rmdir()
         parent.rmdir()
@@ -46,10 +72,7 @@ def retain_exit(cid,r):
     r['mounts']=info['Mounts']
     if state['Running'] or state['Pid'] or state['Status']!='exited' or state['Error']:
         raise RuntimeError('no confirmed exit')
-    logs=sp.run(['docker','logs',cid],capture_output=True,timeout=15,check=True)
-    import base64
-    for key in ['stdout','stderr']:
-        r[key+'_b64']=base64.b64encode(getattr(logs,key)).decode('ascii')
+    capture_logs(cid,r)
     r['monitor_status']='confirmed_exit_incomplete_sampling'
 
 def _execute(root,r,args,network,parent):
@@ -96,11 +119,12 @@ def _execute(root,r,args,network,parent):
         info=json.loads(cmd('docker','inspect',cid))[0]
         r.update(mounts=info['Mounts'],state=info['State'],image_id=info['Image'],after=space(root),
                  cache_bytes=int(cmd('sudo','du','-sb',root/'tmp').split()[0]))
-        logs=sp.run(['docker','logs',cid],capture_output=True,text=True,check=True)
-        r.update(stdout=logs.stdout,stderr=logs.stderr)
+        capture_logs(cid,r)
+        if r.get('log_encoding_error'):
+            raise RuntimeError('raw log encoding')
         state=r['state']
         if state['Running'] or state['Pid'] or state['Error']:raise RuntimeError('runtime state')
-        return sp.CompletedProcess(args,state['ExitCode'],logs.stdout,logs.stderr)
+        return sp.CompletedProcess(args,state['ExitCode'],r['stdout'],r['stderr'])
     finally:
         remove(cid,r)
 
