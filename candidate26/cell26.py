@@ -60,6 +60,12 @@ def _execute(root,r,args,network,parent):
     # args come from the trusted command builder, never from the package.
     mounts=['--volume='+str(root/d)+':'+dest+(':ro' if d=='site' and r['stage']=='import_smoke_test' else ':rw') for d,dest in
             [('tmp','/tmp'),('site','/mnt/site'),('report','/mnt/stage2_report')]]
+    handshake = r.get('admission_probe') is True
+    if handshake:
+        from admission26 import wrap
+        if not parent or network != 'none':
+            raise ValueError('fixture boundary')
+        args = wrap(args, r)
     cid=cmd('docker','create',*(['--cgroup-parent='+parent] if parent else []),'--platform=linux/amd64','--read-only','--ipc=none',
         '--network='+network,*(['--dns=127.0.0.1'] if network!='none' else []),'--cap-drop=ALL','--security-opt=no-new-privileges',
         '--user=65534:65534','--memory='+str(policy['memory']),'--memory-swap='+str(policy['memory']),
@@ -73,7 +79,10 @@ def _execute(root,r,args,network,parent):
                 raise RuntimeError('parent binding')
         # Preserve final state even when /proc or the leaf vanished before discovery.
         try:
-            if parent:
+            if handshake:
+                from admission26 import start
+                start(cid, parent, root, r, policy['timeout'])
+            elif parent:
                 from runtime26 import launch_observed
                 launch_observed(cid,parent,root,r,policy['timeout'])
             else:

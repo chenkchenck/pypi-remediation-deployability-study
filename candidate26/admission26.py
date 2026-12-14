@@ -1,0 +1,105 @@
+"""Synthetic host handshake. The target command only starts after the host admits it."""
+import json
+import subprocess
+import time
+from pathlib import Path
+
+from runtime26 import METRICS, cmd, observe, policy
+
+# Isolated Python ignores user files and startup environment. Replace the process
+# rather than keeping a supervisor inside the target's PID and memory allowance.
+BOOT = """import os, sys
+if os.read(0, 1) != b'G':
+    raise SystemExit(125)
+os.close(0)
+os.open('/dev/null', os.O_RDONLY)
+os.execvp(sys.argv[1], sys.argv[1:])
+"""
+
+
+def wrap(args, record):
+    if record.get("synthetic") is not True:
+        raise PermissionError("synthetic fixture only")
+    image = record["image"]
+    index = args.index(image)
+    if not args[index + 1:]:
+        raise ValueError("empty payload")
+    return ["--interactive", *args[:index + 1], "/usr/local/bin/python", "-I", "-S", "-B", "-c", BOOT, *args[index + 1:]]
+
+
+def check_limits(metrics):
+    quota, period = map(int, metrics["cpu.max"].split())
+    if period <= 0 or quota != policy["cpus"] * period:
+        raise ValueError("cpu limit")
+    if int(metrics["memory.max"]) != policy["memory"] or metrics["memory.swap.max"] != "0":
+        raise ValueError("memory limit")
+    if int(metrics["pids.max"]) != policy["pids"] or metrics["pids.current"] != "1":
+        raise ValueError("pid limit")
+    for name, events in (("memory.events", ("oom", "oom_kill")), ("pids.events", ("max",))):
+        counts = dict(line.split() for line in metrics[name].splitlines())
+        if any(int(counts[key]) != 0 for key in events):
+            raise ValueError("initial resource event")
+
+
+def admit_process(cid, parent, record):
+    info = json.loads(cmd("docker", "inspect", cid))[0]
+    host = info["HostConfig"]
+    state = info["State"]
+    if (info["Id"] != cid or info["Config"]["Image"] != record["image"]
+            or host["CgroupParent"] != parent or not state["Running"]
+            or info["Path"] != "/usr/local/bin/python" or info["Args"][:5] != ["-I", "-S", "-B", "-c", BOOT]):
+        raise RuntimeError("bootstrap identity")
+    pid = state["Pid"]
+    relative = f"/{parent}/docker-{cid}.scope"
+    if Path(f"/proc/{pid}/cgroup").read_text().strip() != "0::" + relative:
+        raise RuntimeError("bootstrap cgroup")
+    leaf = Path("/sys/fs/cgroup") / relative[1:]
+    inode = leaf.stat().st_ino
+    metrics = {k: (leaf / k).read_text().strip() for k in [*METRICS, "memory.swap.max"]}
+    check_limits(metrics)
+    if leaf.stat().st_ino != inode or (leaf / "cgroup.procs").read_text().strip() != str(pid):
+        raise RuntimeError("bootstrap changed")
+    record.update(cgroup=relative, leaf_inode=inode, bootstrap_pid=pid,
+                  admission_metrics=metrics, admitted_at=time.monotonic())
+
+
+def start(cid, parent, root, record, limit):
+    if record.get("synthetic") is not True:
+        raise PermissionError("synthetic fixture only")
+    record.update(terminal_events="INCONCLUSIVE", payload_released=False)
+    started = time.monotonic()
+    # The CLI remains attached until exit. Docker logs are collected separately.
+    with subprocess.Popen(["docker", "start", "-ai", cid], stdin=subprocess.PIPE,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as attach:
+        try:
+            while cmd("docker", "inspect", "-f", "{{.State.Status}}", cid) == "created":
+                if attach.poll() is not None or time.monotonic() - started > 10:
+                    raise RuntimeError("bootstrap startup")
+                time.sleep(.01)
+            admit_process(cid, parent, record)
+            remaining = limit - (time.monotonic() - started)
+            if remaining <= 0:
+                raise TimeoutError("admission expired")
+            attach.stdin.write(b"G")
+            attach.stdin.flush()
+            record.update(payload_released=True, released_at=time.monotonic())
+            try:
+                observe(cid, root, record, remaining)
+            except (OSError, RuntimeError) as exc:
+                # Never infer absence of events when the process was too short.
+                import errno
+                if isinstance(exc, OSError):
+                    if exc.errno not in (errno.ENOENT, errno.ENODEV, errno.ESRCH):
+                        raise
+                elif str(exc) not in ("monitor missed process", "no host samples"):
+                    raise
+                record.update(monitor_status="missing_payload_sample", sampling_error=str(exc))
+            record["attach_status"] = attach.wait(timeout=5)
+            info = json.loads(cmd("docker", "inspect", cid))[0]
+            if (info["Id"] != cid or info["State"]["Status"] != "exited"
+                    or info["State"]["ExitCode"] != record["attach_status"]):
+                raise RuntimeError("exit mismatch")
+        finally:
+            if attach.poll() is None:
+                attach.kill()
+                attach.wait()
