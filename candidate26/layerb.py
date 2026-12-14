@@ -22,16 +22,22 @@ def run(temp,wheel,v,image,out,index):
             cmd('sudo','install','-d','-m','755','-o',str(os.getuid()),cache)
             audit=root/'audit'
             cmd('sudo','install','-d','-m','755','-o','65534','-g','65534',audit)
-            (cache/'simple').mkdir()
-            (cache/'files').mkdir()
-            (cache/'files'/name).write_bytes(wheel.read_bytes())
-            (cache/'files'/(name+'.sha256')).write_text(json.dumps(dict(sha256=r['expected'],source_urls=['https://files.pythonhosted.org/'+name])))
+            cmd('sudo','install','-d','-m','755','-o','65534','-g','65534',cache/'simple',cache/'files')
+            origin=cache/'fixture'
+            origin.mkdir()
+            (origin/name).write_bytes(wheel.read_bytes())
+            cmd('openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=files.pythonhosted.org',
+                '-addext','subjectAltName=DNS:files.pythonhosted.org','-keyout',origin/'key','-out',origin/'cert')
+            (origin/'key').chmod(0o644)
             (cache/'context').write_text(json.dumps(dict(ctx,active=True)))
             try:
                 proxy=cmd('docker','run','-d','--network='+network,'--user=65534:65534','--read-only','--ipc=none',
                     '--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=32','--memory=256m',
                     '-v',str(temp/'release/package/src')+':/src:ro','-v',str(cache)+':/cache:ro',
-                    '-v',str(audit)+':/audit:rw','-w','/src',image,'python','-B','-m','stage2_framework.layer_b_proxy',
+                    '--add-host=files.pythonhosted.org:127.0.0.1','--env=SSL_CERT_FILE=/origin/cert',
+                    '-v',str(origin)+':/origin:ro','-v',str(base/'origin.py')+':/origin.py:ro',
+                    '-v',str(cache/'files')+':/cache/files:rw','-v',str(cache/'simple')+':/cache/simple:rw',
+                    '-v',str(audit)+':/audit:rw','-w','/src',image,'python','-B','/origin.py',
                     '--cache-dir','/cache','--audit-log','/audit/log','--context-file','/cache/context')
                 ip=next(iter(json.loads(cmd('docker','inspect',proxy))[0]['NetworkSettings']['Networks'].values()))['IPAddress']
                 script="""import http.client,sys,time,hashlib,pathlib,subprocess,json,os
@@ -44,15 +50,23 @@ c.request('GET','/synthetic-denied')
 assert c.getresponse().status==403
 url='http://'+host+':18080/files.pythonhosted.org/'+name
 subprocess.run([sys.executable,'-m','pip','download','--disable-pip-version-check','--no-index','--no-deps','--no-cache-dir','-d','/tmp/deps',url],check=True)
+for path,status in [('/files.pythonhosted.org/'+name,200),('/files.pythonhosted.org/unavailable',503)]:
+    c=http.client.HTTPConnection(host,18080,timeout=5)
+    c.request('GET',path)
+    response=c.getresponse()
+    assert response.status==status
+    body=response.read()
+    if status==200:assert hashlib.sha256(body).hexdigest()==expected
 assert hashlib.sha256(pathlib.Path('/tmp/deps',name).read_bytes()).hexdigest()==expected
 """
                 proc=execute(root,r,[image,'python','-B','-c',script,ip,name,r['expected']],network)
                 if proc.returncode:print(proc.stderr,flush=True)
                 proc.check_returncode()
                 events=r['events']=[json.loads(line) for line in execution_audit_log_path(audit,uid).read_text().splitlines()]
-                check([e['action'] for e in events]==['network_denied','cache_hit'],'proxy sequence')
+                check([e['action'] for e in events]==['network_denied','fetched_and_cached','cache_hit','upstream_http_error'],'proxy sequence')
                 check(all(all(e[k]==val for k,val in ctx.items()) for e in events) and events[1]['sha256']==r['expected'],'binding')
                 check(not (audit/'unassociated_events.jsonl').exists(),'unassociated')
+                check(events[3]['status']==503 and sha((cache/'files'/name).read_bytes())==r['expected'],'upstream')
                 r['proxy_bytes']=sum(p.stat().st_size for p in cache.rglob('*') if p.is_file())
                 r['host_end']=space(temp)
             finally:
@@ -71,5 +85,6 @@ if __name__=='__main__':
         t=Path(d)
         wheel=prepare(t)
         for v,image in IMAGES.items():
+            if v!=os.environ['VERSION']:continue
             cmd('docker','pull','--platform','linux/amd64',image)
-            run(t,wheel,v,image,out,0)
+            if v==os.environ['VERSION']:run(t,wheel,v,image,out,0)

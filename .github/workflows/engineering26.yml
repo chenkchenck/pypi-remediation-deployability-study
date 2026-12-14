@@ -16,30 +16,39 @@ jobs:
       - shell: bash
         run: |
           set -euo pipefail
-          mkdir "$RUNNER_TEMP/rc3"
-          python3 -B -m unittest discover -s candidate26 -v 2>&1 | tee "$RUNNER_TEMP/rc3/tests.log"
-          python3 -B candidate26/package26.py "$RUNNER_TEMP/rc3"
-          python3 -B candidate26/plan26.py "$RUNNER_TEMP/rc3/plan.json"
+          mkdir "$RUNNER_TEMP/rc4"
+          python3 -B -m unittest discover -s candidate26 -v 2>&1 | tee "$RUNNER_TEMP/rc4/tests.log"
+          python3 -B candidate26/package26.py "$RUNNER_TEMP/rc4"
+          python3 -B candidate26/plan26.py "$RUNNER_TEMP/rc4/plan.json"
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: rc3-source
-          path: ${{ runner.temp }}/rc3
+          name: rc4-source
+          path: ${{ runner.temp }}/rc4
           if-no-files-found: error
           retention-days: 14
+
+  isolated:
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['3.11','3.12','3.13']
+    env:
+      VERSION: ${{ matrix.version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - run: python3 -B candidate26/layerb.py
+      - if: success()
+        run: python3 -B candidate26/soak.py
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: rc3-layerb
-          path: ${{ runner.temp }}/layerb
+          name: isolated-${{ matrix.version }}
+          path: |
+            ${{ runner.temp }}/layerb
+            ${{ runner.temp }}/soak
           if-no-files-found: error
-          retention-days: 14
-      - run: python3 -B candidate26/continuity.py
-      - if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: rc3-continuity
-          path: ${{ runner.temp }}/continuity
-          if-no-files-found: error
-          retention-days: 14

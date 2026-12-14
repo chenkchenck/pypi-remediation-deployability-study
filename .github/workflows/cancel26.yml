@@ -1,0 +1,24 @@
+name: rc4 cancellation fixture
+on:
+  push:
+    branches: [stage2-v0226-candidate]
+    paths: [.github/workflows/cancel26.yml]
+permissions: {}
+jobs:
+  interrupt:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "$GITHUB_SHA $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT" > checkpoint
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: before-cancel
+          path: checkpoint
+      - run: |
+          trap 'echo terminated >> checkpoint; exit 130' INT TERM
+          sleep 200
+      - if: cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: after-cancel
+          path: checkpoint
