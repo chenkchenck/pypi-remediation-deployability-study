@@ -42,6 +42,8 @@ def validate(evidence,stage):
         mode='ro' if path=='/mnt/site' and stage=='import_smoke_test' else 'rw'
         if not {mode,'nosuid','nodev'} <= flags[path] or evidence['writable'][path] != (mode=='rw'):
             raise ValueError('volume mount')
+    if not {'ro','nosuid','nodev','noexec'} <= flags['/dev/mqueue'] or evidence['writable']['/dev/mqueue']:
+        raise ValueError('message queue mount')
     for path,options in flags.items():
         if path in ('/tmp','/mnt/site','/mnt/stage2_report'):
             continue

@@ -26,7 +26,8 @@ def wrap(args, record):
     index = args.index(image)
     if not args[index + 1:]:
         raise ValueError("empty payload")
-    return ["--interactive", *args[:index + 1], "/usr/local/bin/python", "-I", "-S", "-B", "-c", BOOT, *args[index + 1:]]
+    return ["--interactive", "--tmpfs=/dev/mqueue:ro,nosuid,nodev,noexec,size=4096",
+            *args[:index + 1], "/usr/local/bin/python", "-I", "-S", "-B", "-c", BOOT, *args[index + 1:]]
 
 
 def check_limits(metrics):
