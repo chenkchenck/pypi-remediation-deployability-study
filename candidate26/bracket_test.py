@@ -14,6 +14,9 @@ for v,image in json.loads((base.parent/'audit25/images.json').read_bytes()).item
                 except (RuntimeError,FileNotFoundError,ProcessLookupError) as exc:
                     r['error']=str(exc)
                     if stage!='short' or str(exc) not in ('monitor missed process','no host samples') and not isinstance(exc,(FileNotFoundError,ProcessLookupError)):raise
+                    assert r['state']['ExitCode']==0 and not r['state']['OOMKilled']
+                    assert r['monitor_status']=='confirmed_exit_incomplete_sampling'
+                    assert 'stdout_b64' in r and 'stderr_b64' in r
                     r['measurement']='INCONCLUSIVE'
                 else:
                     assert proc.returncode==(137 if stage=='exit137' else 0) and not r['state']['OOMKilled']

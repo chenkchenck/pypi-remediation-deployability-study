@@ -14,9 +14,13 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -B candidate26/bracket_test.py
+      - run: python3 -B candidate26/rehearsal.py
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: bracket-test
-          path: ${{ runner.temp }}/terminal
+          name: exit-capture
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/terminal
+            ${{ runner.temp }}/replay26
           if-no-files-found: error

@@ -42,12 +42,10 @@ def replay(temp,path,v,image,dest):
     def adapter(args,timeout):
         check(timeout==180 and args[:3]==['docker','run','--rm'] and '--network=none' in args,'offline only')
         inner=args[args.index(image)+1:]
-        # Delay only the trusted fixture to guarantee a host observation of even short commands.
-        wrapper='import os,sys,time;time.sleep(1);os.execvp(sys.argv[1],sys.argv[1:])'
         launch=['--env=PIP_NO_INDEX=1','--env=PIP_FIND_LINKS=/mnt/offline_cache',
                 f'--volume={path.parent}:/mnt/cache:ro',f'--volume={path.parent}:/mnt/offline_cache:ro',
-                image,'python','-c',wrapper,*inner]
-        proc=execute(root,r,launch)
+                image,*inner]
+        proc=execute(root,r,launch,lifetime_image=image)
         proc.oom_killed=r['state']['OOMKilled']
         if r.get('timeout'):raise subprocess.TimeoutExpired(args,timeout,output=proc.stdout,stderr=proc.stderr)
         if stage=='dependency_resolution' and not proc.returncode:
@@ -66,7 +64,7 @@ def replay(temp,path,v,image,dest):
     try:
         with scratch(cell) as root:
             for stage in stages:
-                r=dict(stage=stage,execution_id=f'fixture-{v}-{stage}')
+                r=dict(stage=stage,python_version=v,image=image,execution_id=f'fixture-{v}-{stage}')
                 cell['records'].append(r)
                 result=runner.run_stage(stage,target,cfg,offline_mode=True)
                 check(result.success and not result.measurement_tool_error and not result.oom_killed

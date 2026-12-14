@@ -37,6 +37,21 @@ def execute(root,r,args,network='none',*,lifetime_image=None):
     with bracket(lifetime_image,r) as parent:
         return _execute(root,r,args,network,parent)
 
+def retain_exit(cid,r):
+    info=json.loads(cmd('docker','inspect',cid))[0]
+    if info['Id']!=cid or info['Config']['Image']!=r['image']:
+        raise RuntimeError('terminal identity mismatch')
+    state=r['state']=info['State']
+    r['image_id']=info['Image']
+    r['mounts']=info['Mounts']
+    if state['Running'] or state['Pid'] or state['Status']!='exited' or state['Error']:
+        raise RuntimeError('no confirmed exit')
+    logs=sp.run(['docker','logs',cid],capture_output=True,timeout=15,check=True)
+    import base64
+    for key in ['stdout','stderr']:
+        r[key+'_b64']=base64.b64encode(getattr(logs,key)).decode('ascii')
+    r['monitor_status']='confirmed_exit_incomplete_sampling'
+
 def _execute(root,r,args,network,parent):
     if network!='none':
         info=json.loads(cmd('docker','network','inspect',network))[0]
@@ -57,7 +72,14 @@ def _execute(root,r,args,network,parent):
             if info['Id']!=cid or info['HostConfig']['CgroupParent']!=parent or info['Config']['Image']!=r['image']:
                 raise RuntimeError('parent binding')
         cmd('docker','start',cid)
-        observe(cid,root,r,policy['timeout'])
+        # Preserve final state even when /proc or the leaf vanished before discovery.
+        try:
+            observe(cid,root,r,policy['timeout'])
+        except Exception as exc:
+            r.update(monitor_error=str(exc),monitor_errno=getattr(exc,'errno',None),
+                     measurement='INCONCLUSIVE')
+            retain_exit(cid,r)
+            raise
         info=json.loads(cmd('docker','inspect',cid))[0]
         r.update(mounts=info['Mounts'],state=info['State'],image_id=info['Image'],after=space(root),
                  cache_bytes=int(cmd('sudo','du','-sb',root/'tmp').split()[0]))

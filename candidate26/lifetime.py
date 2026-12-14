@@ -10,6 +10,8 @@ def bracket(image,r):
         '--user=65534:65534','--cap-drop=ALL','--security-opt=no-new-privileges','--memory=64m',
         '--memory-swap=64m','--pids-limit=8','--cpus=0.1',image,'python','-B','-c','import time;time.sleep(240)')
     try:
+        leaf=root/('docker-'+a+'.scope')
+        first=r['anchor_before']=snap(leaf)
         pre=r['parent_start']=snap(root)
         if pre['children']!=['docker-'+a+'.scope']:raise RuntimeError('parent membership')
         r['anchor']=a
@@ -23,6 +25,12 @@ def bracket(image,r):
             if pre['inode']!=post['inode'] or pre['children']!=post['children'] or not r.get('removed'):
                 raise RuntimeError('uncertain teardown')
             if cmd('docker','inspect','-f','{{.State.Running}}',a)!='true':raise RuntimeError('anchor lost')
+            last=r['anchor_after']=snap(leaf)
+            if first['inode']!=last['inode'] or first['children'] or last['children']:
+                raise RuntimeError('anchor identity')
+            for k,e in [('memory.events','oom_kill'),('memory.events','oom'),('pids.events','max')]:
+                if counter(last,k,e)!=counter(first,k,e):
+                    raise RuntimeError('anchor resource event')
             events={e:counter(post,k,e)-counter(pre,k,e) for k,e in [('memory.events','oom_kill'),('memory.events','oom'),('pids.events','max')]}
             if min(events.values())<0:raise RuntimeError('counter reset')
             r['parent_delta']=events
