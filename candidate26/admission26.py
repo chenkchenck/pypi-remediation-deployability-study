@@ -53,6 +53,8 @@ def admit_process(cid, parent, record, root):
         raise RuntimeError("bootstrap identity")
     record["runtime_contract"] = runtime_contract(info, root)
     record["hierarchy"] = hierarchy()
+    from mount_audit import inspect
+    inspect(cid,record)
     pid = state["Pid"]
     relative = f"/{parent}/docker-{cid}.scope"
     if Path(f"/proc/{pid}/cgroup").read_text().strip() != "0::" + relative:
