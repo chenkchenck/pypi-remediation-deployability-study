@@ -1,9 +1,9 @@
-name: rc4 cancellation fixture
+name: rc5 cancellation fixture
 on:
   push:
     branches: [stage2-v0226-candidate]
     paths: [.github/workflows/cancel26.yml]
-permissions: {}
+permissions: {contents: read}
 jobs:
   interrupt:
     runs-on: ubuntu-24.04
@@ -14,11 +14,16 @@ jobs:
         with:
           name: before-cancel
           path: checkpoint
-      - run: |
-          trap 'echo terminated >> checkpoint; exit 130' INT TERM
-          sleep 200
-      - if: cancelled()
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Interrupt live synthetic cell
+        env:
+          VERSION: '3.11'
+        run: exec python3 -B candidate26/endurance.py --cancel
+      - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: after-cancel
-          path: checkpoint
+          name: after-interrupt
+          path: ${{ runner.temp }}/observations
+          if-no-files-found: error

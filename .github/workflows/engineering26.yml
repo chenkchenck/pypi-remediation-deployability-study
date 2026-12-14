@@ -16,15 +16,15 @@ jobs:
       - shell: bash
         run: |
           set -euo pipefail
-          mkdir "$RUNNER_TEMP/rc4"
-          python3 -B -m unittest discover -s candidate26 -v 2>&1 | tee "$RUNNER_TEMP/rc4/tests.log"
-          python3 -B candidate26/package26.py "$RUNNER_TEMP/rc4"
-          python3 -B candidate26/plan26.py "$RUNNER_TEMP/rc4/plan.json"
+          mkdir "$RUNNER_TEMP/rc5"
+          python3 -B -m unittest discover -s candidate26 -v 2>&1 | tee "$RUNNER_TEMP/rc5/tests.log"
+          python3 -B candidate26/package26.py "$RUNNER_TEMP/rc5"
+          python3 -B candidate26/plan26.py "$RUNNER_TEMP/rc5/plan.json"
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: rc4-source
-          path: ${{ runner.temp }}/rc4
+          name: rc5-source
+          path: ${{ runner.temp }}/rc5
           if-no-files-found: error
           retention-days: 14
 
@@ -36,19 +36,16 @@ jobs:
     env:
       VERSION: ${{ matrix.version }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 95
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - run: python3 -B candidate26/layerb.py
-      - if: success()
-        run: python3 -B candidate26/soak.py
+      - run: python3 -B candidate26/endurance.py
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: isolated-${{ matrix.version }}
-          path: |
-            ${{ runner.temp }}/layerb
-            ${{ runner.temp }}/soak
+          name: endurance-${{ matrix.version }}
+          path: ${{ runner.temp }}/observations
           if-no-files-found: error
+          retention-days: 7
