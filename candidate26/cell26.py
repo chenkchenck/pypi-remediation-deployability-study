@@ -71,10 +71,14 @@ def _execute(root,r,args,network,parent):
             info=json.loads(cmd('docker','inspect',cid))[0]
             if info['Id']!=cid or info['HostConfig']['CgroupParent']!=parent or info['Config']['Image']!=r['image']:
                 raise RuntimeError('parent binding')
-        cmd('docker','start',cid)
         # Preserve final state even when /proc or the leaf vanished before discovery.
         try:
-            observe(cid,root,r,policy['timeout'])
+            if parent:
+                from runtime26 import launch_observed
+                launch_observed(cid,parent,root,r,policy['timeout'])
+            else:
+                cmd('docker','start',cid)
+                observe(cid,root,r,policy['timeout'])
         except Exception as exc:
             r.update(monitor_error=str(exc),monitor_errno=getattr(exc,'errno',None),
                      measurement='INCONCLUSIVE')

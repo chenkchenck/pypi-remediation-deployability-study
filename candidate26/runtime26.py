@@ -102,3 +102,62 @@ def deltas(rows):
             raise ValueError('counter discontinuity')
         last=now
     return {k:last[k]-initial[k] for k in last}
+
+METRICS='memory.max memory.peak memory.current memory.events cpu.max cpu.stat pids.max pids.current pids.events'.split()
+
+def launch_observed(cid,parent,root,r,limit):
+    """Watch the exact Docker systemd scope before start. No payload handshake."""
+    import re
+    if not re.fullmatch(r'[0-9a-f]{64}',cid) or not re.fullmatch(r'study[0-9a-f]{32}\.slice',parent):
+        raise ValueError('scope identity')
+    cg=Path('/sys/fs/cgroup')/parent/('docker-'+cid+'.scope')
+    if cg.exists():raise RuntimeError('preexisting leaf')
+    r.update(cgroup='/'+parent+'/'+cg.name,samples=[],terminal_events='INCONCLUSIVE',monitor_status='failed')
+    start=time.monotonic()
+    with sp.Popen(['docker','start',cid],stdout=sp.DEVNULL) as launch:
+        waiter=None
+        try:
+            while True:
+                elapsed=time.monotonic()-start
+                if launch.poll() is not None and waiter is None:
+                    if launch.returncode:raise RuntimeError('docker start')
+                    waiter=sp.Popen(['docker','wait',cid],stdout=sp.DEVNULL)
+                if waiter and waiter.poll() is not None:break
+                if elapsed>=limit:
+                    r['timeout']=True
+                    cmd('docker','kill',cid)
+                    break
+                try:
+                    inode=cg.stat().st_ino
+                    if r.setdefault('leaf_inode',inode)!=inode:raise RuntimeError('scope replaced')
+                    metrics={k:(cg/k).read_text().strip() for k in METRICS}
+                    if cg.stat().st_ino!=inode:raise RuntimeError('scope replaced')
+                except OSError as e:
+                    if e.errno not in (errno.ENODEV,errno.ENOENT,errno.ESRCH):raise
+                    if 'leaf_inode' not in r:
+                        time.sleep(.002)
+                        continue
+                    r['read_errno']=e.errno
+                    if launch.wait(timeout=3):raise RuntimeError('start failed')
+                    if not waiter:waiter=sp.Popen(['docker','wait',cid],stdout=sp.DEVNULL)
+                    if waiter.wait(timeout=3):raise RuntimeError('wait failed')
+                    break
+                # A scope may exist before runc installs the limits. Preserve these rows.
+                live=bool(int(metrics['pids.current']))
+                r['samples'].append(dict(t=elapsed,metrics=metrics,live=live,space=space(root),host=space(root.parent)))
+                time.sleep(.05 if live else .002)
+            if waiter is None or waiter.wait(timeout=10):raise RuntimeError('wait missing')
+            info=json.loads(cmd('docker','inspect',cid))[0]
+            state=info['State']
+            if (info['Id']!=cid or info['HostConfig']['CgroupParent']!=parent or state['Running']
+                or state['Pid'] or state['Status']!='exited' or state['Error']):
+                raise RuntimeError('unconfirmed exit')
+            rows=r['samples']
+            if not any(row['live'] for row in rows):raise RuntimeError('no host samples')
+            r.update(observed_delta=deltas(rows),monitor_status='sampled_missing_terminal')
+        finally:
+            r['elapsed']=time.monotonic()-start
+            for proc in (launch,waiter):
+                if proc and proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
