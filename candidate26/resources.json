@@ -1,1 +1,1 @@
-{"version":"0.2.26-rc5","platform":"linux/amd64","nominal_bytes":10737418240,"nominal_inodes":327680,"min_free_bytes":8589934592,"min_free_inodes":262144,"host_reserve":4294967296,"memory":4294967296,"cpus":2,"pids":128,"timeout":180,"parallelism":1,"production_enabled":false}
+{"version":"0.2.26-rc6","platform":"linux/amd64","nominal_bytes":10737418240,"nominal_inodes":327680,"min_free_bytes":8589934592,"min_free_inodes":262144,"host_reserve":4294967296,"memory":4294967296,"cpus":2,"pids":128,"timeout":180,"parallelism":1,"production_enabled":false}

@@ -1,5 +1,5 @@
 """Host observations. No target-provided counters are used for admission."""
-import hashlib,json,os,subprocess as sp,time
+import errno,hashlib,json,os,subprocess as sp,time
 from pathlib import Path
 from resource_contract import ScratchEvidence,admit
 base=Path(__file__).resolve().parent
@@ -51,8 +51,17 @@ def observe(cid,root,record,limit):
             try:
                 data={k:(cg/k).read_text().strip() for k in
                   'memory.max memory.peak memory.current memory.events cpu.max cpu.stat pids.max pids.current pids.events'.split()}
-            except (FileNotFoundError,ProcessLookupError):
-                if waiter.wait(timeout=3)!=0:raise
+            except OSError as exc:
+                record['read_errno']=exc.errno
+                record['monitor_status']='failed'
+                if exc.errno not in (errno.ENODEV,errno.ENOENT,errno.ESRCH):raise
+                info=json.loads(cmd('docker','inspect',cid))[0]
+                state=info['State']
+                record['state_at_loss']=state
+                if info['Id']!=cid or state['Status']!='exited' or state['Running'] or state['Pid']!=0 or state['Error']:
+                    raise RuntimeError('monitor loss without confirmed exit') from exc
+                if waiter.wait(timeout=3)!=0:raise RuntimeError('wait failed')
+                record['monitor_status']='exit_observed_missing_terminal'
                 break
             rows.append(dict(t=elapsed,space=space(root),host=space(root.parent),metrics=data))
             time.sleep(.1)
@@ -65,7 +74,10 @@ def observe(cid,root,record,limit):
         if rows:
             record['observed_delta']=deltas(rows)
             record['last_sample_age']=record['elapsed']-rows[-1]['t']
-    if not rows:raise RuntimeError('no host samples')
+    if not rows:
+        record['monitor_status']='failed'
+        raise RuntimeError('no host samples')
+    record.setdefault('monitor_status','sampled_missing_terminal')
 
 def remove(cid,record):
     cmd('docker','rm','-f',cid)

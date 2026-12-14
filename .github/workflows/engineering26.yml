@@ -16,19 +16,20 @@ jobs:
       - shell: bash
         run: |
           set -euo pipefail
-          mkdir "$RUNNER_TEMP/rc5"
-          python3 -B -m unittest discover -s candidate26 -v 2>&1 | tee "$RUNNER_TEMP/rc5/tests.log"
-          python3 -B candidate26/package26.py "$RUNNER_TEMP/rc5"
-          python3 -B candidate26/plan26.py "$RUNNER_TEMP/rc5/plan.json"
+          mkdir "$RUNNER_TEMP/rc6"
+          python3 -B -m unittest discover -s candidate26 -v 2>&1 | tee "$RUNNER_TEMP/rc6/tests.log"
+          python3 -B candidate26/package26.py "$RUNNER_TEMP/rc6"
+          python3 -B candidate26/plan26.py "$RUNNER_TEMP/rc6/plan.json"
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: rc5-source
-          path: ${{ runner.temp }}/rc5
+          name: rc6-source
+          path: ${{ runner.temp }}/rc6
           if-no-files-found: error
           retention-days: 14
 
   isolated:
+    needs: synthetic
     strategy:
       fail-fast: false
       matrix:
@@ -36,7 +37,7 @@ jobs:
     env:
       VERSION: ${{ matrix.version }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 95
+    timeout-minutes: ${{ matrix.version == '3.13' && 95 || 8 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:

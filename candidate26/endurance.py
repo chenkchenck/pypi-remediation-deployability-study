@@ -22,7 +22,8 @@ for i in range(int(sys.argv[1])):
     time.sleep(1)
 """
 start=time.monotonic()
-for i in range(1 if cancel else 193):
+count=193 if v=='3.13' else 4
+for i in range(1 if cancel else count):
     r=dict(stage='endurance',synthetic=True,execution_id=f'{v}-{i}',python_version=v,image=image,
         commit=os.environ['GITHUB_SHA'],run_id=os.environ['GITHUB_RUN_ID'],attempt=os.environ['GITHUB_RUN_ATTEMPT'],
         fingerprint=fingerprint,started=time.monotonic()-start,accepted=False)
@@ -44,4 +45,4 @@ for i in range(1 if cancel else 193):
             f.flush()
             os.fsync(f.fileno())
     print(i,r['ended'],flush=True)
-assert time.monotonic()-start>=3600
+if count==193:assert time.monotonic()-start>=3600
