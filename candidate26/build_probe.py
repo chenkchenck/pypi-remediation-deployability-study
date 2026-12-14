@@ -16,7 +16,7 @@ if shutil.which('cc'):
     subprocess.run(['cc','/fixture/probe.c','-o','native'],check=True)
     subprocess.run(['./native'],check=True)
 pathlib.Path('pyproject.toml').write_text('[build-system]\nrequires=[]\nbuild-backend="backend"\nbackend-path=["."]\n')
-pathlib.Path('backend.py').write_text(r"""import zipfile
+pathlib.Path('backend.py').write_text("""import zipfile
 def build_wheel(wheel_directory,config_settings=None,metadata_directory=None):
     n='fixture-1-py3-none-any.whl'
     with zipfile.ZipFile(wheel_directory+'/'+n,'w') as z:

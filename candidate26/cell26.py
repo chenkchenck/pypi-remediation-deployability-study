@@ -18,7 +18,7 @@ def scratch(r):
         cmd('sudo','mount','-o','loop,nosuid,nodev,exec',disk,root)
         r['admission']=admission(root,disk)
         for d in ('tmp','site','report'):
-            cmd('sudo','install','-d','-m','700','-o','65534','-g','65534',root/d)
+            cmd('sudo','install','-d','-m','755' if d=='report' else '700','-o','65534','-g','65534',root/d)
         admission(root,disk)
         yield root
     finally:
@@ -31,7 +31,7 @@ def scratch(r):
 
 def execute(root,r,args):
     # args come from the trusted command builder, never from the package.
-    mounts=['--volume='+str(root/d)+':'+dest+':rw' for d,dest in
+    mounts=['--volume='+str(root/d)+':'+dest+(':ro' if d=='site' and r['stage']=='import_smoke_test' else ':rw') for d,dest in
             [('tmp','/tmp'),('site','/mnt/site'),('report','/mnt/stage2_report')]]
     cid=cmd('docker','create','--platform=linux/amd64','--read-only','--ipc=none',
         '--network=none','--cap-drop=ALL','--security-opt=no-new-privileges',
