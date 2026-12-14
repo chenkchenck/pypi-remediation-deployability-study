@@ -1,11 +1,12 @@
 """Run only in disposable Actions VM. Host provisions each synthetic filesystem."""
 import concurrent.futures,contextlib,hashlib,json,os,subprocess as sp,tempfile,time,uuid
 from pathlib import Path
+from runtime26 import observe,remove
 base=Path(__file__).resolve().parent
 config=(base/'config.json').read_bytes()
 cfg=json.loads(config)
 out=Path(os.environ['RUNNER_TEMP'])/'stress'
-out.mkdir()
+out.mkdir(exist_ok=True)
 def cmd(*args):
     return sp.check_output(args,text=True).strip()
 def space(p):
@@ -13,7 +14,8 @@ def space(p):
     return [s.f_bavail*s.f_frsize,s.f_favail]
 @contextlib.contextmanager
 def volume():
-    with tempfile.TemporaryDirectory() as d:
+    d=tempfile.mkdtemp()
+    try:
         p=Path(d)
         mount=p/'volume'
         mount.mkdir()
@@ -27,6 +29,11 @@ def volume():
             yield cell
         finally:
             cmd('sudo','umount',mount)
+    finally:
+        if not os.path.ismount(p/'volume'):
+            (p/'disk').unlink(missing_ok=True)
+            (p/'volume').rmdir()
+            p.rmdir()
 def preflight(cell):
     # Model a constrained backing store on the disposable filesystem itself.
     before=space(cell.parent)
@@ -40,8 +47,8 @@ def preflight(cell):
     assert space(cell.parent)==before
     print('bounded backing filesystem ENOSPC verified')
 
-def run(cell,mode,v):
-    uid=uuid.uuid4().hex
+def run(cell,mode,v,index=0):
+    uid=hashlib.sha256(f"{v}:{mode}:{index}".encode()).hexdigest()[:32]
     image=json.loads((base.parent/'audit25/images.json').read_text())[v]
     cid=cmd('docker','create','--read-only','--network=none','--cap-drop=ALL','--security-opt=no-new-privileges',
         '--user=65534:65534','--memory='+str(cfg['memory']),'--memory-swap='+str(cfg['memory']),
@@ -52,11 +59,7 @@ def run(cell,mode,v):
     start=time.monotonic()
     try:
         cmd('docker','start',cid)
-        try: sp.run(['docker','wait',cid],timeout=4 if mode=='timeout' else 40,check=True)
-        except sp.TimeoutExpired:
-            record['timeout']=True
-            cmd('docker','kill',cid)
-            cmd('docker','wait',cid)
+        observe(cid,cell.parent,record,4 if mode=='timeout' else 40)
         state=json.loads(cmd('docker','inspect',cid))[0]['State']
         logs=cmd('docker','logs',cid)
         record.update(state=state,stdout=logs,run_id=os.environ['GITHUB_RUN_ID'],
@@ -77,8 +80,8 @@ def run(cell,mode,v):
         if mode=='pids':assert samples[1]['event']=='pids_limit'
     finally:
         try:
-            cmd('docker','rm','-f',cid)
-            assert cmd('sudo','cat',cell/'marker')==mode
+            remove(cid,record)
+            record['marker']=sp.run(['sudo','cat',cell/'marker'],capture_output=True,text=True).stdout
             # ext4 retains expanded directory blocks after unlinking its entries.
             cmd('sudo','find',cell,'-delete')
             cmd('sudo','install','-d','-m','700','-o','65534','-g','65534',cell)
@@ -86,6 +89,7 @@ def run(cell,mode,v):
             record['recovered']=space(cell.parent)
             assert record['recovered']==record['host_before']
             record['cleanup']=True
+            if record['marker']!=mode:raise RuntimeError('marker missing or wrong')
         finally:
             (out/(uid+'.json')).write_text(json.dumps(record,indent=2))
 def main():
@@ -95,6 +99,6 @@ def main():
             preflight(a)
             with concurrent.futures.ThreadPoolExecutor(2) as pool:
                 list(pool.map(lambda pair:run(*pair,v),[(a,'bytes'),(b,'inodes')]))
-            for mode in ['normal','pids','timeout','exit137','oom','normal']:run(a,mode,v)
+            for i,mode in enumerate(['normal','pids','timeout','exit137','oom','normal']):run(a,mode,v,int(i==5))
     print('24 synthetic containers PASS')
 if __name__=='__main__':main()

@@ -14,6 +14,14 @@ jobs:
           persist-credentials: false
       - run: python3 -B -m unittest discover -s candidate26 -v
       - run: python3 -B candidate26/stress.py
+      - run: python3 -B candidate26/cell26.py
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: build26
+          path: ${{ runner.temp }}/build26
+          if-no-files-found: error
+          retention-days: 7
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

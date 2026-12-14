@@ -20,7 +20,9 @@ def admit(evidence: ScratchEvidence, required_bytes: int, required_inodes: int) 
         raise ValueError("invalid approved budget")
     if not (evidence.isolated and evidence.nodev and evidence.nosuid):
         raise ValueError("scratch boundary")
-    if (evidence.quota_bytes, evidence.quota_inodes) != (required_bytes, required_inodes):
+    if not evidence.quota_bytes or not evidence.quota_inodes:
         raise ValueError("unconfirmed quota")
+    if evidence.free_bytes > evidence.quota_bytes or evidence.free_inodes > evidence.quota_inodes:
+        raise ValueError("impossible capacity")
     if evidence.free_bytes < required_bytes or evidence.free_inodes < required_inodes:
         raise ValueError("insufficient scratch capacity")

@@ -19,7 +19,7 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(r["measurement_validity"],"review")
     def test_dns_not_proxy_denial(self):
         r=diagnose(cell("NameResolutionError: Failed to resolve",stage="import_smoke_test"))
-        self.assertEqual(r["failure_causes"],["import_external_dns_dependency"])
+        self.assertEqual(r["failure_causes"],["dns_error_observed"])
     def test_denial_does_not_establish_breach(self):
         r=diagnose(cell(denied=True))
         self.assertIn("structured_proxy_denial",r["failure_causes"])
@@ -38,9 +38,10 @@ class ScratchContractTests(unittest.TestCase):
     def test_admission(self):
         from resource_contract import ScratchEvidence,admit
         from dataclasses import replace
-        ok=ScratchEvidence(1000,20,2000,30,True,True,True)
+        ok=ScratchEvidence(1200,30,1100,25,True,True,True)
         admit(ok,1000,20)
         for change,reason in [
+            (dict(free_bytes=1201),"impossible capacity"),
             (dict(quota_bytes=None),"unconfirmed quota"),
             (dict(quota_inodes=None),"unconfirmed quota"),
             (dict(free_inodes=19),"insufficient scratch capacity"),

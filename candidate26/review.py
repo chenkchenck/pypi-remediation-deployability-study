@@ -21,7 +21,7 @@ def bind(record, events):
 
 def classify(r,events,oom=None):
     d=diagnose(r,oom)
-    flags=d['failure_causes']
+    flags=list(d['failure_causes'])
     evidence=r['evidence_manifest']
     logs=evidence['stage_logs']
     if evidence.get('measurement_tool_error') or any(l.get('measurement_tool_error') for l in logs.values()):
@@ -34,7 +34,8 @@ def classify(r,events,oom=None):
     if set(flags)&{'measurement_tool_error','audit_integrity_error','ENOSPC','runtime_confirmed_oom'}:
         d['measurement_validity']='invalid'
     d['failure_cause']='|'.join(flags) or r.get('failure_category') or 'none'
-    d['rule_version']='0.2.26-rc1'
+    d['failure_causes']=flags.copy()
+    d['rule_version']='0.2.26-rc2'
     return d
 
 def check_endpoint(r,install):
@@ -42,9 +43,12 @@ def check_endpoint(r,install):
         require(install=='success','post-install mapping')
 
 def audit(root,out):
-    records=[]
+    records=[]; expected=0
     for name,file in [('flagged','diagnostic_matrix'),('controls','control_index')]:
-        for x in json.loads((root/(file+'.json')).read_bytes()):
+        index=json.loads((root/(file+'.json')).read_bytes())
+        require(index,'empty index')
+        expected+=len(index)
+        for x in index:
             d=root/('full'+x['python_version'].replace('.',''))
             line,=[b for b in (d/(name+'.jsonl')).read_bytes().splitlines(keepends=True)
                    if hashlib.sha256(b).hexdigest()==x['line_sha256']]
@@ -61,7 +65,7 @@ def audit(root,out):
             bind(r,events)
             info=classify(r,events)
             records.append(dict(group=name,**{k:x[k] for k in ['artifact_id','raw_member','raw_sha256','line_number','line_sha256','target_id','python_version','canonical_name']},**info))
-    require(len(records)==len({(r['target_id'],r['python_version']) for r in records})==179,'coverage')
+    require(len(records)==len({(r['target_id'],r['python_version']) for r in records})==expected,'coverage')
     with out.open('w',encoding='utf-8-sig',newline='') as f:
         w=csv.DictWriter(f,fieldnames=list(records[0]))
         w.writeheader()

@@ -23,7 +23,7 @@ def diagnose(record, oom_killed=None):
     if stage in {"dependency_resolution", "compatibility_inspection", "build_and_installation"} and HOOK.search(text):
         causes.append("build_hook_failure_evidence")
     if stage == "import_smoke_test" and re.search(r"failed to resolve|temporary failure in name resolution|NameResolutionError", text, re.I):
-        causes.append("import_external_dns_dependency")
+        causes.append("dns_error_observed")
     if evidence.get("network_denied_events"):
         causes.append("structured_proxy_denial")
     if oom_killed is True:

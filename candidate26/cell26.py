@@ -1,0 +1,80 @@
+"""One private ext4 volume per cell. Only synthetic entry is enabled."""
+import contextlib,json,os,subprocess as sp,tempfile,time,uuid
+from pathlib import Path
+from runtime26 import policy,fingerprint,base,observe,cmd,remove,admission,space
+
+@contextlib.contextmanager
+def scratch(r):
+    parent=Path(tempfile.mkdtemp())
+    root=parent/'fs'
+    disk=parent/'disk'
+    r.update(cleanup=False,quarantine=str(parent))
+    try:
+        root.mkdir()
+        if space(parent)[0]<policy['nominal_bytes']+policy['host_reserve']:
+            raise ValueError('host reserve')
+        cmd('fallocate','-l',str(policy['nominal_bytes']),disk)
+        cmd('mkfs.ext4','-F','-q','-m','0','-N',str(policy['nominal_inodes']),disk)
+        cmd('sudo','mount','-o','loop,nosuid,nodev,exec',disk,root)
+        r['admission']=admission(root,disk)
+        for d in ('tmp','site','report'):
+            cmd('sudo','install','-d','-m','700','-o','65534','-g','65534',root/d)
+        admission(root,disk)
+        yield root
+    finally:
+        if os.path.ismount(root):cmd('sudo','umount',root)
+        if r.get('container') and not r.get('removed'):raise RuntimeError('quarantine')
+        disk.unlink(missing_ok=True)
+        root.rmdir()
+        parent.rmdir()
+        r.update(cleanup=True,host_recovered=space(parent.parent))
+
+def execute(root,r,args):
+    # args come from the trusted command builder, never from the package.
+    mounts=['--volume='+str(root/d)+':'+dest+':rw' for d,dest in
+            [('tmp','/tmp'),('site','/mnt/site'),('report','/mnt/stage2_report')]]
+    cid=cmd('docker','create','--platform=linux/amd64','--read-only','--ipc=none',
+        '--network=none','--cap-drop=ALL','--security-opt=no-new-privileges',
+        '--user=65534:65534','--memory='+str(policy['memory']),'--memory-swap='+str(policy['memory']),
+        '--pids-limit='+str(policy['pids']),'--cpus='+str(policy['cpus']),
+        '--env=HOME=/tmp','--env=TMPDIR=/tmp','--workdir=/tmp',*mounts,*args)
+    r.update(container=cid,removed=False)
+    try:
+        cmd('docker','start',cid)
+        observe(cid,root,r,policy['timeout'])
+        info=json.loads(cmd('docker','inspect',cid))[0]
+        r.update(state=info['State'],image_id=info['Image'],after=space(root),
+                 cache_bytes=int(cmd('sudo','du','-sb',root/'tmp').split()[0]))
+        logs=sp.run(['docker','logs',cid],capture_output=True,text=True,check=True)
+        r.update(stdout=logs.stdout,stderr=logs.stderr)
+        state=r['state']
+        if state['Running'] or state['Pid'] or state['Error']:raise RuntimeError('runtime state')
+        return sp.CompletedProcess(args,state['ExitCode'],logs.stdout,logs.stderr)
+    finally:
+        remove(cid,r)
+
+def main():
+    dest=Path(os.environ['RUNNER_TEMP'])/'build26'
+    dest.mkdir()
+    with tempfile.TemporaryDirectory() as td:
+        f=Path(td)
+        f.chmod(0o755)
+        (f/'probe.c').write_text('int main(void){return 0;}')
+        (f/'probe.rs').write_text('fn main(){}')
+        cmd('cc','-static',f/'probe.c','-o',f/'c')
+        cmd('rustc','-C','target-feature=+crt-static',f/'probe.rs','-o',f/'rust')
+        for v,image in json.loads((base.parent/'audit25/images.json').read_text()).items():
+            for i in range(4):
+                uid=f'compile-{v}-{i}'
+                r=dict(execution_id=uid,key=['synthetic-'+uid,v,'linux/amd64'],stage='compile',
+                    image=image,fingerprint=fingerprint,run_id=os.environ['GITHUB_RUN_ID'],
+                    attempt=os.environ['GITHUB_RUN_ATTEMPT'],commit=os.environ['GITHUB_SHA'],synthetic=True)
+                try:
+                    with scratch(r) as root:
+                        result=execute(root,r,['-v',str(f)+':/fixture:ro','-v',str(base/'build_probe.py')+':/probe.py:ro',
+                                               image,'python','-B','/probe.py',v])
+                        print(uid,r['admission'],result.stdout,result.stderr,flush=True)
+                        result.check_returncode()
+                finally:
+                    with (dest/(uid+'.json')).open('x') as out:json.dump(r,out)
+if __name__=='__main__':main()

@@ -16,6 +16,7 @@ def sample(event):
     print(json.dumps(dict(event=event,mount=mount,bytes=s.f_blocks*s.f_frsize,free=s.f_bavail*s.f_frsize,
                           inodes=s.f_files,ifree=s.f_favail,cgroup=cg)),flush=True)
 sample('start')
+time.sleep(1)
 assert not list(root.iterdir())
 (root/'marker').write_text(mode)
 if mode in ['bytes','inodes']:
