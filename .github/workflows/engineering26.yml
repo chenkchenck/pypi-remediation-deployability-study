@@ -16,37 +16,30 @@ jobs:
       - shell: bash
         run: |
           set -euo pipefail
-          mkdir "$RUNNER_TEMP/rc2"
-          python3 -B -m unittest discover -s candidate26 -v 2>&1 | tee "$RUNNER_TEMP/rc2/tests.log"
-          python3 -B candidate26/package26.py "$RUNNER_TEMP/rc2"
-          python3 -B candidate26/plan26.py "$RUNNER_TEMP/rc2/plan.json"
-      - run: python3 -B candidate26/stress.py
-      - run: python3 -B candidate26/cell26.py
+          mkdir "$RUNNER_TEMP/rc3"
+          python3 -B -m unittest discover -s candidate26 -v 2>&1 | tee "$RUNNER_TEMP/rc3/tests.log"
+          python3 -B candidate26/package26.py "$RUNNER_TEMP/rc3"
+          python3 -B candidate26/plan26.py "$RUNNER_TEMP/rc3/plan.json"
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: build26
-          path: ${{ runner.temp }}/build26
+          name: rc3-source
+          path: ${{ runner.temp }}/rc3
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
+      - run: python3 -B candidate26/layerb.py
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: stress26
-          path: ${{ runner.temp }}/stress
+          name: rc3-layerb
+          path: ${{ runner.temp }}/layerb
           if-no-files-found: error
-      - run: python3 -B candidate26/rehearsal.py
+          retention-days: 14
+      - run: python3 -B candidate26/continuity.py
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: replay26
-          path: ${{ runner.temp }}/replay26
-          if-no-files-found: error
-          retention-days: 7
-      - if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: Stage226-rc2-engineering
-          path: ${{ runner.temp }}/rc2
+          name: rc3-continuity
+          path: ${{ runner.temp }}/continuity
           if-no-files-found: error
           retention-days: 14

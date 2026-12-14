@@ -31,6 +31,7 @@ def admission(root,disk):
                 host=host,mount=str(root),filesystem=fs,config=policy)
 
 def observe(cid,root,record,limit):
+    record['terminal_events']='INCONCLUSIVE'
     start=time.monotonic()
     pid=int(cmd('docker','inspect','-f','{{.State.Pid}}',cid))
     if pid<=0:raise RuntimeError('monitor missed process')
@@ -61,6 +62,9 @@ def observe(cid,root,record,limit):
             waiter.kill()
             waiter.wait()
         record['elapsed']=time.monotonic()-start
+        if rows:
+            record['observed_delta']=deltas(rows)
+            record['last_sample_age']=record['elapsed']-rows[-1]['t']
     if not rows:raise RuntimeError('no host samples')
 
 def remove(cid,record):
@@ -72,3 +76,17 @@ def remove(cid,record):
         if cg.exists() and (cg/'cgroup.procs').read_text().strip():
             raise RuntimeError('residual processes')
     record['removed']=True
+
+def deltas(rows):
+    def counters(x):
+        return {k+'.'+f:int(n) for k in ('memory.events','pids.events')
+                for f,n in (line.split() for line in x['metrics'][k].splitlines())}
+    initial=last=counters(rows[0])
+    if not {'memory.events.oom_kill','memory.events.oom','pids.events.max'}<=initial.keys():
+        raise ValueError('missing kernel events')
+    for row in rows[1:]:
+        now=counters(row)
+        if now.keys()!=last.keys() or any(now[k]<last[k] for k in last):
+            raise ValueError('counter discontinuity')
+        last=now
+    return {k:last[k]-initial[k] for k in last}

@@ -29,12 +29,16 @@ def scratch(r):
         parent.rmdir()
         r.update(cleanup=True,host_recovered=space(parent.parent))
 
-def execute(root,r,args):
+def execute(root,r,args,network='none'):
+    if network!='none':
+        info=json.loads(cmd('docker','network','inspect',network))[0]
+        if not info['Internal'] or info['Driver']!='bridge' or not network.startswith('fixture26-'):
+            raise ValueError('network boundary')
     # args come from the trusted command builder, never from the package.
     mounts=['--volume='+str(root/d)+':'+dest+(':ro' if d=='site' and r['stage']=='import_smoke_test' else ':rw') for d,dest in
             [('tmp','/tmp'),('site','/mnt/site'),('report','/mnt/stage2_report')]]
     cid=cmd('docker','create','--platform=linux/amd64','--read-only','--ipc=none',
-        '--network=none','--cap-drop=ALL','--security-opt=no-new-privileges',
+        '--network='+network,*(['--dns=127.0.0.1'] if network!='none' else []),'--cap-drop=ALL','--security-opt=no-new-privileges',
         '--user=65534:65534','--memory='+str(policy['memory']),'--memory-swap='+str(policy['memory']),
         '--pids-limit='+str(policy['pids']),'--cpus='+str(policy['cpus']),
         '--env=HOME=/tmp','--env=TMPDIR=/tmp','--workdir=/tmp',*mounts,*args)
@@ -43,7 +47,7 @@ def execute(root,r,args):
         cmd('docker','start',cid)
         observe(cid,root,r,policy['timeout'])
         info=json.loads(cmd('docker','inspect',cid))[0]
-        r.update(state=info['State'],image_id=info['Image'],after=space(root),
+        r.update(mounts=info['Mounts'],state=info['State'],image_id=info['Image'],after=space(root),
                  cache_bytes=int(cmd('sudo','du','-sb',root/'tmp').split()[0]))
         logs=sp.run(['docker','logs',cid],capture_output=True,text=True,check=True)
         r.update(stdout=logs.stdout,stderr=logs.stderr)
