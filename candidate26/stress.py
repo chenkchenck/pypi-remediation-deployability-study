@@ -64,7 +64,9 @@ def run(cell,mode,v):
         try:
             cmd('docker','rm','-f',cid)
             assert cmd('sudo','cat',cell/'marker')==mode
-            cmd('sudo','find',cell,'-mindepth','1','-delete')
+            # ext4 retains expanded directory blocks after unlinking its entries.
+            cmd('sudo','find',cell,'-delete')
+            cmd('sudo','install','-d','-m','700','-o','65534','-g','65534',cell)
             cmd('sync','-f',cell.parent)
             record['recovered']=space(cell.parent)
             assert record['recovered']==record['host_before']
