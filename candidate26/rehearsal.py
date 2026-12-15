@@ -1,6 +1,7 @@
 """Exercise ContainerSandboxRunner on trusted synthetic data only; no production entry."""
-import hashlib,json,os,stat,subprocess,sys,tempfile,zipfile
+import hashlib,json,os,subprocess,sys,tempfile,zipfile
 from pathlib import Path
+import report_guard
 from cell26 import scratch,execute,base,fingerprint
 sys.path.insert(0,str(base.parent/'audit25'))
 from verify import extract,verify,IMAGES,check
@@ -45,17 +46,14 @@ def replay(temp,path,v,image,dest, *, admitted=False):
         launch=['--env=PIP_NO_INDEX=1','--env=PIP_FIND_LINKS=/mnt/offline_cache',
                 f'--volume={path.parent}:/mnt/cache:ro',f'--volume={path.parent}:/mnt/offline_cache:ro',
                 image,*inner]
+        if stage=='dependency_resolution':
+            report_guard.before(root/'report',r)
         proc=execute(root,r,launch,lifetime_image=image)
         proc.oom_killed=r['state']['OOMKilled']
         if r.get('timeout'):raise subprocess.TimeoutExpired(args,timeout,output=proc.stdout,stderr=proc.stderr)
         if stage=='dependency_resolution' and not proc.returncode:
-            # Copy through a bounded regular descriptor, never follow a package-provided link.
-            fd=os.open(root/'report/pip_report.json',os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
-            with os.fdopen(fd,'rb') as stream:
-                s=os.fstat(fd)
-                check(stat.S_ISREG(s.st_mode) and s.st_nlink==1 and 0<s.st_size<2**24,'report type')
-                report=stream.read()
-            r['report']=json.loads(report)
+            report=report_guard.collect(root/'report',r,target,v)
+            check(len(r['report']['install'])==1,'unexpected synthetic dependency')
             destdir=runner._execution_report_dir(target,cfg,r['execution_id'])
             with (destdir/'pip_report.json').open('xb') as f:f.write(report)
         return proc

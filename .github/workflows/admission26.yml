@@ -2,7 +2,7 @@ name: Host admission probe
 on:
   push:
     branches: [stage2-terminal-evidence-rc6]
-    paths: ['candidate26/leaf_watch.py','candidate26/stage_review.py','candidate26/admitted_replay.py','candidate26/admission26.py','candidate26/admission_probe.py','.github/workflows/admission26.yml']
+    paths: ['candidate26/report_guard.py','candidate26/leaf_watch.py','candidate26/stage_review.py','candidate26/admitted_replay.py','candidate26/admission26.py','candidate26/admission_probe.py','.github/workflows/admission26.yml']
 permissions:
   contents: read
 jobs:
