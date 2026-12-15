@@ -1,0 +1,97 @@
+"""Observe cgroup v2 depopulation before removal, without a target-side helper."""
+import errno
+import os
+import select
+import threading
+import time
+from contextlib import ExitStack
+
+FILES = ('cgroup.events','memory.events','pids.events','pids.current')
+GONE = (errno.ENODEV,errno.ENOENT,errno.ESRCH)
+
+
+def read(fd):
+    data = os.pread(fd,4096,0)
+    if not 0 < len(data) < 4096:
+        raise ValueError('incomplete cgroup file')
+    return data.decode('ascii').strip()
+
+
+def populated(text):
+    pairs=[row.split() for row in text.splitlines()]
+    values=dict(pairs)
+    if len(values)!=len(pairs) or values.get('populated') not in ('0','1'):
+        raise ValueError('population encoding')
+    return values['populated']=='1'
+
+
+def capture(fds,out):
+    out['woke']=time.monotonic()
+    out['empty_before']=read(fds['cgroup.events'])
+    if populated(out['empty_before']):
+        raise ValueError('unexpected live notification')
+    out['metrics']={}
+    for name in FILES[1:]:
+        out['metrics'][name]=read(fds[name])
+    out['empty_after']=read(fds['cgroup.events'])
+    if populated(out['empty_after']) or out['metrics']['pids.current']!='0':
+        raise ValueError('leaf not empty')
+    out['sampled']=time.monotonic()
+    out['status']='observed_empty'
+
+
+class Watch:
+    def __init__(self,leaf,record):
+        self.leaf=leaf
+        self.record=record
+        self.stop=threading.Event()
+        self.thread=None
+        self.out=record['leaf_watch']=dict(status='arming',leaf_inode=record['leaf_inode'],
+            container=record['container'],execution_id=record['execution_id'])
+
+    def start(self):
+        ready=threading.Event()
+        def run():
+            out=self.out
+            try:
+                with ExitStack() as stack:
+                    def opened(name,flags,**kwargs):
+                        fd=os.open(name,flags|os.O_NOFOLLOW|os.O_CLOEXEC,**kwargs)
+                        stack.callback(os.close,fd)
+                        return fd
+                    root=opened(self.leaf,os.O_DIRECTORY|os.O_RDONLY)
+                    if os.fstat(root).st_ino!=out['leaf_inode']:
+                        raise ValueError('watch identity')
+                    fds={k:opened(k,os.O_RDONLY,dir_fd=root) for k in FILES}
+                    poll=select.poll()
+                    poll.register(fds['cgroup.events'],select.POLLPRI|select.POLLERR)
+                    out['initial']=read(fds['cgroup.events'])
+                    if not populated(out['initial']):
+                        raise ValueError('watch missed bootstrap')
+                    out.update(status='armed',armed=time.monotonic())
+                    ready.set()
+                    while not self.stop.is_set():
+                        events=poll.poll(50)
+                        if events:
+                            out['mask']=events[0][1]
+                            capture(fds,out)
+                            return
+                    out['status']='no_notification'
+            except Exception as exc:
+                gone=isinstance(exc,OSError) and exc.errno in GONE and 'armed' in out
+                out.update(status='unavailable' if gone else 'failed',error=str(exc),
+                           errno=getattr(exc,'errno',None),failed_at=time.monotonic())
+            finally:
+                ready.set()
+        self.thread=threading.Thread(target=run,daemon=True)
+        self.thread.start()
+        if not ready.wait(2) or self.out['status']!='armed':
+            raise RuntimeError('leaf watch admission')
+
+    def finish(self):
+        if self.thread is None:
+            return
+        self.stop.set()
+        self.thread.join(1)
+        if self.thread.is_alive() or self.out['status'] not in ('observed_empty','unavailable','no_notification'):
+            raise RuntimeError('leaf watch failure')

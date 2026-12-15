@@ -7,6 +7,7 @@ from pathlib import Path
 from runtime26 import METRICS, cmd, policy, space, deltas
 from scope26 import hierarchy, runtime_contract, sample
 import errno
+import os
 
 # Isolated Python ignores user files and startup environment. Replace the process
 # rather than keeping a supervisor inside the target's PID and memory allowance.
@@ -88,21 +89,27 @@ def start(cid, parent, root, record, limit):
     # The CLI remains attached until exit. Docker logs are collected separately.
     with subprocess.Popen(["docker", "start", "-ai", cid], stdin=subprocess.PIPE,
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as attach:
+        watch = None
         try:
             while cmd("docker", "inspect", "-f", "{{.State.Status}}", cid) == "created":
                 if attach.poll() is not None or time.monotonic() - started > 10:
                     raise RuntimeError("bootstrap startup")
                 time.sleep(.01)
             admit_process(cid, parent, record, root)
+            leaf = Path('/sys/fs/cgroup') / record['cgroup'][1:]
+            if os.environ.get('STAGE2_LEAF_WATCH') == 'synthetic' and record.get('admission_probe') is True:
+                from leaf_watch import Watch
+                watch = Watch(leaf, record)
+                watch.start()
             remaining = limit - (time.monotonic() - started)
             if remaining <= 0:
                 raise TimeoutError("admission expired")
             if record.get('cancel_signal'):
                 raise InterruptedError('cancelled before release')
+            record['release_requested_at']=time.monotonic()
             attach.stdin.write(b"G")
             attach.stdin.flush()
             record.update(payload_released=True, released_at=time.monotonic())
-            leaf = Path('/sys/fs/cgroup') / record['cgroup'][1:]
             rows = record['samples'] = []
             while attach.poll() is None:
                 if record.get('cancel_signal'):
@@ -153,6 +160,10 @@ def start(cid, parent, root, record, limit):
             if not rows:
                 raise RuntimeError('missing payload samples')
         finally:
-            if attach.poll() is None:
-                attach.kill()
-                attach.wait()
+            try:
+                if attach.poll() is None:
+                    attach.kill()
+                    attach.wait()
+            finally:
+                if watch is not None:
+                    watch.finish()

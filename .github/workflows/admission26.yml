@@ -9,6 +9,8 @@ jobs:
   events:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
+    env:
+      STAGE2_LEAF_WATCH: synthetic
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
