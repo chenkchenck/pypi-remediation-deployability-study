@@ -1,0 +1,211 @@
+"""Nine real runner stages with two internal-network stages. No public route or external wheels."""
+import base64,hashlib,json,os,tempfile,uuid,zipfile,stat
+from pathlib import Path
+from rehearsal import prepare,IMAGES,check,stages
+from cell26 import execute,scratch,fingerprint,base
+from runtime26 import cmd
+import proxy_contract,report_guard
+from stage_review import review_stage
+
+NET={'dependency_resolution','dependency_acquisition'}
+DEP='fixture-1-py3-none-any.whl'
+DEPSHA='921c97e25521a06404038c2712fac80266a90e990304ab8b6b83b52e8995dc4a'
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def build(path):
+    prefix='consumer-1.dist-info/'
+    files={'consumer.py':'import fixture\nassert fixture.VALUE == 1\n',
+           prefix+'METADATA':'Metadata-Version: 2.1\nName: consumer\nVersion: 1\nRequires-Dist: fixture==1\n\n',
+           prefix+'WHEEL':'Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n'}
+    files[prefix+'RECORD']=''.join(k+',,\n' for k in [*files,prefix+'RECORD'])
+    with zipfile.ZipFile(path,'x') as z:
+        for name,data in files.items():z.writestr(zipfile.ZipInfo(name),data)
+
+
+def capture(path):
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,'rb') as f:
+        s=os.fstat(fd)
+        check(stat.S_ISREG(s.st_mode) and s.st_nlink==1 and 0<s.st_size<65536,'fixture log')
+        data=f.read(65536)
+        check(len(data)==s.st_size,'log changed')
+        return data
+
+
+def audit_bytes(raw,r):
+    events=[json.loads(line) for line in raw.splitlines()]
+    action='fetched_and_cached' if r['stage']=='dependency_resolution' else 'cache_hit'
+    check([e['url'] for e in events]==['https://pypi.org/simple/fixture/','https://files.pythonhosted.org/'+DEP],
+          'unexpected upstream')
+    check(all(e['action']==action and all(e[k]==r[k] for k in
+          ('stage','target_id','execution_id','python_version','run_id')) for e in events),'audit binding')
+    check(events[1]['sha256']==DEPSHA and len({e['event_id'] for e in events})==2,'dependency integrity')
+    return events
+
+
+def exercise(temp,root,cell,v,image,ip,net):
+    from stage2_framework.host_runner import ContainerSandboxRunner
+    from stage2_framework.sandbox_runner import SandboxConfig
+    from stage2_framework.proxy_audit import execution_audit_log_path
+    cache=root/'proxy'
+    target_dir=root/'inputs'
+    path=target_dir/'consumer-1-py3-none-any.whl'
+    build(path)
+    target=dict(target_id=cell['target_id'],canonical_name='consumer',canonical_version='1',
+                artifact_filename=path.name,artifact_sha256=sha(path.read_bytes()))
+    cell.update(target=target,target_b64=base64.b64encode(path.read_bytes()).decode())
+    url='http://'+ip+':18080'
+    local=temp/str(v)
+    local.mkdir()
+    offline=SandboxConfig('ephemeral_vm_docker',image.split('@')[1],v,memory_mb=4096)
+    online=SandboxConfig('ephemeral_vm_docker',image.split('@')[1],v,memory_mb=4096,
+                         proxy_url=url+'/simple/',internal_network_name=net)
+
+    def adapter(args,timeout):
+        check(timeout==180 and args[:3]==['docker','run','--rm'],'command')
+        opts=args[:args.index(image)]
+        inner=args[args.index(image)+1:]
+        network=net if active else 'none'
+        check([x for x in opts if x.startswith('--network=')]==['--network='+network],'network')
+        extra=['--volume='+str(target_dir)+':/mnt/cache:ro','--env=PIP_DISABLE_PIP_VERSION_CHECK=1']
+        if active:
+            r['proxy_before']=proxy_contract.inspect(r,root)
+            ctx=json.loads((cache/'context').read_bytes())
+            check(ctx['active'] and ctx['execution_id']==r['execution_id'],'context')
+            r['context']=ctx
+            selected=[x for x in opts if x.startswith('--env=') and x.split('=',2)[1] in
+                      ('PIP_INDEX_URL','PIP_TRUSTED_HOST','HTTP_PROXY','HTTPS_PROXY','NO_PROXY')]
+            check(len(selected)==5 and '--env=PIP_INDEX_URL='+url+'/simple/' in selected,'proxy args')
+            extra+=selected
+        else:
+            extra+=['--env=PIP_NO_INDEX=1','--env=PIP_FIND_LINKS=/mnt/offline_cache',
+                    '--volume='+str(cache/'files')+':/mnt/offline_cache:ro']
+        r['launch']=extra+[image,*inner]
+        if stage=='dependency_resolution':
+            report_guard.before(root/'report',r)
+        proc=execute(root,r,r['launch'],network,lifetime_image=image)
+        proc.oom_killed=r['state']['OOMKilled']
+        if active:
+            r['proxy_after']=proxy_contract.inspect(r,root)
+            log=execution_audit_log_path(root/'audit',r['execution_id'])
+            raw=capture(log)
+            r['event_log_b64']=base64.b64encode(raw).decode()
+            r['events']=audit_bytes(raw,r)
+            dest=execution_audit_log_path(local/'audit',r['execution_id'])
+            check(dest.stat().st_size==0,'audit collision')
+            with dest.open('ab') as f:f.write(raw)
+        if stage=='dependency_resolution' and not proc.returncode:
+            data=report_guard.collect(root/'report',r,target,v)
+            dest=runner._execution_report_dir(target,cfg,r['execution_id'])/'pip_report.json'
+            with dest.open('xb') as f:f.write(data)
+        return proc
+
+    runner=ContainerSandboxRunner('docker',target_dir,cache/'files',site_base_dir=local/'site',
+        report_base_dir=local/'reports',image_ref_map=IMAGES,proxy_context_file=cache/'context',
+        run_id=cell['run_id'],proxy_audit_dir=local/'audit',exec_fn=adapter,execution_id_factory=lambda:r['execution_id'])
+    for stage in stages:
+        active=stage in NET
+        cfg=online if active else offline
+        r={k:cell[k] for k in ('run_id','attempt','commit','image','target_id','fingerprint','synthetic')}
+        r.update(stage=stage,python_version=v,admission_probe=True,execution_id=uuid.uuid4().hex)
+        if active:
+            r.update(isolated_tls_fixture=True,joined_cell=cell['cell_id'],proxy_id=cell['proxy_id'],
+                     network_id=cell['network_id'],proxy_ip=ip)
+        cell['records'].append(r)
+        result=runner.run_stage(stage,target,cfg,offline_mode=not active)
+        r['result']=dict(success=result.success,exit_code=result.exit_code,execution_id=result.execution_id,
+                         denied=list(result.network_denied_events),audit=result.audit_status,
+                         report_status=result.report_parse_status,deps=result.resolved_dependencies)
+        check(result.success and not result.measurement_tool_error and not result.oom_killed and
+              result.execution_id==r['execution_id'] and not result.network_denied_events,'stage '+stage)
+        if stage=='dependency_resolution':
+            dep,=result.resolved_dependencies
+            check(dep['name']=='fixture' and dep['sha256']==DEPSHA and dep['filename']==DEP,'resolution')
+        if active:
+            check(not json.loads((cache/'context').read_bytes())['active'],'stale context')
+    check(not (root/'audit/unassociated_events.jsonl').exists(),'unassociated events')
+    cached=capture(cache/'files'/DEP)
+    check(sha(cached)==DEPSHA,'dependency cache')
+    cell['cache_b64']=base64.b64encode(cached).decode()
+    index,=(cache/'simple').glob('*.cache')
+    cell['index_b64']=base64.b64encode(capture(index)).decode()
+    cell['sidecar_b64']=proxy_contract.sidecar(cell['proxy_id'])
+
+
+def run(temp,wheel,v,image,out):
+    uid=uuid.uuid4().hex
+    name='fixture26-'+uid
+    cell=dict(synthetic=True,production_eligible=False,cell_id=uid,target_id='synthetic-'+uid,
+              run_id=os.environ['GITHUB_RUN_ID'],attempt=os.environ['GITHUB_RUN_ATTEMPT'],
+              commit=os.environ['GITHUB_SHA'],fingerprint=fingerprint,image=image,records=[],
+              key=['synthetic-'+uid,v,'linux/amd64'],complete=False)
+    check(cell['attempt']=='1' and sha(wheel.read_bytes())==DEPSHA,'fixture identity')
+    try:
+        nid=cell['network_id']=cmd('docker','network','create','--internal',name)
+        with scratch(cell) as root:
+            cache=root/'proxy'
+            audit=root/'audit'
+            cmd('sudo','install','-d','-m','755','-o',str(os.getuid()),cache,root/'inputs')
+            cmd('sudo','install','-d','-m','755','-o','65534','-g','65534',audit,cache/'simple',cache/'files')
+            origin=cache/'fixture'
+            origin.mkdir()
+            (origin/DEP).write_bytes(wheel.read_bytes())
+            cmd('openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=files.pythonhosted.org',
+                '-addext','subjectAltName=DNS:files.pythonhosted.org,DNS:pypi.org',
+                '-keyout',origin/'key','-out',origin/'cert')
+            (origin/'key').chmod(0o644)
+            peer=cell['proxy_id']=cmd('docker','run','-d','--network='+name,'--user=65534:65534','--read-only',
+                '--ipc=none','--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=32','--memory=256m',
+                '--add-host=files.pythonhosted.org:127.0.0.1','--add-host=pypi.org:127.0.0.1',
+                '--env=SSL_CERT_FILE=/origin/cert','-v',str(temp/'release/package/src')+':/src:ro',
+                '-v',str(cache)+':/cache:ro','-v',str(origin)+':/origin:ro',
+                '-v',str(base/'joined_origin.py')+':/origin.py:ro','-v',str(cache/'files')+':/cache/files:rw',
+                '-v',str(cache/'simple')+':/cache/simple:rw','-v',str(audit)+':/audit:rw','-w','/src',
+                image,'python','-B','/origin.py','--cache-dir','/cache','--audit-log','/audit/log',
+                '--context-file','/cache/context')
+            try:
+                proxy_contract.ready(peer)
+                ip=json.loads(cmd('docker','inspect',peer))[0]['NetworkSettings']['Networks'][name]['IPAddress']
+                cell['proxy_ip']=ip
+                check(not list((cache/'files').iterdir()) and not list((cache/'simple').iterdir()),'cold start')
+                exercise(temp,root,cell,v,image,ip,name)
+            finally:
+                try:
+                    cell['proxy_logs']=cmd('docker','logs',peer)
+                    cell['audit_raw']={str(p.relative_to(audit)):base64.b64encode(capture(p)).decode()
+                                       for p in audit.rglob('*.jsonl')}
+                finally:
+                    cmd('docker','rm','-f',peer)
+                    check(not cmd('docker','ps','-aq','--no-trunc','--filter','id='+peer),'residual proxy')
+                    cell['proxy_removed']=True
+                    for r in cell['records']:
+                        if r.get('proxy_id')==peer:r['proxy_removed']=True
+        cell['reviews']=[review_stage(r,cell['cleanup']) for r in cell['records']]
+        check(all(r['measurement_validity']=='INCONCLUSIVE' for r in cell['reviews']),'measurement anomaly')
+        cell['complete']=True
+    except BaseException as exc:
+        cell['failure']=repr(exc)
+        raise
+    finally:
+        try:
+            if 'network_id' in cell:
+                cmd('docker','network','rm',cell['network_id'])
+                check(not cmd('docker','network','ls','-q','--filter','id='+cell['network_id']),'residual network')
+                cell['network_removed']=True
+        finally:
+            with (out/(v+'.json')).open('x') as stream:json.dump(cell,stream,allow_nan=False)
+
+
+if __name__=='__main__':
+    out=Path(os.environ['RUNNER_TEMP'])/'joined'
+    out.mkdir()
+    with tempfile.TemporaryDirectory() as d:
+        temp=Path(d)
+        wheel=prepare(temp)
+        for v,image in IMAGES.items():
+            cmd('docker','pull','--platform','linux/amd64',image)
+            run(temp,wheel,v,image,out)

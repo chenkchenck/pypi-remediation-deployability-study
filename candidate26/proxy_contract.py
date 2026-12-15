@@ -13,6 +13,14 @@ def check(ok, message):
 
 def network_name(r):
     uid = r['execution_id']
+    if 'joined_cell' in r:
+        cell=r['joined_cell']
+        check(r.get('isolated_tls_fixture') is True and r.get('onefile_probe') is not True
+              and r.get('synthetic') is True and r.get('admission_probe') is True
+              and r['stage'] in ('dependency_resolution','dependency_acquisition')
+              and re.fullmatch('[0-9a-f]{32}',cell) and re.fullmatch('[0-9a-f]{32}',uid)
+              and uid!=cell and r['target_id']=='synthetic-'+cell,'joined identity')
+        return 'fixture26-'+cell
     check(r['synthetic'] is True and r['admission_probe'] is True and r['stage']=='dependency_acquisition'
           and r['target_id']=='synthetic-'+uid and re.fullmatch('[0-9a-f]{32}', uid), 'proxy fixture identity')
     return 'fixture26-'+uid
@@ -44,7 +52,10 @@ def snapshot(r, root, net, proxy, target=None):
         expected.add(r['container'])
     check(set(net['Containers'])==expected and r['proxy_id']==proxy['Id'], 'network membership')
     peer=member(proxy,name,nid,r['image'])
-    check(peer['address']==r['proxy_ip'] and peer['host']['ExtraHosts']==['files.pythonhosted.org:127.0.0.1'],
+    routes=['files.pythonhosted.org:127.0.0.1']
+    if 'joined_cell' in r:
+        routes.append('pypi.org:127.0.0.1')
+    check(peer['address']==r['proxy_ip'] and sorted(peer['host']['ExtraHosts'])==routes,
           'TLS fixture route')
     mounts=proxy['Mounts']
     rw={'/cache/files':str(root/'proxy/files'),'/cache/simple':str(root/'proxy/simple'),'/audit':str(root/'audit')}
