@@ -52,7 +52,12 @@ def admit_process(cid, parent, record, root):
             or host["CgroupParent"] != parent or not state["Running"]
             or info["Path"] != "/usr/local/bin/python" or info["Args"][:5] != ["-I", "-S", "-B", "-c", BOOT]):
         raise RuntimeError("bootstrap identity")
-    record["runtime_contract"] = runtime_contract(info, root)
+    network = 'none'
+    if record.get('isolated_tls_fixture') is True:
+        from proxy_contract import inspect as inspect_proxy
+        record['proxy_during'] = inspect_proxy(record, root, info)
+        network = record['proxy_during']['name']
+    record["runtime_contract"] = runtime_contract(info, root, network=network)
     record["hierarchy"] = hierarchy()
     from mount_audit import inspect
     inspect(cid,record)

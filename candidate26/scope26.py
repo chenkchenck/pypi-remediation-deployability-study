@@ -23,10 +23,10 @@ def validate_mount(line):
         raise ValueError('local-only counters')
 
 
-def runtime_contract(info, root):
+def runtime_contract(info, root, *, network='none'):
     config = info['Config']
     host = info['HostConfig']
-    if (config['User'] != '65534:65534' or host['NetworkMode'] != 'none'
+    if (config['User'] != '65534:65534' or host['NetworkMode'] != network
             or not host['ReadonlyRootfs'] or host['Privileged'] or host['CapAdd']
             or host['CapDrop'] != ['ALL'] or host['IpcMode'] != 'none'
             or 'no-new-privileges' not in host['SecurityOpt']):

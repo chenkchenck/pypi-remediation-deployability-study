@@ -7,7 +7,8 @@ def require_removed(cell):
     # A replay has child records; checking only the container on the outer
     # cell previously allowed unconfirmed child teardown to discard the disk.
     for row in [cell, *cell.get('records',[])]:
-        if (('container' in row and row.get('removed') is not True) or
+        if (('proxy_id' in row and row.get('proxy_removed') is not True) or
+                ('container' in row and row.get('removed') is not True) or
                 (('anchor' in row or 'parent' in row) and row.get('anchor_removed') is not True)):
             cell['cleanup']=False
             cell['quarantine_reason']='unconfirmed child teardown'
@@ -86,7 +87,11 @@ def _execute(root,r,args,network,parent):
     handshake = r.get('admission_probe') is True
     if handshake:
         from admission26 import wrap
-        if not parent or network != 'none':
+        if network != 'none':
+            from proxy_contract import network_name
+            if r.get('isolated_tls_fixture') is not True or network != network_name(r):
+                raise ValueError('unbound network')
+        if not parent:
             raise ValueError('fixture boundary')
         args = wrap(args, r)
     cid=cmd('docker','create',*(['--cgroup-parent='+parent] if parent else []),'--platform=linux/amd64','--read-only','--ipc=none',

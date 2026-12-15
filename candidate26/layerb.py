@@ -1,9 +1,10 @@
 """Frozen allowlist proxy, isolated synthetic cache, no uplink."""
-import hashlib,json,os,tempfile,time,uuid,sys
+import base64,hashlib,json,os,tempfile,time,uuid,sys
 from pathlib import Path
 from rehearsal import prepare,IMAGES,check
 from cell26 import execute,scratch,fingerprint,base
 from runtime26 import cmd,space
+import proxy_contract
 sha=lambda b:hashlib.sha256(b).hexdigest()
 def run(temp,wheel,v,image,out,index):
     from stage2_framework.proxy_audit import execution_audit_log_path
@@ -15,7 +16,9 @@ def run(temp,wheel,v,image,out,index):
            image=image,synthetic=True,fingerprint=fingerprint,index=index,expected=sha(wheel.read_bytes()))
     name=wheel.name
     proxy=None
-    cmd('docker','network','create','--internal',network)
+    r.update(isolated_tls_fixture=True,admission_probe=True,production_eligible=False,
+             fixture_b64=base64.b64encode(wheel.read_bytes()).decode('ascii'))
+    r['network_id']=cmd('docker','network','create','--internal',network)
     try:
         with scratch(r) as root:
             cache=root/'proxy'
@@ -40,8 +43,11 @@ def run(temp,wheel,v,image,out,index):
                     '-v',str(audit)+':/audit:rw','-w','/src',image,'python','-B','/origin.py',
                     '--cache-dir','/cache','--audit-log','/audit/log','--context-file','/cache/context')
                 ip=next(iter(json.loads(cmd('docker','inspect',proxy))[0]['NetworkSettings']['Networks'].values()))['IPAddress']
+                r.update(proxy_id=proxy,proxy_ip=ip)
+                proxy_contract.ready(proxy)
+                r['proxy_before']=proxy_contract.inspect(r,root)
+                check(not list((cache/'files').iterdir()) and not list((cache/'simple').iterdir()),'cold cache')
                 script="""import http.client,sys,time,hashlib,pathlib,subprocess,json,os
-time.sleep(1)
 host,name,expected=sys.argv[1:]
 assert os.getuid()==65534 and os.statvfs('/').f_flag & os.ST_RDONLY
 print(json.dumps(pathlib.Path('/proc/self/mountinfo').read_text().splitlines()),flush=True)
@@ -59,7 +65,8 @@ for path,status in [('/files.pythonhosted.org/'+name,200),('/files.pythonhosted.
     if status==200:assert hashlib.sha256(body).hexdigest()==expected
 assert hashlib.sha256(pathlib.Path('/tmp/deps',name).read_bytes()).hexdigest()==expected
 """
-                proc=execute(root,r,[image,'python','-B','-c',script,ip,name,r['expected']],network)
+                proc=execute(root,r,[image,'python','-B','-c',script,ip,name,r['expected']],network,lifetime_image=image)
+                r['proxy_after']=proxy_contract.inspect(r,root)
                 if proc.returncode:print(proc.stderr,flush=True)
                 proc.check_returncode()
                 events=r['events']=[json.loads(line) for line in execution_audit_log_path(audit,uid).read_text().splitlines()]
@@ -67,14 +74,29 @@ assert hashlib.sha256(pathlib.Path('/tmp/deps',name).read_bytes()).hexdigest()==
                 check(all(all(e[k]==val for k,val in ctx.items()) for e in events) and events[1]['sha256']==r['expected'],'binding')
                 check(not (audit/'unassociated_events.jsonl').exists(),'unassociated')
                 check(events[3]['status']==503 and sha((cache/'files'/name).read_bytes())==r['expected'],'upstream')
+                r['cache_b64']=base64.b64encode((cache/'files'/name).read_bytes()).decode('ascii')
+                r['sidecar']=json.loads((cache/'files'/(name+'.sha256')).read_bytes())
+                r['event_log_b64']=base64.b64encode(execution_audit_log_path(audit,uid).read_bytes()).decode('ascii')
                 r['proxy_bytes']=sum(p.stat().st_size for p in cache.rglob('*') if p.is_file())
                 r['host_end']=space(temp)
             finally:
                 if proxy:
-                    try:r['proxy_logs']=cmd('docker','logs',proxy)
-                    finally:cmd('docker','rm','-f',proxy)
+                    try:
+                        path=execution_audit_log_path(audit,uid)
+                        if path.exists():
+                            r['event_log_b64']=base64.b64encode(path.read_bytes()).decode('ascii')
+                        if (audit/'unassociated_events.jsonl').exists():
+                            r['unassociated_b64']=base64.b64encode((audit/'unassociated_events.jsonl').read_bytes()).decode('ascii')
+                        r['proxy_logs']=cmd('docker','logs',proxy)
+                    finally:
+                        cmd('docker','rm','-f',proxy)
+                        check(not cmd('docker','ps','-aq','--no-trunc','--filter','id='+proxy),'proxy residual')
+                        r['proxy_removed']=True
     finally:
-        try:cmd('docker','network','rm',network)
+        try:
+            cmd('docker','network','rm',r['network_id'])
+            check(not cmd('docker','network','ls','-q','--filter','id='+r['network_id']),'network residual')
+            r['network_removed']=True
         finally:
             with (out/(uid+'.json')).open('x') as f:json.dump(r,f)
     print(v,index,'PASS',flush=True)
@@ -85,6 +107,6 @@ if __name__=='__main__':
         t=Path(d)
         wheel=prepare(t)
         for v,image in IMAGES.items():
-            if v!=os.environ['VERSION']:continue
+            if os.environ['VERSION'] not in ('all',v):continue
             cmd('docker','pull','--platform','linux/amd64',image)
-            if v==os.environ['VERSION']:run(t,wheel,v,image,out,0)
+            run(t,wheel,v,image,out,0)
