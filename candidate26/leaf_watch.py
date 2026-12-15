@@ -30,6 +30,21 @@ def capture(fds,out):
     out['empty_before']=read(fds['cgroup.events'])
     if populated(out['empty_before']):
         raise ValueError('unexpected live notification')
+    # cgroup.events can report depopulation before pids.current drops.
+    # Preserve every nonzero observation and never call it a terminal sample.
+    out['pending']=[]
+    for _ in range(100):
+        value=read(fds['pids.current'])
+        if value=='0':
+            break
+        if not value.isdecimal() or int(value)<=0:
+            raise ValueError('invalid pids.current')
+        out['pending'].append(dict(at=time.monotonic(),pids=value))
+        time.sleep(.0002)
+    else:
+        out['status']='unresolved_pids'
+        return
+    out['drained']=time.monotonic()
     out['metrics']={}
     for name in FILES[1:]:
         out['metrics'][name]=read(fds[name])
@@ -93,5 +108,5 @@ class Watch:
             return
         self.stop.set()
         self.thread.join(1)
-        if self.thread.is_alive() or self.out['status'] not in ('observed_empty','unavailable','no_notification'):
+        if self.thread.is_alive() or self.out['status'] not in ('observed_empty','unavailable','no_notification','unresolved_pids'):
             raise RuntimeError('leaf watch failure')
