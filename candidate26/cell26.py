@@ -89,7 +89,8 @@ def _execute(root,r,args,network,parent):
         from admission26 import wrap
         if network != 'none':
             from proxy_contract import network_name
-            if r.get('isolated_tls_fixture') is not True or network != network_name(r):
+            modes = [r.get(k) is True for k in ('isolated_tls_fixture','onefile_probe')]
+            if sum(modes) != 1 or network != network_name(r):
                 raise ValueError('unbound network')
         if not parent:
             raise ValueError('fixture boundary')

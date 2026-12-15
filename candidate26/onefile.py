@@ -1,0 +1,105 @@
+"""Engineering fixture only. Permit one bounded TLS GET and no other upstream traffic."""
+import hashlib
+import http.client
+import ipaddress
+import json
+import socket
+import ssl
+import threading
+import time
+from email.message import Message
+from io import BytesIO
+from pathlib import Path
+
+HOST='files.pythonhosted.org'
+PATH='/packages/88/ef/eb23f262cca3c0c4eb7ab1933c3b1f03d021f2c48f54763065b6f0e321be/packaging-24.2-py3-none-any.whl'
+URL='https://'+HOST+PATH
+SIZE=65451
+SHA256='09abb1bccd265c01f4a3aa3f7a7db064b36514d2cba19a2f694fe6150451a759'
+
+
+def require(condition,reason):
+    if not condition:
+        raise ValueError(reason)
+
+
+def public_v4():
+    rows=socket.getaddrinfo(HOST,443,socket.AF_INET,socket.SOCK_STREAM,socket.IPPROTO_TCP)
+    require(rows,'no A records')
+    addresses=[]
+    for family,kind,proto,_,(addr,port) in rows:
+        ip=ipaddress.IPv4Address(addr)
+        require(family==socket.AF_INET and kind==socket.SOCK_STREAM and proto==socket.IPPROTO_TCP
+                and port==443 and ip.is_global and not ip.is_multicast and not ip.is_reserved
+                and not ip.is_loopback and not ip.is_link_local,'non-public route')
+        addresses.append(str(ip))
+    return sorted(set(addresses))
+
+
+def checked_body(response):
+    require(response.status==200 and not response.headers.get_all('Location'),'status or redirect')
+    require(response.headers.get_all('Content-Length')==[str(SIZE)] and
+            not response.headers.get_all('Transfer-Encoding') and
+            not response.headers.get_all('Content-Encoding'),'response framing')
+    data=response.read(SIZE+1)
+    require(len(data)==SIZE and hashlib.sha256(data).hexdigest()==SHA256,'payload identity')
+    return data
+
+
+def fetch(log,timeout):
+    addresses=public_v4()
+    ip=addresses[0]
+    log.update(addresses=addresses,selected=ip)
+    context=ssl.create_default_context()
+    context.minimum_version=ssl.TLSVersion.TLSv1_2
+    require(context.check_hostname and context.verify_mode==ssl.CERT_REQUIRED,'TLS verification')
+    with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as sock:
+        sock.settimeout(timeout)
+        sock.connect((ip,443))
+        with context.wrap_socket(sock,server_hostname=HOST) as tls:
+            require(tls.getpeername()==(ip,443),'peer address')
+            log.update(peer=ip,tls=tls.version(),cert_sha256=hashlib.sha256(tls.getpeercert(True)).hexdigest())
+            tls.sendall(('GET '+PATH+' HTTP/1.1\r\nHost: '+HOST+'\r\nUser-Agent: pypi-remediation-layerB-proxy/0.2.24\r\n'
+                         'Accept-Encoding: identity\r\nConnection: close\r\n\r\n').encode('ascii'))
+            with http.client.HTTPResponse(tls) as response:
+                response.begin()
+                log['status']=response.status
+                return checked_body(response)
+
+
+class OnlyFile:
+    def __init__(self,directory):
+        self.directory=Path(directory)
+        self.lock=threading.Lock()
+        self.used=False
+
+    def open(self,req,timeout):
+        require(req.get_method()=='GET' and req.full_url==URL and req.data is None,'unapproved request')
+        require(0<timeout<=30,'timeout')
+        with self.lock:
+            require(not self.used,'already attempted')
+            self.used=True
+        log=dict(scope='synthetic-upstream-only',url=URL,started_ns=time.time_ns(),complete=False)
+        with (self.directory/'request.json').open('x') as output:
+            try:
+                data=fetch(log,timeout)
+                require(len(data)==SIZE and hashlib.sha256(data).hexdigest()==SHA256,'transport digest')
+                log.update(complete=True,size=SIZE,sha256=SHA256)
+            except Exception as exc:
+                log['error']=type(exc).__name__
+                raise
+            finally:
+                log['finished_ns']=time.time_ns()
+                json.dump(log,output,sort_keys=True)
+        result=BytesIO(data)
+        result.status=200
+        result.headers=Message()
+        result.headers['Content-Type']='application/octet-stream'
+        return result
+
+
+def candidate_overlay(source):
+    """Apply only to a disposable copy of hash-verified framework source."""
+    old='    opener = urllib.request.build_opener(_AllowlistedRedirectHandler())'
+    require(source.count(old)==1,'unexpected upstream implementation')
+    return source.replace(old,"    from onefile import OnlyFile\n    opener = OnlyFile('/audit')")

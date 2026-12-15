@@ -57,6 +57,10 @@ def admit_process(cid, parent, record, root):
         from proxy_contract import inspect as inspect_proxy
         record['proxy_during'] = inspect_proxy(record, root, info)
         network = record['proxy_during']['name']
+    elif record.get('onefile_probe') is True:
+        from public_probe import snapshot
+        record['proxy_during'] = snapshot(record, root, info)
+        network = record['proxy_during']['name']
     record["runtime_contract"] = runtime_contract(info, root, network=network)
     record["hierarchy"] = hierarchy()
     from mount_audit import inspect
