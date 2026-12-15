@@ -20,6 +20,11 @@ class Review(unittest.TestCase):
             admitted_at=3.5,released_at=3.8,monitor_started_at=3,elapsed=3,exit_observed_at=7,attach_status=0,
             admission_metrics=m,hierarchy='22 1 0:31 / /sys/fs/cgroup rw - cgroup2 cgroup rw',
             read_errno=19,state_at_read_loss=dict(state),read_failed_at=5,state_observed_at=5.5)
+        self.r.update(admission_probe=True, bootstrap_pid=321, release_requested_at=3.75,
+            before_release=dict(status='verified',pid=321,inode=3,started=3.6,finished=3.7,
+                                sample=dict(t=.65,metrics=dict(m))),
+            leaf_watch=dict(container='b',execution_id='fixture',leaf_inode=3,initial='populated 1',
+                            status='no_notification',armed=3.55))
         for name in ('stdout','stderr'):
             self.r[name]=name
             self.r[name+'_b64']=base64.b64encode(name.encode()).decode()
@@ -46,3 +51,50 @@ class Review(unittest.TestCase):
         self.assertIn('unattributed_max',r['signals'])
         self.assertEqual(r['event_windows']['max']['unresolved_upper'],1)
         self.assertEqual(r['measurement_validity'],'INCONCLUSIVE')
+
+    def late(self):
+        self.r['parent_delta']['max']=1
+        self.r['parent_end']['counters']['pids.events']='max 1'
+        self.r['leaf_watch'].update(status='unavailable',mask=10,woke=5,empty_before='populated 0',
+            early={'memory.events':'oom 0\noom_kill 0','pids.events':'max 1'},
+            early_at=5.01,pending=[],failed_at=5.1,errno=19,error='ENODEV')
+
+    def test_late_event(self):
+        self.late()
+        out=review_stage(self.r,True)
+        self.assertIn('late_observed_max',out['signals'])
+        self.assertNotIn('unattributed_max',out['signals'])
+        self.assertEqual(out['event_windows']['max']['late_increment'],1)
+        self.assertEqual(out['measurement_validity'],'invalid')
+        self.assertIsNone(out['installation_endpoint'])
+        self.assertEqual(out['event_floor']['measurement_validity'],'INCONCLUSIVE')
+
+    def test_watch_deletion(self):
+        for k in ('admission_probe','before_release','leaf_watch'):
+            row=dict(self.r)
+            del row[k]
+            self.assertEqual(review_stage(row,True)['measurement_validity'],'invalid')
+
+    def test_bad_loss(self):
+        self.late()
+        for k,bad in [('armed',3.8),('errno',5),('execution_id','other'),('failed_at',4),
+                      ('status','observed_empty'),('empty_after','populated 0')]:
+            row=dict(self.r,leaf_watch=dict(self.r['leaf_watch'],**{k:bad}))
+            self.assertIn('evidence_invalid',review_stage(row,True)['signals'])
+
+    def test_partial_read(self):
+        self.late()
+        w=self.r['leaf_watch']
+        del w['early_at'],w['pending'],w['early']['pids.events']
+        out=review_stage(self.r,True)
+        self.assertEqual(out['event_floor']['counters']['max']['signal'],'possible')
+        self.assertEqual(out['measurement_validity'],'INCONCLUSIVE')
+
+    def test_compound(self):
+        self.late()
+        self.r.update(timeout=True,measurement_tool_error=True,stderr='ENOSPC')
+        self.r['stderr_b64']=base64.b64encode(b'ENOSPC').decode()
+        self.r['stderr_sha256']=hashlib.sha256(b'ENOSPC').hexdigest()
+        out=review_stage(self.r,True)
+        self.assertTrue({'ENOSPC','timeout','measurement_tool_error','late_observed_max'}<=set(out['signals']))
+        self.assertEqual(out['measurement_validity'],'invalid')

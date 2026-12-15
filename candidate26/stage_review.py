@@ -5,6 +5,7 @@ import json
 from admission26 import check_limits
 from event_bounds import bounds, count, EVENTS
 from measurement import postflight
+from exit_evidence import observations
 from scope26 import validate_mount
 
 
@@ -58,13 +59,23 @@ def review_stage(record, cleanup):
         else:
             require(not {'state_at_read_loss','read_failed_at','state_observed_at'} & record.keys(), 'lost_errno')
         observed = bounds(dict(record, cleanup=cleanup))
+        require(record.get('admission_probe') is True, 'missing admission')
+        evidence = result['event_floor'] = observations(record)
+        for key, event_info in evidence['counters'].items():
+            if event_info['first_positive'] in ('early','metrics'):
+                flags.add('late_observed_'+key)
+            if event_info['signal'] == 'observed':
+                invalid = True
         for field, event in EVENTS:
             require(count(record['admission_metrics'], field, event) == 0, 'bootstrap_event')
             first = count(samples[0]['metrics'], field, event)
             last = observed['counts'][event]['leaf_last']
             upper = observed['counts'][event]['parent_increment']
-            windows[event] = dict(through_first=first, sampled_increment=last-first, unresolved_upper=upper-last)
-            if upper > last:
+            floor = evidence['counters'][event]
+            windows[event] = dict(through_first=first, sampled_increment=last-first,
+                                  late_increment=floor['observed_minimum']-last,
+                                  unresolved_upper=floor['unresolved_parent_delta'])
+            if windows[event]['unresolved_upper']:
                 flags.add('unattributed_'+event)
             if event == 'oom_kill' and record['state']['OOMKilled'] and not upper:
                 flags.add('oom_conflict')
@@ -78,7 +89,7 @@ def review_stage(record, cleanup):
         invalid = True
     return dict(result, signals=sorted(flags), event_windows=windows, execution_id=record.get('execution_id'),
                 raw_record_sha256=digest(record), measurement_validity='invalid' if invalid else 'INCONCLUSIVE',
-                rule='admission-diagnostic-v2')
+                rule='admission-diagnostic-v3')
 
 
 def summarize(cell, stages):
