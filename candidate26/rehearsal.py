@@ -48,6 +48,7 @@ def replay(temp,path,v,image,dest, *, admitted=False):
                 image,*inner]
         if stage=='dependency_resolution':
             report_guard.before(root/'report',r)
+        r['cache_sources']={dest:str(path.parent) for dest in ('/mnt/cache','/mnt/offline_cache')}
         proc=execute(root,r,launch,lifetime_image=image)
         proc.oom_killed=r['state']['OOMKilled']
         if r.get('timeout'):raise subprocess.TimeoutExpired(args,timeout,output=proc.stdout,stderr=proc.stderr)

@@ -10,7 +10,7 @@ import admission26 as admission
 
 
 class LifecycleLoss(unittest.TestCase):
-    def simulate(self,code, *, empty=False,foreign=False,live=False,changed=False):
+    def simulate(self,code, *, empty=False,foreign=False,live=False,changed=False,pre_error=None):
         record=self.record=dict(synthetic=True,image='pinned',leaf_inode=22,hierarchy='cg2',
                                 cgroup='/fixture',admitted_at=1)
         end=dict(Status='exited',Running=False,Pid=0,Error='',StartedAt='a',FinishedAt='b',
@@ -21,16 +21,24 @@ class LifecycleLoss(unittest.TestCase):
         metrics={'memory.events':'oom 0\noom_kill 0','pids.events':'max 0'}
         steps=[] if empty else [dict(t=.01,metrics=metrics)]
         steps.append(OSError(code,'race'))
-        attach=MagicMock()
+        attach=self.attach=MagicMock()
         attach.__enter__.return_value=attach
         attach.poll.return_value=None
         attach.wait.return_value=0
         with patch.object(admission.subprocess,'Popen',return_value=attach), \
              patch.object(admission,'cmd',side_effect=['running',inspect(early,'bad' if foreign else 'cid'),inspect(end,'cid')]), \
              patch.object(admission,'admit_process'),patch.object(admission,'hierarchy',return_value='cg2'), \
+             patch.object(admission,'before_release',side_effect=pre_error), \
              patch.object(admission,'sample',side_effect=steps),patch.object(admission,'space',return_value=[1,2]), \
              patch.object(admission.time,'sleep'):
             admission.start('cid','parent',Path('/fixture'),record,180)
+
+    def test_pre_release_denial(self):
+        with self.assertRaisesRegex(RuntimeError,'admission gap'):
+            self.simulate(errno.ENODEV,pre_error=RuntimeError('admission gap'))
+        self.attach.stdin.write.assert_not_called()
+        self.assertFalse(self.record['payload_released'])
+        self.attach.kill.assert_called_once()
 
     def test_exit(self):
         for code in (errno.ENODEV,errno.ESRCH,errno.ENOENT):

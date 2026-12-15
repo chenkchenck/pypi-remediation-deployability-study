@@ -40,7 +40,10 @@ def check_limits(metrics):
     if int(metrics["pids.max"]) != policy["pids"] or metrics["pids.current"] != "1":
         raise ValueError("pid limit")
     for name, events in (("memory.events", ("oom", "oom_kill")), ("pids.events", ("max",))):
-        counts = dict(line.split() for line in metrics[name].splitlines())
+        fields = [line.split() for line in metrics[name].splitlines()]
+        counts = dict(fields)
+        if len(fields) != len(counts) or not all(value.isascii() and value.isdecimal() for value in counts.values()):
+            raise ValueError("counter encoding")
         if any(int(counts[key]) != 0 for key in events):
             raise ValueError("initial resource event")
 
@@ -62,7 +65,8 @@ def admit_process(cid, parent, record, root):
         from public_probe import snapshot
         record['proxy_during'] = snapshot(record, root, info)
         network = record['proxy_during']['name']
-    record["runtime_contract"] = runtime_contract(info, root, network=network)
+    record["runtime_contract"] = runtime_contract(
+        info, root, stage=record["stage"], network=network, caches=record.get("cache_sources"))
     record["hierarchy"] = hierarchy()
     from mount_audit import inspect
     inspect(cid,record)
@@ -78,6 +82,29 @@ def admit_process(cid, parent, record, root):
         raise RuntimeError("bootstrap changed")
     record.update(cgroup=relative, leaf_inode=inode, bootstrap_pid=pid,
                   admission_metrics=metrics, admitted_at=time.monotonic())
+
+
+def before_release(leaf, record, started):
+    """Recheck the bootstrap after arming. This is not a payload sample."""
+    inode = record['leaf_inode']
+    pid = record['bootstrap_pid']
+    checkpoint = record['before_release'] = dict(
+        inode=inode, pid=pid, status='checking', started=time.monotonic())
+    if (type(pid) is not int or pid <= 1 or leaf.stat().st_ino != inode
+            or (leaf / 'cgroup.procs').read_text().split() != [str(pid)]):
+        raise RuntimeError('pre-release identity')
+    row = checkpoint['sample'] = sample(leaf, inode, started)
+    check_limits(row['metrics'])
+    if ((leaf / 'cgroup.procs').read_text().split() != [str(pid)]
+            or leaf.stat().st_ino != inode):
+        raise RuntimeError('pre-release changed')
+    if 'leaf_watch' in record:
+        w = record['leaf_watch']
+        if (w['status'] != 'armed' or w['leaf_inode'] != inode or
+                w['container'] != record['container'] or w['execution_id'] != record['execution_id']
+                or not record['admitted_at'] <= w['armed'] <= checkpoint['started']):
+            raise RuntimeError('pre-release watch')
+    checkpoint.update(status='verified', finished=time.monotonic())
 
 
 def start(cid, parent, root, record, limit):
@@ -101,6 +128,7 @@ def start(cid, parent, root, record, limit):
                 from leaf_watch import Watch
                 watch = Watch(leaf, record)
                 watch.start()
+            before_release(leaf, record, started)
             remaining = limit - (time.monotonic() - started)
             if remaining <= 0:
                 raise TimeoutError("admission expired")

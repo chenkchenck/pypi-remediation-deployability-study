@@ -84,6 +84,9 @@ def exercise(temp,root,cell,v,image,ip,net):
         else:
             extra+=['--env=PIP_NO_INDEX=1','--env=PIP_FIND_LINKS=/mnt/offline_cache',
                     '--volume='+str(cache/'files')+':/mnt/offline_cache:ro']
+        r['cache_sources']={'/mnt/cache':str(target_dir)}
+        if not active:
+            r['cache_sources']['/mnt/offline_cache']=str(cache/'files')
         r['launch']=extra+[image,*inner]
         if stage=='dependency_resolution':
             report_guard.before(root/'report',r)

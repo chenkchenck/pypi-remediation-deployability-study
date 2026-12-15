@@ -23,7 +23,7 @@ def validate_mount(line):
         raise ValueError('local-only counters')
 
 
-def runtime_contract(info, root, *, network='none'):
+def runtime_contract(info, root, *, stage, network='none', caches=None):
     config = info['Config']
     host = info['HostConfig']
     if (config['User'] != '65534:65534' or host['NetworkMode'] != network
@@ -31,19 +31,29 @@ def runtime_contract(info, root, *, network='none'):
             or host['CapDrop'] != ['ALL'] or host['IpcMode'] != 'none'
             or 'no-new-privileges' not in host['SecurityOpt']):
         raise ValueError('Docker isolation')
-    expected = {'/tmp': 'tmp', '/mnt/stage2_report': 'report', '/mnt/site': 'site'}
+    expected = {
+        '/tmp': (root / 'tmp', True),
+        '/mnt/stage2_report': (root / 'report', True),
+        '/mnt/site': (root / 'site', stage != 'import_smoke_test'),
+    }
+    for dest, src in (caches or {}).items():
+        if dest not in {'/mnt/cache', '/mnt/offline_cache'}:
+            raise ValueError('cache destination')
+        source = Path(src)
+        if not source.is_absolute() or source.resolve(strict=True) != source or not source.is_dir():
+            raise ValueError('cache directory')
+        expected[dest] = (source, False)
     seen = set()
     for mount in info['Mounts']:
         dest = mount['Destination']
-        if dest in seen or mount['Type'] != 'bind' or mount['Propagation'] != 'rprivate':
+        if (dest not in expected or dest in seen or mount['Type'] != 'bind'
+                or mount['Propagation'] != 'rprivate'):
             raise ValueError('mount identity')
         seen.add(dest)
-        if dest in expected:
-            if mount['Source'] != str(root / expected[dest]):
-                raise ValueError('volume identity')
-        elif mount['RW'] or dest not in {'/mnt/cache', '/mnt/offline_cache'}:
-            raise ValueError('unexpected mount')
-    if not expected.keys() <= seen:
+        source, writable = expected[dest]
+        if mount['Source'] != str(source) or mount['RW'] is not writable:
+            raise ValueError('mount contract')
+    if set(expected) != seen:
         raise ValueError('missing mount')
     return {k: host[k] for k in ('NetworkMode','ReadonlyRootfs','Privileged','CapAdd',
                                  'CapDrop','IpcMode','SecurityOpt','CgroupParent')}
