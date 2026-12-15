@@ -30,3 +30,19 @@ class Gate(unittest.TestCase):
 
     def test_claim(self):
         self.assertEqual(postflight(dict(self.r,terminal_events='PASS'))['measurement_validity'],'INCONCLUSIVE')
+
+    def test_ambiguous_tail(self):
+        for bad in (False, -1, 0, 1.0):
+            delta=dict(self.r['parent_delta'],oom_kill=bad)
+            result=postflight(dict(self.r,parent_delta=delta))
+            self.assertIn('monitor_incomplete',result['signals'])
+            self.assertEqual(result['measurement_validity'],'invalid')
+
+    def test_symbolic_space(self):
+        for stream in ('stdout','stderr'):
+            result=postflight(dict(self.r,**{stream:"ENOSPC: '/tmp/build'"}))
+            self.assertIn('ENOSPC',result['signals'])
+            self.assertIn('termination_without_oom_proof',result['signals'])
+            self.assertIsNone(result['installation_endpoint'])
+        result=postflight(dict(self.r,stdout='NOT_ENOSPC'))
+        self.assertNotIn('ENOSPC',result['signals'])

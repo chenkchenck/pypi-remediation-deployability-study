@@ -34,10 +34,16 @@ def postflight(r):
             else:flags.append('startup_limits_unconfirmed')
         if not enforced:flags.append('missing_limits')
         for k in ('oom','oom_kill','max'):
-            if r['parent_delta'][k]:flags.append('parent_'+k)
+            n=r['parent_delta'][k]
+            if type(n) is not int or n<0:raise ValueError('parent counters')
+            if n:flags.append('parent_'+k)
+        if s.get('OOMKilled') is True and not r['parent_delta']['oom_kill']:
+            flags.append('oom_conflict')
         # Preserve events present before the first leaf sample separately from deltas.
         for field,event in [('memory.events','oom'),('memory.events','oom_kill'),('pids.events','max')]:
             vals=[int(dict(line.split() for line in row['metrics'][field].splitlines())[event]) for row in rows]
+            if vals[0]<0 or vals!=sorted(vals) or vals[-1]>r['parent_delta'][event]:
+                raise ValueError('counter disagreement')
             if vals[0]:flags.append('initial_'+event)
             if vals[-1]>vals[0]:flags.append('observed_'+event)
     except (TypeError,ValueError,KeyError,IndexError,AttributeError):

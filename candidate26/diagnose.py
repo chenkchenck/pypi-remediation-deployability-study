@@ -1,6 +1,7 @@
 """Offline diagnostic labels. These observations never change a production outcome."""
 import re
 
+SPACE = re.compile(r"\bENOSPC\b|no space left on device", re.I)
 PATH = re.compile(r"['\"](/[^'\"]+)['\"]")
 HOOK = re.compile(r"getting requirements to build wheel|prepare_metadata_for_build_wheel|"
                   r"metadata-generation-failed|failed to build.*(?:wheel|build dependencies)|get_script_args", re.I)
@@ -14,9 +15,9 @@ def diagnose(record, oom_killed=None):
     text = stderr + "\n" + stdout
     category = record.get("failure_category")
     causes = []
-    paths = sorted({p for line in text.splitlines() if "no space left on device" in line.lower()
+    paths = sorted({p for line in text.splitlines() if SPACE.search(line)
                     for p in PATH.findall(line)})
-    if "no space left on device" in text.lower():
+    if SPACE.search(text):
         causes.append("ENOSPC")
     if category == "timeout":
         causes.append("timeout")
