@@ -32,6 +32,12 @@ def capture(fds,out):
         raise ValueError('unexpected live notification')
     # cgroup.events can report depopulation before pids.current drops.
     # Preserve every nonzero observation and never call it a terminal sample.
+    # This is a separate, provisional reading. It is not the drained sample.
+    # Pin partially read evidence too if kernfs disappears between reads.
+    out['early']={}
+    for name in ('memory.events','pids.events'):
+        out['early'][name]=read(fds[name])
+    out['early_at']=time.monotonic()
     out['pending']=[]
     for _ in range(100):
         value=read(fds['pids.current'])

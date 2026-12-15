@@ -27,7 +27,7 @@ class Leaf(unittest.TestCase):
         return self.w.out
 
     def test_short(self):
-        res=self.invoke(['populated 0','0','oom 1\noom_kill 1','max 1','0','populated 0'])
+        res=self.invoke(['populated 0','oom 1\noom_kill 1','max 1','0','oom 1\noom_kill 1','max 1','0','populated 0'])
         self.assertEqual(res['status'],'observed_empty')
         self.assertEqual(res['metrics']['pids.events'],'max 1')
 
@@ -46,7 +46,7 @@ class Leaf(unittest.TestCase):
 
     def test_reentry(self):
         with self.assertRaisesRegex(RuntimeError,'watch failure'):
-            self.invoke(['populated 0','0','oom 0','max 0','0','populated 1'])
+            self.invoke(['populated 0','oom 0','max 0','0','oom 0','max 0','0','populated 1'])
 
     def test_identity(self):
         self.w.out['leaf_inode']+=1
@@ -58,19 +58,32 @@ class Leaf(unittest.TestCase):
             populated('populated 0\npopulated 1')
 
     def test_pending_pid(self):
-        res=self.invoke(['populated 0','1','0','oom 0\noom_kill 0','max 0','0','populated 0'])
+        res=self.invoke(['populated 0','oom 0','max 0','1','0','oom 0\noom_kill 0','max 0','0','populated 0'])
         self.assertEqual(res['status'],'observed_empty')
         self.assertEqual(res['pending'][0]['pids'],'1')
         self.assertLessEqual(res['pending'][0]['at'],res['drained'])
 
     def test_not_drained(self):
-        res=self.invoke(['populated 0']+['1']*100)
+        res=self.invoke(['populated 0','oom 0','max 0']+['1']*100)
         self.assertEqual(res['status'],'unresolved_pids')
         self.assertNotIn('sampled',res)
         self.assertNotIn('metrics',res)
 
     def test_disappeared_pending(self):
-        res=self.invoke(['populated 0','1',OSError(errno.ENODEV,'gone')])
+        res=self.invoke(['populated 0','oom 0','max 0','1',OSError(errno.ENODEV,'gone')])
         self.assertEqual(res['status'],'unavailable')
         self.assertEqual(len(res['pending']),1)
         self.assertNotIn('sampled',res)
+
+    def test_partial_provisional(self):
+        res=self.invoke(['populated 0','oom 1\noom_kill 1',OSError(errno.ENODEV,'gone')])
+        self.assertEqual(res['status'],'unavailable')
+        self.assertEqual(res['early'],{'memory.events':'oom 1\noom_kill 1'})
+        self.assertNotIn('early_at',res)
+        self.assertNotIn('metrics',res)
+
+    def test_provisional_not_final(self):
+        res=self.invoke(['populated 0','oom 1\noom_kill 1','max 0','1',OSError(errno.ENOENT,'gone')])
+        self.assertEqual(res['status'],'unavailable')
+        self.assertIn('early_at',res)
+        self.assertNotIn('metrics',res)
