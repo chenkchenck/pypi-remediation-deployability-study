@@ -82,3 +82,19 @@ while time.monotonic()<deadline:
 else: raise SystemExit('listener unavailable')
 """
     cmd('docker','exec','--user=65534:65534',proxy,'python','-I','-S','-B','-c',probe)
+
+
+def sidecar(proxy):
+    """Read only the trusted fixture sidecar as its original non-root owner."""
+    program="""import os,stat,base64
+fd=os.open('/cache/files/fixture-1-py3-none-any.whl.sha256',os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+with os.fdopen(fd,'rb') as stream:
+    info=os.fstat(fd)
+    if not (stat.S_ISREG(info.st_mode) and info.st_nlink==1 and info.st_uid==os.getuid()==65534
+            and 0<info.st_size<=4096):
+        raise ValueError('fixture sidecar')
+    data=stream.read(4097)
+    if len(data)!=info.st_size:raise ValueError('sidecar changed')
+    print(base64.b64encode(data).decode('ascii'))
+"""
+    return cmd('docker','exec','--user=65534:65534',proxy,'python','-I','-S','-B','-c',program)
