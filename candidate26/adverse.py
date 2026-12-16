@@ -165,6 +165,52 @@ def probe(path, version, mode, dest):
     print(stem, len(rows), diagnostic['measurement_validity'],flush=True)
 
 
+def export_cases(temp,dest):
+    import sys
+    import outcome_guard as g
+    from verify import verify
+    records={}
+    expected_files={}
+    for version,image in IMAGES.items():
+        for mode in CASES:
+            stem=version+'-'+mode
+            raw=(dest/(stem+'.json')).read_bytes()
+            c=json.loads(raw,object_pairs_hook=g.unique)
+            side=(dest/(stem+'.audit.json')).read_bytes()
+            audit=json.loads(side,object_pairs_hook=g.unique)
+            key=('synthetic-'+mode,version,g.PLATFORM)
+            require(c['commit']==os.environ['GITHUB_SHA'] and c['run_id']==os.environ['GITHUB_RUN_ID']
+                    and c['mode']==mode and c['key']==[key[0],version,'linux/amd64']
+                    and c['image']==image and c['fingerprint']==fingerprint,'cell identity')
+            require(g.encode(audit)==g.encode(dict(review(c),archive_sha256=g.sha(raw))),'audit changed')
+            expected_files[stem+'.json']=g.sha(raw)
+            expected_files[stem+'.audit.json']=g.sha(side)
+            records[key]=c['result']
+    require({p.name for p in dest.iterdir()}==set(expected_files),'cell files')
+    release=temp/'release'
+    verify(release)
+    src=dest/'diagnostic.jsonl'
+    table=dest/'diagnostic.csv'
+    source=b''.join(g.encode(records[key])+b'\n' for key in sorted(records))
+    g.preflight(source,records)
+    with src.open('xb') as f:
+        f.write(source)
+        f.flush()
+        os.fsync(f.fileno())
+    require(src.read_bytes()==source,'source write')
+    proc=subprocess.run([sys.executable,'-I','-B',str(release/'package/scripts/export_stage2_results.py'),
+                         '--results-jsonl',str(src),'--output-csv',str(table)],timeout=30,check=True)
+    verify(release)
+    require(src.read_bytes()==source,'source drift')
+    report=g.review(source,table.read_bytes(),records)
+    for name,expected in expected_files.items():
+        require(g.sha((dest/name).read_bytes())==expected,'cell drift')
+    # A complete diagnostic inventory says nothing about production eligibility.
+    report.update(scope='synthetic',files=expected_files,run=os.environ['GITHUB_RUN_ID'],
+                  commit=os.environ['GITHUB_SHA'],attempt='1',export_exit=proc.returncode)
+    save(dest/'diagnostic.review.json',report)
+
+
 if __name__=='__main__':
     require(os.environ.get('STAGE2_LEAF_WATCH')=='synthetic' and os.environ['GITHUB_RUN_ATTEMPT']=='1','scope')
     dest = Path(os.environ['RUNNER_TEMP'])/'adverse'
@@ -176,3 +222,4 @@ if __name__=='__main__':
             subprocess.run(["docker","pull","--platform","linux/amd64",IMAGES[v]],check=True)
             for case in CASES:
                 probe(fixture(original,temp/(v+case),case),v,case,dest)
+        export_cases(temp,dest)
