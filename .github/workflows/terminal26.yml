@@ -2,7 +2,7 @@ name: Terminal event study
 on:
   push:
     branches: [stage2-terminal-evidence-rc6]
-    paths: ['candidate26/volume_guard.py','candidate26/test_volume_guard.py','candidate26/parent_watch.py','candidate26/test_parent_watch.py','candidate26/bracket_test.py','candidate26/runtime26.py','candidate26/cell26.py','candidate26/lifetime.py','candidate26/rehearsal.py','.github/workflows/terminal26.yml']
+    paths: ['candidate26/anchor_ready.py','candidate26/test_anchor_ready.py','candidate26/volume_guard.py','candidate26/test_volume_guard.py','candidate26/parent_watch.py','candidate26/test_parent_watch.py','candidate26/bracket_test.py','candidate26/runtime26.py','candidate26/cell26.py','candidate26/lifetime.py','candidate26/rehearsal.py','.github/workflows/terminal26.yml']
 permissions:
   contents: read
 jobs:
