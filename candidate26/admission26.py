@@ -116,7 +116,7 @@ def start(cid, parent, root, record, limit):
     # The CLI remains attached until exit. Docker logs are collected separately.
     with subprocess.Popen(["docker", "start", "-ai", cid], stdin=subprocess.PIPE,
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as attach:
-        watch = None
+        watch = wakeup = None
         try:
             while cmd("docker", "inspect", "-f", "{{.State.Status}}", cid) == "created":
                 if attach.poll() is not None or time.monotonic() - started > 10:
@@ -128,6 +128,8 @@ def start(cid, parent, root, record, limit):
                 from leaf_watch import Watch
                 watch = Watch(leaf, record)
                 watch.start()
+                from pid_signal import Wakeup
+                wakeup = Wakeup(leaf, record)
             before_release(leaf, record, started)
             remaining = limit - (time.monotonic() - started)
             if remaining <= 0:
@@ -169,7 +171,10 @@ def start(cid, parent, root, record, limit):
                         raise RuntimeError('live or ambiguous monitor loss')
                     break
                 rows.append(dict(row,leaf_inode=record['leaf_inode'],space=space(root),host=space(root.parent)))
-                time.sleep(.02)
+                if wakeup is None:
+                    time.sleep(.02)
+                else:
+                    wakeup.wait(row['metrics'])
             record['elapsed'] = time.monotonic()-started
             record['monitor_status'] = 'sampled_missing_terminal' if rows else 'missing_payload_sample'
             if rows:
@@ -193,5 +198,9 @@ def start(cid, parent, root, record, limit):
                     attach.kill()
                     attach.wait()
             finally:
-                if watch is not None:
-                    watch.finish()
+                try:
+                    if wakeup is not None:
+                        wakeup.close()
+                finally:
+                    if watch is not None:
+                        watch.finish()

@@ -64,9 +64,14 @@ def index(root,run,attempt,commit):
             identity(r,dict(pins,python_version=v),seen)
             intervals.append((r['anchor_before']['t'],r['anchor_after']['t']))
             review=review_stage(r,c['cleanup'])
+            wake=r['pid_wakeup']
+            need(all(wake[k]==r[k] for k in ('container','leaf_inode','execution_id')) and
+                 r['leaf_watch']['armed']<=wake['armed']<=r['before_release']['started'] and
+                 wake['initial']==r['admission_metrics']['pids.events'] and
+                 0<=wake['short_waits']<=wake['waits']<=len(r['samples']),'pid watch')
             pressure=r['stage'] in ('oom','pids')
             need('evidence_invalid' not in review['signals'] and
-                 review['measurement_validity']==('invalid' if pressure else 'INCONCLUSIVE'),'diagnostic validity')
+                 review['measurement_validity']==('invalid' if pressure else 'INCONCLUSIVE'),'diagnostic validity '+name+' '+r['stage']+' '+str(review['signals']))
             need(review['installation_endpoint'] is review['import_endpoint'] is None,'premature endpoint')
             if pressure:
                 key='oom_kill' if r['stage']=='oom' else 'max'
