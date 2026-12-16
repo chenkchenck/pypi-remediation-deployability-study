@@ -8,6 +8,8 @@ jobs:
   interrupt:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    env:
+      STAGE2_LEAF_WATCH: synthetic
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -25,5 +27,12 @@ jobs:
         with:
           name: interrupted-state
           path: ${{ runner.temp }}/interruption/after.json
+          if-no-files-found: error
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: volume-state
+          path: ${{ runner.temp }}/stage2-volumes
           if-no-files-found: error
           retention-days: 7

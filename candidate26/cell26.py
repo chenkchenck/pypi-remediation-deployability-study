@@ -31,6 +31,14 @@ def capture_logs(cid,record):
 
 @contextlib.contextmanager
 def scratch(r):
+    from volume_guard import claim
+    with claim(r), allocated(r) as root:
+        yield root
+
+
+@contextlib.contextmanager
+def allocated(r):
+    from volume_guard import loop_device, detached
     parent=Path(tempfile.mkdtemp())
     root=parent/'fs'
     disk=parent/'disk'
@@ -41,7 +49,9 @@ def scratch(r):
             raise ValueError('host reserve')
         cmd('fallocate','-l',str(policy['nominal_bytes']),disk)
         cmd('mkfs.ext4','-F','-q','-m','0','-N',str(policy['nominal_inodes']),disk)
+        r['mount_requested']=True
         cmd('sudo','mount','-o','loop,nosuid,nodev,exec',disk,root)
+        r['loop']=loop_device(root,disk)
         r['admission']=admission(root,disk)
         for d in ('tmp','site','report'):
             cmd('sudo','install','-d','-m','755' if d=='report' else '700','-o','65534','-g','65534',root/d)
@@ -51,6 +61,10 @@ def scratch(r):
         if os.path.ismount(root):cmd('sudo','umount',root)
         require_removed(r)
         if os.path.ismount(root):raise RuntimeError('mount still active')
+        if r.get('mount_requested'):
+            if 'loop' not in r:
+                raise RuntimeError('unknown loop, quarantine')
+            r['detached']=detached(r['loop'])
         disk.unlink(missing_ok=True)
         root.rmdir()
         parent.rmdir()

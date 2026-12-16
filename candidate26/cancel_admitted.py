@@ -59,7 +59,19 @@ def main():
         if 'parent' in record:
             parent=Path('/sys/fs/cgroup')/record['parent']
             record['residual_scopes']=sorted(p.name for p in parent.glob('*.scope'))
-        persist('after.json',record)
+        try:
+            if record.get('cancel_signal'):
+                from volume_guard import claim
+                record['next_claim_blocked'] = False
+                try:
+                    with claim({}):
+                        raise RuntimeError('unsafe reuse after cancellation')
+                except RuntimeError as exc:
+                    if str(exc) != 'prior volume not released':
+                        raise
+                    record['next_claim_blocked'] = True
+        finally:
+            persist('after.json',record)
         print(json.dumps({k:record.get(k) for k in
               ('cancel_signal','payload_released','removed','anchor_removed','cleanup','volume_absent',
                'mount_absent','residual_scopes','accepted')}),flush=True)
