@@ -5,6 +5,7 @@ from rehearsal import prepare,IMAGES,check,stages
 from cell26 import execute,fingerprint,base
 from runtime26 import cmd
 import proxy_contract,report_guard
+import dependency_chain as chain
 from stage_review import review_stage
 
 NET={'dependency_resolution','dependency_acquisition'}
@@ -65,7 +66,9 @@ def exercise(temp,root,cell,v,image,ip,net):
     cache=root/'proxy'
     target_dir=root/'inputs'
     path=target_dir/'consumer-1-py3-none-any.whl'
-    build(path)
+    with path.open('xb') as out:
+        out.write(chain.wheel('consumer'))
+    check(sha(capture(path))==chain.TARGET,'consumer pin')
     target=dict(target_id=cell['target_id'],canonical_name='consumer',canonical_version='1',
                 artifact_filename=path.name,artifact_sha256=sha(path.read_bytes()))
     cell.update(target=target,target_b64=base64.b64encode(path.read_bytes()).decode())
@@ -108,7 +111,7 @@ def exercise(temp,root,cell,v,image,ip,net):
             log=execution_audit_log_path(root/'audit',r['execution_id'])
             raw=capture(log)
             r['event_log_b64']=base64.b64encode(raw).decode()
-            r['events']=audit_bytes(raw,r)
+            r['events']=chain.events(raw,r)
             dest=execution_audit_log_path(local/'audit',r['execution_id'])
             check(dest.stat().st_size==0,'audit collision')
             with dest.open('ab') as f:f.write(raw)
@@ -145,13 +148,13 @@ def exercise(temp,root,cell,v,image,ip,net):
                          report_status=result.report_parse_status,deps=result.resolved_dependencies)
         check(result.execution_id==r['execution_id'],'stage identity')
         if stage=='dependency_resolution' and result.success:
-            dep,=result.resolved_dependencies
-            check(dep['name']=='fixture' and dep['sha256']==DEPSHA and dep['filename']==DEP,'resolution')
+            chain.resolution(r['report'],result.resolved_dependencies,ip)
         if active:
             check(not json.loads((cache/'context').read_bytes())['active'],'stale context')
         if stage=='dependency_acquisition' and result.success:
-            cell['sidecar_before_install']=proxy_contract.sidecar(cell['proxy_id'])
-            offline_hashes.update(verified_cache(cache/'files',cell['sidecar_before_install']))
+            logs=[item['events'] for item in cell['records'] if item['stage'] in NET]
+            cell['cache_before_install']=chain.cache(cache,chain.sidecars(cell['proxy_id']),logs)
+            offline_hashes.update(chain.PINS)
             cell['offline_hashes']=dict(offline_hashes)
         return result
 
@@ -164,16 +167,11 @@ def exercise(temp,root,cell,v,image,ip,net):
     cell['pipeline']=run_target_in_environment(dict(target,artifact_group='wheel',design_weight=1),
         online,Routed(),path.name,target['artifact_sha256'],offline_cache_files=offline_hashes)
     from pipeline_export import validate
-    validate(cell,stages,DEPSHA)
+    validate(cell,stages,chain.PINS)
     check(not (root/'audit/unassociated_events.jsonl').exists(),'unassociated events')
-    cached=capture(cache/'files'/DEP)
-    check(sha(cached)==DEPSHA,'dependency cache')
-    cell['cache_b64']=base64.b64encode(cached).decode()
-    index,=(cache/'simple').glob('*.cache')
-    cell['index_b64']=base64.b64encode(capture(index)).decode()
-    cell['sidecar_b64']=proxy_contract.sidecar(cell['proxy_id'])
-    check(cell['sidecar_b64']==cell['sidecar_before_install'] and
-          verified_cache(cache/'files',cell['sidecar_b64'])==offline_hashes,'cache drift')
+    logs=[item['events'] for item in cell['records'] if item['stage'] in NET]
+    cell['cache_after_install']=chain.cache(cache,chain.sidecars(cell['proxy_id']),logs)
+    check(cell['cache_after_install']==cell['cache_before_install'],'cache drift')
 
 
 def run(temp,wheel,v,image,out):
@@ -199,6 +197,9 @@ def run(temp,wheel,v,image,out):
         origin=cache/'fixture'
         origin.mkdir()
         (origin/DEP).write_bytes(wheel.read_bytes())
+        data=chain.wheel('bridge')
+        check(sha(data)==chain.PINS[chain.BRIDGE],'bridge pin')
+        (origin/chain.BRIDGE).write_bytes(data)
         cmd('openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=files.pythonhosted.org',
             '-addext','subjectAltName=DNS:files.pythonhosted.org,DNS:pypi.org',
             '-keyout',origin/'key','-out',origin/'cert')
@@ -241,4 +242,4 @@ if __name__=='__main__':
             cmd('docker','pull','--platform','linux/amd64',image)
             run(temp,wheel,v,image,out)
         from pipeline_export import export
-        export(temp,out,IMAGES,stages,DEPSHA)
+        export(temp,out,IMAGES,stages,chain.PINS)

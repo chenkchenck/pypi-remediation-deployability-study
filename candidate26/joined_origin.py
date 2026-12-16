@@ -1,23 +1,25 @@
-"""One trusted, dependency-free fixture wheel and one PEP 691 project, loopback only."""
+"""Two trusted fixture wheels and PEP 691 projects, loopback only."""
 import hashlib,http.server,json,ssl,threading,sys
 from pathlib import Path
 
-wheel=Path('/origin/fixture-1-py3-none-any.whl')
-payload=wheel.read_bytes()
-index=json.dumps({'meta':{'api-version':'1.0'},'name':'fixture','files':[{
-    'filename':wheel.name,'url':'https://files.pythonhosted.org/'+wheel.name,
-    'hashes':{'sha256':hashlib.sha256(payload).hexdigest()}}]},sort_keys=True).encode()
+resources={}
+for name in ('bridge','fixture'):
+    wheel=Path('/origin/'+name+'-1-py3-none-any.whl')
+    payload=wheel.read_bytes()
+    index=json.dumps({'meta':{'api-version':'1.0'},'name':name,'files':[{
+        'filename':wheel.name,'url':'https://files.pythonhosted.org/'+wheel.name,
+        'hashes':{'sha256':hashlib.sha256(payload).hexdigest()}}]},sort_keys=True).encode()
+    resources['pypi.org','/simple/'+name+'/']=index,'application/vnd.pypi.simple.v1+json'
+    resources['files.pythonhosted.org','/'+wheel.name]=payload,'application/octet-stream'
 
 
 class Origin(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path=='/simple/fixture/' and self.headers['Host']=='pypi.org':
-            body,kind=index,'application/vnd.pypi.simple.v1+json'
-        elif self.path=='/'+wheel.name and self.headers['Host']=='files.pythonhosted.org':
-            body,kind=payload,'application/octet-stream'
-        else:
+        key=self.headers['Host'],self.path
+        if key not in resources:
             self.send_error(404)
             return
+        body,kind=resources[key]
         self.send_response(200)
         self.send_header('Content-Type',kind)
         self.send_header('Content-Length',str(len(body)))

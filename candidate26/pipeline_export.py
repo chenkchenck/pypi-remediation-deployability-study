@@ -34,7 +34,9 @@ def validate(cell,stages,dep):
                 and row['result']['success'] is True and not row['result']['denied']
                 and log['audit_status']==row['result']['audit'] and log['report_parse_status']==row['result']['report_status']
                 and all(log[k]==row[k] for k in ('stdout','stderr')),'stage log')
-    require(len(result['dependency_manifest'])==1 and result['dependency_manifest'][0]['sha256']==dep
+    from dependency_chain import PINS
+    manifest=result['dependency_manifest']
+    require(dep==PINS and len(manifest)==len(PINS) and {d['filename']:d['sha256'] for d in manifest}==PINS
             and result['dependency_manifest']==[dict(d,kind='runtime') for d in rows[4]['result']['deps']],'dependency')
 
 

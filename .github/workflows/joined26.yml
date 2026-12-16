@@ -2,7 +2,7 @@ name: Isolated nine-stage dependency fixture
 on:
   push:
     branches: [stage2-terminal-evidence-rc6]
-    paths: ['candidate26/anchor_ready.py','candidate26/test_anchor_ready.py','candidate26/network_cell.py','candidate26/test_network_cell.py','candidate26/pipeline_export.py','candidate26/test_pipeline_export.py','candidate26/joined.py','candidate26/joined_origin.py','.github/workflows/joined26.yml']
+    paths: ['candidate26/dependency_chain.py','candidate26/test_dependency_chain.py','candidate26/anchor_ready.py','candidate26/test_anchor_ready.py','candidate26/network_cell.py','candidate26/test_network_cell.py','candidate26/pipeline_export.py','candidate26/test_pipeline_export.py','candidate26/joined.py','candidate26/joined_origin.py','.github/workflows/joined26.yml']
 permissions:
   contents: read
 jobs:
