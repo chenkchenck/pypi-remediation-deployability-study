@@ -110,7 +110,14 @@ def exercise(temp,root,cell,v,image,ip,net):
     runner=ContainerSandboxRunner('docker',target_dir,cache/'files',site_base_dir=local/'site',
         report_base_dir=local/'reports',image_ref_map=IMAGES,proxy_context_file=cache/'context',
         run_id=cell['run_id'],proxy_audit_dir=local/'audit',exec_fn=adapter,execution_id_factory=lambda:r['execution_id'])
-    for stage in stages:
+    # The frozen pipeline drives calls and transitions. Only the resolution
+    # and acquisition stages may use the internal synthetic TLS network.
+    r=stage=cfg=active=None
+    def perform(requested,task,offline_mode):
+        nonlocal r,stage,cfg,active
+        stage=requested
+        check(len(cell['records'])<len(stages) and stages[len(cell['records'])]==stage,'stage order')
+        check(offline_mode is (stage in stages[6:]),'framework offline request')
         active=stage in NET
         cfg=online if active else offline
         r={k:cell[k] for k in ('run_id','attempt','commit','image','target_id','fingerprint','synthetic')}
@@ -119,17 +126,29 @@ def exercise(temp,root,cell,v,image,ip,net):
             r.update(isolated_tls_fixture=True,joined_cell=cell['cell_id'],proxy_id=cell['proxy_id'],
                      network_id=cell['network_id'],proxy_ip=ip)
         cell['records'].append(r)
-        result=runner.run_stage(stage,target,cfg,offline_mode=not active)
+        r['requested_offline']=offline_mode
+        result=runner.run_stage(stage,task,cfg,offline_mode=not active)
         r['result']=dict(success=result.success,exit_code=result.exit_code,execution_id=result.execution_id,
                          denied=list(result.network_denied_events),audit=result.audit_status,
                          report_status=result.report_parse_status,deps=result.resolved_dependencies)
-        check(result.success and not result.measurement_tool_error and not result.oom_killed and
-              result.execution_id==r['execution_id'] and not result.network_denied_events,'stage '+stage)
-        if stage=='dependency_resolution':
+        check(result.execution_id==r['execution_id'],'stage identity')
+        if stage=='dependency_resolution' and result.success:
             dep,=result.resolved_dependencies
             check(dep['name']=='fixture' and dep['sha256']==DEPSHA and dep['filename']==DEP,'resolution')
         if active:
             check(not json.loads((cache/'context').read_bytes())['active'],'stale context')
+        return result
+
+    class Routed:
+        def run_stage(self,stage,target,cfg,offline_mode=False):
+            check(cfg is online and target['target_id']==cell['target_id'],'pipeline binding')
+            return perform(stage,target,offline_mode)
+
+    from stage2_framework.pipeline import run_target_in_environment
+    cell['pipeline']=run_target_in_environment(dict(target,artifact_group='wheel',design_weight=1),
+        online,Routed(),path.name,target['artifact_sha256'],offline_cache_dir=cache/'files')
+    from pipeline_export import validate
+    validate(cell,stages,DEPSHA)
     check(not (root/'audit/unassociated_events.jsonl').exists(),'unassociated events')
     cached=capture(cache/'files'/DEP)
     check(sha(cached)==DEPSHA,'dependency cache')
@@ -212,3 +231,5 @@ if __name__=='__main__':
         for v,image in IMAGES.items():
             cmd('docker','pull','--platform','linux/amd64',image)
             run(temp,wheel,v,image,out)
+        from pipeline_export import export
+        export(temp,out,IMAGES,stages,DEPSHA)

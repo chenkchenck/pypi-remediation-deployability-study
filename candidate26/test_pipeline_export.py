@@ -1,0 +1,26 @@
+import unittest
+from pipeline_export import validate_export
+
+
+class Export(unittest.TestCase):
+    def setUp(self):
+        self.cells={v:dict(target_id=v,pipeline=dict(image_digest=v)) for v in ('3.11','3.12','3.13')}
+        self.rows=[dict(target_id=v,python_version=v,image_digest=v,source_jsonl_sha256='hash',
+                        attempt_count='1',platform_profile='linux-x86_64-glibc-container',
+                        measurement_tool_error='false',network_denied_count='0',install='success',
+                        import_smoke_test='success',end_to_end_verified='success') for v in self.cells]
+
+    def test_control(self):
+        validate_export(self.rows,self.cells,'hash')
+
+    def test_rejections(self):
+        for field,bad in [('attempt_count','2'),('platform_profile','unknown'),('measurement_tool_error','true'),
+                          ('install','failed'),('import_smoke_test','failed'),('network_denied_count','1'),
+                          ('target_id','3.12'),('image_digest','3.13'),('source_jsonl_sha256','changed')]:
+            with self.subTest(field=field),self.assertRaisesRegex(ValueError,'export'):
+                validate_export([dict(self.rows[0],**{field:bad}),*self.rows[1:]],self.cells,'hash')
+
+    def test_coverage(self):
+        for rows in (self.rows[:2],[self.rows[0],*self.rows[:2]]):
+            with self.assertRaisesRegex(ValueError,'coverage'):
+                validate_export(rows,self.cells,'hash')
