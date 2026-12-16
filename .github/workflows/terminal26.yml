@@ -2,7 +2,7 @@ name: Terminal event study
 on:
   push:
     branches: [stage2-terminal-evidence-rc6]
-    paths: ['candidate26/bracket_test.py','candidate26/runtime26.py','candidate26/cell26.py','candidate26/lifetime.py','candidate26/rehearsal.py','.github/workflows/terminal26.yml']
+    paths: ['candidate26/parent_watch.py','candidate26/test_parent_watch.py','candidate26/bracket_test.py','candidate26/runtime26.py','candidate26/cell26.py','candidate26/lifetime.py','candidate26/rehearsal.py','.github/workflows/terminal26.yml']
 permissions:
   contents: read
 jobs:
@@ -13,8 +13,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - run: python3 -B -m unittest discover -s candidate26 -v
       - run: python3 -B candidate26/bracket_test.py
       - run: python3 -B candidate26/rehearsal.py
+      - run: python3 -B candidate26/admission_probe.py
+        env:
+          STAGE2_LEAF_WATCH: synthetic
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -23,4 +27,5 @@ jobs:
           path: |
             ${{ runner.temp }}/terminal
             ${{ runner.temp }}/replay26
+            ${{ runner.temp }}/admission
           if-no-files-found: error
