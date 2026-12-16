@@ -87,3 +87,32 @@ class Leaf(unittest.TestCase):
         self.assertEqual(res['status'],'unavailable')
         self.assertIn('early_at',res)
         self.assertNotIn('metrics',res)
+
+
+class DrainWindow(unittest.TestCase):
+    def observe(self, pending, step):
+        from leaf_watch import capture
+        out={}
+        values=['populated 0','oom 0','max 0',*pending,'0','oom 0','max 0','0','populated 0']
+        with patch('leaf_watch.read',side_effect=values), \
+             patch('leaf_watch.time.monotonic',side_effect=[step*i for i in range(120)]), \
+             patch('leaf_watch.time.sleep') as pause:
+            capture(dict(zip(FILES,range(len(FILES)))),out)
+        self.assertEqual([x['pids'] for x in out['pending']],pending)
+        return out,pause.call_count
+
+    def test_rapid_drain(self):
+        out,pauses=self.observe(['3','2','1'],.000001)
+        self.assertEqual(pauses,0)
+        self.assertEqual(out['status'],'observed_empty')
+
+    def test_count_bound(self):
+        out,pauses=self.observe(['1']*100,.000001)
+        self.assertEqual(pauses,84)
+        self.assertEqual(out['status'],'unresolved_pids')
+        self.assertNotIn('sampled',out)
+
+    def test_time_bound(self):
+        out,pauses=self.observe(['1']*2,.00011)
+        self.assertEqual(pauses,2)
+        self.assertEqual(out['status'],'observed_empty')

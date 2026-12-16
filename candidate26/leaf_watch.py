@@ -39,14 +39,19 @@ def capture(fds,out):
         out['early'][name]=read(fds[name])
     out['early_at']=time.monotonic()
     out['pending']=[]
-    for _ in range(100):
+    # A depopulated leaf can still account the last exiting task. A
+    # scheduler sleep here can outlast kernfs. Give the first few reads
+    # a bounded fast path; never turn a notification into a zero count.
+    for index in range(100):
         value=read(fds['pids.current'])
         if value=='0':
             break
         if not value.isdecimal() or int(value)<=0:
             raise ValueError('invalid pids.current')
-        out['pending'].append(dict(at=time.monotonic(),pids=value))
-        time.sleep(.0002)
+        now=time.monotonic()
+        out['pending'].append(dict(at=now,pids=value))
+        if index>=16 or now-out['early_at']>=.0001:
+            time.sleep(.0002)
     else:
         out['status']='unresolved_pids'
         return
