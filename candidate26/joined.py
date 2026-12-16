@@ -36,6 +36,17 @@ def capture(path):
         return data
 
 
+def verified_cache(directory,sidecar):
+    # The proxy owns its private metadata. Only payloads are input to
+    # the framework's offline_cache_files integrity interface.
+    check({p.name for p in directory.iterdir()}=={DEP,DEP+'.sha256'},'cache inventory')
+    actual=sha(capture(directory/DEP))
+    data=json.loads(base64.b64decode(sidecar,validate=True),object_pairs_hook=report_guard.unique)
+    check(actual==DEPSHA and data==dict(sha256=actual,source_urls=['https://files.pythonhosted.org/'+DEP]),
+          'dependency identity')
+    return {DEP:actual}
+
+
 def audit_bytes(raw,r):
     events=[json.loads(line) for line in raw.splitlines()]
     action='fetched_and_cached' if r['stage']=='dependency_resolution' else 'cache_hit'
@@ -112,6 +123,7 @@ def exercise(temp,root,cell,v,image,ip,net):
         run_id=cell['run_id'],proxy_audit_dir=local/'audit',exec_fn=adapter,execution_id_factory=lambda:r['execution_id'])
     # The frozen pipeline drives calls and transitions. Only the resolution
     # and acquisition stages may use the internal synthetic TLS network.
+    offline_hashes={}
     r=stage=cfg=active=None
     def perform(requested,task,offline_mode):
         nonlocal r,stage,cfg,active
@@ -137,6 +149,10 @@ def exercise(temp,root,cell,v,image,ip,net):
             check(dep['name']=='fixture' and dep['sha256']==DEPSHA and dep['filename']==DEP,'resolution')
         if active:
             check(not json.loads((cache/'context').read_bytes())['active'],'stale context')
+        if stage=='dependency_acquisition' and result.success:
+            cell['sidecar_before_install']=proxy_contract.sidecar(cell['proxy_id'])
+            offline_hashes.update(verified_cache(cache/'files',cell['sidecar_before_install']))
+            cell['offline_hashes']=dict(offline_hashes)
         return result
 
     class Routed:
@@ -146,7 +162,7 @@ def exercise(temp,root,cell,v,image,ip,net):
 
     from stage2_framework.pipeline import run_target_in_environment
     cell['pipeline']=run_target_in_environment(dict(target,artifact_group='wheel',design_weight=1),
-        online,Routed(),path.name,target['artifact_sha256'],offline_cache_dir=cache/'files')
+        online,Routed(),path.name,target['artifact_sha256'],offline_cache_files=offline_hashes)
     from pipeline_export import validate
     validate(cell,stages,DEPSHA)
     check(not (root/'audit/unassociated_events.jsonl').exists(),'unassociated events')
@@ -156,6 +172,8 @@ def exercise(temp,root,cell,v,image,ip,net):
     index,=(cache/'simple').glob('*.cache')
     cell['index_b64']=base64.b64encode(capture(index)).decode()
     cell['sidecar_b64']=proxy_contract.sidecar(cell['proxy_id'])
+    check(cell['sidecar_b64']==cell['sidecar_before_install'] and
+          verified_cache(cache/'files',cell['sidecar_b64'])==offline_hashes,'cache drift')
 
 
 def run(temp,wheel,v,image,out):

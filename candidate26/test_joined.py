@@ -35,3 +35,28 @@ class Joined(unittest.TestCase):
             self.assertEqual(sha(a.read_bytes()),sha(b.read_bytes()))
             with zipfile.ZipFile(a) as z:
                 self.assertIn(b'Requires-Dist: fixture==1',z.read('consumer-1.dist-info/METADATA'))
+
+
+class CacheBoundary(unittest.TestCase):
+    def test_payload_only(self):
+        import base64
+        from unittest.mock import patch
+        from joined import verified_cache
+        raw=b'fixture'
+        h=sha(raw)
+        def meta(url):
+            return base64.b64encode(json.dumps(dict(sha256=h,source_urls=[url])).encode())
+        expected=meta('https://files.pythonhosted.org/'+DEP)
+        with tempfile.TemporaryDirectory() as folder,patch('joined.DEPSHA',h):
+            d=Path(folder)
+            (d/DEP).write_bytes(raw)
+            (d/(DEP+'.sha256')).write_bytes(b'opaque')
+            self.assertEqual(verified_cache(d,expected),{DEP:h})
+            with self.assertRaisesRegex(ValueError,'dependency identity'):
+                verified_cache(d,meta('foreign'))
+            (d/DEP).write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError,'dependency identity'):
+                verified_cache(d,expected)
+            (d/'extra').touch()
+            with self.assertRaisesRegex(ValueError,'cache inventory'):
+                verified_cache(d,expected)
