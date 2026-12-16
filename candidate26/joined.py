@@ -2,7 +2,7 @@
 import base64,hashlib,json,os,tempfile,uuid,zipfile,stat
 from pathlib import Path
 from rehearsal import prepare,IMAGES,check,stages
-from cell26 import execute,scratch,fingerprint,base
+from cell26 import execute,fingerprint,base
 from runtime26 import cmd
 import proxy_contract,report_guard
 from stage_review import review_stage
@@ -184,60 +184,51 @@ def run(temp,wheel,v,image,out):
               commit=os.environ['GITHUB_SHA'],fingerprint=fingerprint,image=image,records=[],
               key=['synthetic-'+uid,v,'linux/amd64'],complete=False)
     check(cell['attempt']=='1' and sha(wheel.read_bytes())==DEPSHA,'fixture identity')
-    try:
-        nid=cell['network_id']=cmd('docker','network','create','--internal',name)
-        with scratch(cell) as root:
-            cache=root/'proxy'
-            audit=root/'audit'
-            cmd('sudo','install','-d','-m','755','-o',str(os.getuid()),cache,root/'inputs')
-            cmd('sudo','install','-d','-m','755','-o','65534','-g','65534',audit,cache/'simple',cache/'files')
-            origin=cache/'fixture'
-            origin.mkdir()
-            (origin/DEP).write_bytes(wheel.read_bytes())
-            cmd('openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=files.pythonhosted.org',
-                '-addext','subjectAltName=DNS:files.pythonhosted.org,DNS:pypi.org',
-                '-keyout',origin/'key','-out',origin/'cert')
-            (origin/'key').chmod(0o644)
-            peer=cell['proxy_id']=cmd('docker','run','-d','--network='+name,'--user=65534:65534','--read-only',
-                '--ipc=none','--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=32','--memory=256m',
-                '--add-host=files.pythonhosted.org:127.0.0.1','--add-host=pypi.org:127.0.0.1',
-                '--env=SSL_CERT_FILE=/origin/cert','-v',str(temp/'release/package/src')+':/src:ro',
-                '-v',str(cache)+':/cache:ro','-v',str(origin)+':/origin:ro',
-                '-v',str(base/'joined_origin.py')+':/origin.py:ro','-v',str(cache/'files')+':/cache/files:rw',
-                '-v',str(cache/'simple')+':/cache/simple:rw','-v',str(audit)+':/audit:rw','-w','/src',
-                image,'python','-B','/origin.py','--cache-dir','/cache','--audit-log','/audit/log',
-                '--context-file','/cache/context')
-            try:
-                proxy_contract.ready(peer)
-                ip=json.loads(cmd('docker','inspect',peer))[0]['NetworkSettings']['Networks'][name]['IPAddress']
-                cell['proxy_ip']=ip
-                check(not list((cache/'files').iterdir()) and not list((cache/'simple').iterdir()),'cold start')
-                exercise(temp,root,cell,v,image,ip,name)
-            finally:
-                try:
-                    cell['proxy_logs']=cmd('docker','logs',peer)
-                    cell['audit_raw']={str(p.relative_to(audit)):base64.b64encode(capture(p)).decode()
-                                       for p in audit.rglob('*.jsonl')}
-                finally:
-                    cmd('docker','rm','-f',peer)
-                    check(not cmd('docker','ps','-aq','--no-trunc','--filter','id='+peer),'residual proxy')
-                    cell['proxy_removed']=True
-                    for r in cell['records']:
-                        if r.get('proxy_id')==peer:r['proxy_removed']=True
+    from network_cell import isolated
+
+    def assess(cell):
         cell['reviews']=[review_stage(r,cell['cleanup']) for r in cell['records']]
         check(all(r['measurement_validity']=='INCONCLUSIVE' for r in cell['reviews']),'measurement anomaly')
         cell['complete']=True
-    except BaseException as exc:
-        cell['failure']=repr(exc)
-        raise
-    finally:
+
+    with isolated(cell,name,out/(v+'.json'),assess) as root:
+        cache=root/'proxy'
+        audit=root/'audit'
+        cmd('sudo','install','-d','-m','755','-o',str(os.getuid()),cache,root/'inputs')
+        cmd('sudo','install','-d','-m','755','-o','65534','-g','65534',audit,cache/'simple',cache/'files')
+        origin=cache/'fixture'
+        origin.mkdir()
+        (origin/DEP).write_bytes(wheel.read_bytes())
+        cmd('openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=files.pythonhosted.org',
+            '-addext','subjectAltName=DNS:files.pythonhosted.org,DNS:pypi.org',
+            '-keyout',origin/'key','-out',origin/'cert')
+        (origin/'key').chmod(0o644)
+        peer=cell['proxy_id']=cmd('docker','run','-d','--network='+name,'--user=65534:65534','--read-only',
+            '--ipc=none','--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=32','--memory=256m',
+            '--add-host=files.pythonhosted.org:127.0.0.1','--add-host=pypi.org:127.0.0.1',
+            '--env=SSL_CERT_FILE=/origin/cert','-v',str(temp/'release/package/src')+':/src:ro',
+            '-v',str(cache)+':/cache:ro','-v',str(origin)+':/origin:ro',
+            '-v',str(base/'joined_origin.py')+':/origin.py:ro','-v',str(cache/'files')+':/cache/files:rw',
+            '-v',str(cache/'simple')+':/cache/simple:rw','-v',str(audit)+':/audit:rw','-w','/src',
+            image,'python','-B','/origin.py','--cache-dir','/cache','--audit-log','/audit/log',
+            '--context-file','/cache/context')
         try:
-            if 'network_id' in cell:
-                cmd('docker','network','rm',cell['network_id'])
-                check(not cmd('docker','network','ls','-q','--filter','id='+cell['network_id']),'residual network')
-                cell['network_removed']=True
+            proxy_contract.ready(peer)
+            ip=json.loads(cmd('docker','inspect',peer))[0]['NetworkSettings']['Networks'][name]['IPAddress']
+            cell['proxy_ip']=ip
+            check(not list((cache/'files').iterdir()) and not list((cache/'simple').iterdir()),'cold start')
+            exercise(temp,root,cell,v,image,ip,name)
         finally:
-            with (out/(v+'.json')).open('x') as stream:json.dump(cell,stream,allow_nan=False)
+            try:
+                cell['proxy_logs']=cmd('docker','logs',peer)
+                cell['audit_raw']={str(p.relative_to(audit)):base64.b64encode(capture(p)).decode()
+                                   for p in audit.rglob('*.jsonl')}
+            finally:
+                cmd('docker','rm','-f',peer)
+                check(not cmd('docker','ps','-aq','--no-trunc','--filter','id='+peer),'residual proxy')
+                cell['proxy_removed']=True
+                for r in cell['records']:
+                    if r.get('proxy_id')==peer:r['proxy_removed']=True
 
 
 if __name__=='__main__':

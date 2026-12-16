@@ -9,7 +9,7 @@ import sys
 import tempfile
 import uuid
 
-from cell26 import execute,scratch,base,fingerprint,cmd
+from cell26 import execute,base,fingerprint,cmd
 from rehearsal import IMAGES,extract,verify
 from onefile import candidate_overlay,URL,SIZE,SHA256,require
 from proxy_contract import network_name,member,ready
@@ -99,71 +99,67 @@ def run(src,out,version,image,*,pip_client=False):
                     ('onefile.py','stage2_framework/layer_b_proxy.py')})
     require(r['attempt']=='1','fresh run')
     name=network_name(r)
-    r['network_id']=cmd('docker','network','create','--internal',name)
-    try:
-        with scratch(r) as root:
-            cache=root/'proxy'
-            audit=root/'audit'
-            cmd('sudo','install','-d','-m','755','-o',str(os.getuid()),cache)
-            cmd('sudo','install','-d','-m','755','-o','65534','-g','65534',cache/'files',cache/'simple',audit)
-            (cache/'context').write_text(json.dumps(dict(context,active=True)))
-            require(not list((cache/'files').iterdir()) and not list((cache/'simple').iterdir()),'cold start')
-            proxy=r['proxy_id']=cmd('docker','run','-d','--network=bridge','--user=65534:65534',
-                '--read-only','--ipc=none','--cap-drop=ALL','--security-opt=no-new-privileges',
-                '--pids-limit=32','--memory=256m','--memory-swap=256m','--tmpfs=/dev/mqueue:ro,nosuid,nodev,noexec,size=4096',
-                '-v',str(src)+':/src:ro','-v',str(cache)+':/cache:ro',
-                '-v',str(cache/'files')+':/cache/files:rw','-v',str(cache/'simple')+':/cache/simple:rw',
-                '-v',str(audit)+':/audit:rw',image,'python','-I','-S','-B','-c',SERVER)
-            try:
-                cmd('docker','network','connect',name,proxy)
-                ip=r['proxy_ip']=json.loads(cmd('docker','inspect',proxy))[0]['NetworkSettings']['Networks'][name]['IPAddress']
-                r['proxy_before']=snapshot(r,root)
-                (cache/'address.tmp').write_text(ip)
-                (cache/'address.tmp').rename(cache/'address')
-                ready(proxy)
-                if pip_client:
-                    import pipwire
-                    client=pipwire.command(ip)
-                    r['client_mode']='pip-download-hash-v1'
-                else:
-                    client=['python','-I','-S','-B','-c',CLIENT,ip,'/'+URL[8:],SHA256,str(SIZE)]
-                proc=execute(root,r,[image,*client],name,lifetime_image=image)
-                proc.check_returncode()
-                r['proxy_after']=snapshot(r,root)
-                if pip_client:
-                    r['client_sha256']=pipwire.verify(proc.stdout,ip)
-                buf=(cache/'files'/URL.split('/')[-1]).read_bytes()
-                require(len(buf)==SIZE and hashlib.sha256(buf).hexdigest()==SHA256,'cache bytes')
-                r['cache_b64']=base64.b64encode(buf).decode()
-                meta=cmd('docker','exec','--user=65534:65534',proxy,'python','-I','-S','-B','-c',
-                         "import pathlib;print(pathlib.Path('/cache/files/packaging-24.2-py3-none-any.whl.sha256').read_text())")
-                require(json.loads(meta)==dict(sha256=SHA256,source_urls=[URL]),'metadata')
-                r['sidecar']=json.loads(meta)
-            finally:
-                try:
-                    r['proxy_logs']=cmd('docker','logs',proxy)
-                    r['audit']={str(p.relative_to(audit)):base64.b64encode(p.read_bytes()).decode()
-                                for p in audit.rglob('*') if p.is_file() and not p.is_symlink()}
-                finally:
-                    cmd('docker','rm','-f',proxy)
-                    require(not cmd('docker','ps','-aq','--filter','id='+proxy),'proxy removal')
-                    r['proxy_removed']=True
-            require(set(r['audit'])=={'request.json','executions/'+uid+'.jsonl'},'audit set')
-            events=[json.loads(l) for l in base64.b64decode(r['audit']['executions/'+uid+'.jsonl']).splitlines()]
-            actions=['network_denied','fetched_and_cached','cache_hit']
-            if pip_client:
-                actions.append('cache_hit')
-            require([e['action'] for e in events]==actions
-                    and all(all(e[k]==v for k,v in context.items()) for e in events),'event association')
-            require(json.loads(base64.b64decode(r['audit']['request.json']))['complete'] is True,'upstream')
-    finally:
+    from network_cell import isolated
+
+    def assess(record):
+        require(record['state']['ExitCode']==0 and record['state']['OOMKilled'] is False
+                and not any(record['parent_delta'].values()),'unexpected resource event')
+
+    with isolated(r,name,out/(version+'.json'),assess) as root:
+        cache=root/'proxy'
+        audit=root/'audit'
+        cmd('sudo','install','-d','-m','755','-o',str(os.getuid()),cache)
+        cmd('sudo','install','-d','-m','755','-o','65534','-g','65534',cache/'files',cache/'simple',audit)
+        (cache/'context').write_text(json.dumps(dict(context,active=True)))
+        require(not list((cache/'files').iterdir()) and not list((cache/'simple').iterdir()),'cold start')
+        proxy=r['proxy_id']=cmd('docker','run','-d','--network=bridge','--user=65534:65534',
+            '--read-only','--ipc=none','--cap-drop=ALL','--security-opt=no-new-privileges',
+            '--pids-limit=32','--memory=256m','--memory-swap=256m','--tmpfs=/dev/mqueue:ro,nosuid,nodev,noexec,size=4096',
+            '-v',str(src)+':/src:ro','-v',str(cache)+':/cache:ro',
+            '-v',str(cache/'files')+':/cache/files:rw','-v',str(cache/'simple')+':/cache/simple:rw',
+            '-v',str(audit)+':/audit:rw',image,'python','-I','-S','-B','-c',SERVER)
         try:
-            cmd('docker','network','rm',r['network_id'])
-            require(not cmd('docker','network','ls','-q','--filter','id='+r['network_id']),'network removal')
-            r['network_removed']=True
+            cmd('docker','network','connect',name,proxy)
+            ip=r['proxy_ip']=json.loads(cmd('docker','inspect',proxy))[0]['NetworkSettings']['Networks'][name]['IPAddress']
+            r['proxy_before']=snapshot(r,root)
+            (cache/'address.tmp').write_text(ip)
+            (cache/'address.tmp').rename(cache/'address')
+            ready(proxy)
+            if pip_client:
+                import pipwire
+                client=pipwire.command(ip)
+                r['client_mode']='pip-download-hash-v1'
+            else:
+                client=['python','-I','-S','-B','-c',CLIENT,ip,'/'+URL[8:],SHA256,str(SIZE)]
+            proc=execute(root,r,[image,*client],name,lifetime_image=image)
+            proc.check_returncode()
+            r['proxy_after']=snapshot(r,root)
+            if pip_client:
+                r['client_sha256']=pipwire.verify(proc.stdout,ip)
+            buf=(cache/'files'/URL.split('/')[-1]).read_bytes()
+            require(len(buf)==SIZE and hashlib.sha256(buf).hexdigest()==SHA256,'cache bytes')
+            r['cache_b64']=base64.b64encode(buf).decode()
+            meta=cmd('docker','exec','--user=65534:65534',proxy,'python','-I','-S','-B','-c',
+                     "import pathlib;print(pathlib.Path('/cache/files/packaging-24.2-py3-none-any.whl.sha256').read_text())")
+            require(json.loads(meta)==dict(sha256=SHA256,source_urls=[URL]),'metadata')
+            r['sidecar']=json.loads(meta)
         finally:
-            with (out/(version+'.json')).open('x') as stream:
-                json.dump(r,stream,allow_nan=False)
+            try:
+                r['proxy_logs']=cmd('docker','logs',proxy)
+                r['audit']={str(p.relative_to(audit)):base64.b64encode(p.read_bytes()).decode()
+                            for p in audit.rglob('*') if p.is_file() and not p.is_symlink()}
+            finally:
+                cmd('docker','rm','-f',proxy)
+                require(not cmd('docker','ps','-aq','--filter','id='+proxy),'proxy removal')
+                r['proxy_removed']=True
+        require(set(r['audit'])=={'request.json','executions/'+uid+'.jsonl'},'audit set')
+        events=[json.loads(l) for l in base64.b64decode(r['audit']['executions/'+uid+'.jsonl']).splitlines()]
+        actions=['network_denied','fetched_and_cached','cache_hit']
+        if pip_client:
+            actions.append('cache_hit')
+        require([e['action'] for e in events]==actions
+                and all(all(e[k]==v for k,v in context.items()) for e in events),'event association')
+        require(json.loads(base64.b64decode(r['audit']['request.json']))['complete'] is True,'upstream')
 
 
 if __name__=='__main__':
