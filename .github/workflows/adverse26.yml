@@ -1,0 +1,27 @@
+name: Offline synthetic pipeline fault evidence
+on:
+  push:
+    branches: [stage2-terminal-evidence-rc6]
+    paths: ['candidate26/adverse.py','candidate26/test_adverse.py','.github/workflows/adverse26.yml']
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    env:
+      STAGE2_LEAF_WATCH: synthetic
+    steps:
+      - run: test "$GITHUB_RUN_ATTEMPT" = 1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s candidate26 -v
+      - run: python3 -B candidate26/adverse.py
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: adverse-synthetic
+          retention-days: 7
+          path: ${{ runner.temp }}/adverse
+          if-no-files-found: error
