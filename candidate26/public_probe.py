@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sys
 import tempfile
 import uuid
 
@@ -87,7 +88,7 @@ def snapshot(r,root,target=None):
     return result
 
 
-def run(src,out,version,image):
+def run(src,out,version,image,*,pip_client=False):
     uid=uuid.uuid4().hex
     context=dict(execution_id=uid,run_id=os.environ['GITHUB_RUN_ID'],target_id='synthetic-'+uid,
                  python_version=version,stage='dependency_acquisition')
@@ -120,10 +121,17 @@ def run(src,out,version,image):
                 (cache/'address.tmp').write_text(ip)
                 (cache/'address.tmp').rename(cache/'address')
                 ready(proxy)
-                proc=execute(root,r,[image,'python','-I','-S','-B','-c',CLIENT,ip,'/'+URL[8:],SHA256,str(SIZE)],
-                             name,lifetime_image=image)
+                if pip_client:
+                    import pipwire
+                    client=pipwire.command(ip)
+                    r['client_mode']='pip-download-hash-v1'
+                else:
+                    client=['python','-I','-S','-B','-c',CLIENT,ip,'/'+URL[8:],SHA256,str(SIZE)]
+                proc=execute(root,r,[image,*client],name,lifetime_image=image)
                 proc.check_returncode()
                 r['proxy_after']=snapshot(r,root)
+                if pip_client:
+                    r['client_sha256']=pipwire.verify(proc.stdout,ip)
                 buf=(cache/'files'/URL.split('/')[-1]).read_bytes()
                 require(len(buf)==SIZE and hashlib.sha256(buf).hexdigest()==SHA256,'cache bytes')
                 r['cache_b64']=base64.b64encode(buf).decode()
@@ -142,7 +150,10 @@ def run(src,out,version,image):
                     r['proxy_removed']=True
             require(set(r['audit'])=={'request.json','executions/'+uid+'.jsonl'},'audit set')
             events=[json.loads(l) for l in base64.b64decode(r['audit']['executions/'+uid+'.jsonl']).splitlines()]
-            require([e['action'] for e in events]==['network_denied','fetched_and_cached','cache_hit']
+            actions=['network_denied','fetched_and_cached','cache_hit']
+            if pip_client:
+                actions.append('cache_hit')
+            require([e['action'] for e in events]==actions
                     and all(all(e[k]==v for k,v in context.items()) for e in events),'event association')
             require(json.loads(base64.b64decode(r['audit']['request.json']))['complete'] is True,'upstream')
     finally:
@@ -156,6 +167,7 @@ def run(src,out,version,image):
 
 
 if __name__=='__main__':
+    require(sys.argv[1:] in ([],['--pip-download']),'client choice')
     out=Path(os.environ['RUNNER_TEMP'])/'onefile'
     out.mkdir()
     with tempfile.TemporaryDirectory() as d:
@@ -169,4 +181,4 @@ if __name__=='__main__':
         shutil.copyfile(base/'onefile.py',src/'onefile.py')
         for v,image in IMAGES.items():
             cmd('docker','pull','--platform','linux/amd64',image)
-            run(src,out,v,image)
+            run(src,out,v,image,pip_client=sys.argv[1:]==['--pip-download'])
