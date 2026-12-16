@@ -6,12 +6,12 @@ from stage_review import review_stage
 
 class Review(unittest.TestCase):
     def setUp(self):
-        m={'memory.events':'oom 0\noom_kill 0','pids.events':'max 0','pids.current':'1',
+        m={'memory.current':'4096','memory.peak':'8192','memory.events':'oom 0\noom_kill 0','pids.events':'max 0','pids.current':'1',
            'memory.max':'4294967296','memory.swap.max':'0','cpu.max':'200000 100000','pids.max':'128'}
         def snapshot(t,inode):
             return dict(t=t,inode=inode,children=[] if inode==2 else ['docker-a.scope'],counters=dict(m))
         state=dict(Status='exited',Running=False,Pid=0,ExitCode=0,OOMKilled=False,Error='',StartedAt='a',FinishedAt='b')
-        self.r=dict(stage='build_and_installation',execution_id='fixture',samples=[dict(t=1,leaf_inode=3,metrics=dict(m))],
+        self.r=dict(memory_read_order='current_then_peak_v1',stage='build_and_installation',execution_id='fixture',samples=[dict(t=1,leaf_inode=3,metrics=dict(m))],
             parent='slice',container='b',anchor='a',cgroup='/slice/docker-b.scope',leaf_inode=3,
             anchor_before=snapshot(1,2),anchor_after=snapshot(10,2),parent_start=snapshot(2,1),parent_end=snapshot(9,1),
             observed_delta={'memory.events.oom':0,'memory.events.oom_kill':0,'pids.events.max':0},
@@ -98,3 +98,33 @@ class Review(unittest.TestCase):
         out=review_stage(self.r,True)
         self.assertTrue({'ENOSPC','timeout','measurement_tool_error','late_observed_max'}<=set(out['signals']))
         self.assertEqual(out['measurement_validity'],'invalid')
+
+
+    def test_read_sequence(self):
+        from scope26 import read_metrics, METRICS
+        from pathlib import Path
+        from unittest.mock import patch
+        calls=[]
+        def read(path):
+            calls.append(path.name)
+            return '4096' if path.name=='memory.current' else '8192'
+        with patch.object(Path,'read_text',read):
+            data=read_metrics(Path('/fixture'))
+        self.assertEqual(calls[:2],['memory.current','memory.peak'])
+        self.assertEqual(len(set(calls)),len(calls))
+        self.assertEqual(set(data),set(METRICS)|{'memory.swap.max'})
+
+    def test_memory_contradiction(self):
+        from copy import deepcopy
+        for label in ('order','missing','counter_reset','above_peak','parent','syntax'):
+            row=deepcopy(self.r)
+            metrics=row['samples'][0]['metrics']
+            if label=='order':del row['memory_read_order']
+            if label=='missing':del metrics['memory.peak']
+            if label=='counter_reset':metrics['memory.peak']='4096'
+            if label=='above_peak':metrics['memory.current']='12288'
+            if label=='parent':row['parent_end']['counters']['memory.peak']='4096'
+            if label=='syntax':metrics['memory.current']='-1'
+            result=review_stage(row,True)
+            self.assertEqual(result['measurement_validity'],'invalid',label)
+            self.assertIn('evidence_invalid',result['signals'])

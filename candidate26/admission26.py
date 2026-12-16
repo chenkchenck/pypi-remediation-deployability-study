@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 
 from runtime26 import METRICS, cmd, policy, space, deltas
-from scope26 import hierarchy, runtime_contract, sample
+from scope26 import hierarchy, runtime_contract, sample, read_metrics
 import errno
 import os
 
@@ -76,7 +76,8 @@ def admit_process(cid, parent, record, root):
         raise RuntimeError("bootstrap cgroup")
     leaf = Path("/sys/fs/cgroup") / relative[1:]
     inode = leaf.stat().st_ino
-    metrics = {k: (leaf / k).read_text().strip() for k in [*METRICS, "memory.swap.max"]}
+    record['memory_read_order'] = 'current_then_peak_v1'
+    metrics = read_metrics(leaf)
     check_limits(metrics)
     if leaf.stat().st_ino != inode or (leaf / "cgroup.procs").read_text().strip() != str(pid):
         raise RuntimeError("bootstrap changed")

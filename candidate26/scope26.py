@@ -59,10 +59,17 @@ def runtime_contract(info, root, *, stage, network='none', caches=None):
                                  'CapDrop','IpcMode','SecurityOpt','CgroupParent')}
 
 
+def read_metrics(leaf):
+    # Two sequential reads, never an atomic snapshot. Observe the high water
+    # mark after current usage so a concurrent allocation cannot outrun it.
+    order = dict.fromkeys(('memory.current','memory.peak',*METRICS,'memory.swap.max'))
+    return {key:(leaf/key).read_text().strip() for key in order}
+
+
 def sample(leaf, inode, started):
     if leaf.stat().st_ino != inode:
         raise RuntimeError('leaf replaced')
-    metrics = {name:(leaf/name).read_text().strip() for name in [*METRICS,'memory.swap.max']}
+    metrics = read_metrics(leaf)
     if leaf.stat().st_ino != inode:
         raise RuntimeError('leaf replaced')
     if (metrics['memory.max'],metrics['memory.swap.max'],metrics['pids.max'],metrics['cpu.max']) != (

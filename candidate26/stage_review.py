@@ -19,6 +19,24 @@ def digest(obj):
     return hashlib.sha256(encoded).hexdigest()
 
 
+def check_peak(record):
+    require(record['memory_read_order']=='current_then_peak_v1','memory read order')
+    sequence = [record['admission_metrics'],record['before_release']['sample']['metrics']]
+    sequence.extend(row['metrics'] for row in record['samples'])
+    def count_bytes(raw):
+        require(type(raw) is str and raw.isascii() and raw.isdecimal()
+                and str(int(raw))==raw,'memory bytes')
+        return int(raw)
+    previous=0
+    for metrics in sequence:
+        peak=count_bytes(metrics['memory.peak'])
+        require(peak>=previous and peak>=count_bytes(metrics['memory.current']),'leaf peak')
+        previous=peak
+    parent=[count_bytes(record[k]['counters']['memory.peak']) for k in ('parent_start','parent_end')]
+    require(parent[1]>=max(parent[0],previous),'parent peak')
+    # The anchor also contributes to parent usage. Never use it as a leaf measurement.
+
+
 def review_stage(record, cleanup):
     result = postflight(record)
     flags = set(result['signals'])
@@ -34,6 +52,7 @@ def review_stage(record, cleanup):
             require(hashlib.sha256(raw).hexdigest() == record[name+'_sha256'] and
                     raw.decode('utf8') == record[name], 'log_mismatch')
         check_limits(record['admission_metrics'])
+        check_peak(record)
         samples = record['samples']
         for sample in samples:
             metrics=sample['metrics']
@@ -89,7 +108,7 @@ def review_stage(record, cleanup):
         invalid = True
     return dict(result, signals=sorted(flags), event_windows=windows, execution_id=record.get('execution_id'),
                 raw_record_sha256=digest(record), measurement_validity='invalid' if invalid else 'INCONCLUSIVE',
-                rule='admission-diagnostic-v3')
+                rule='admission-diagnostic-v4')
 
 
 def summarize(cell, stages):
