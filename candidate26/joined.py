@@ -142,11 +142,16 @@ def exercise(temp,root,cell,v,image,ip,net):
                      network_id=cell['network_id'],proxy_ip=ip)
         cell['records'].append(r)
         r['requested_offline']=offline_mode
+        import installed_chain
+        if stage=='build_and_installation':
+            installed_chain.capture(cell,root,r,'before')
         result=runner.run_stage(stage,task,cfg,offline_mode=not active)
         r['result']=dict(success=result.success,exit_code=result.exit_code,execution_id=result.execution_id,
                          denied=list(result.network_denied_events),audit=result.audit_status,
                          report_status=result.report_parse_status,deps=result.resolved_dependencies)
         check(result.execution_id==r['execution_id'],'stage identity')
+        if stage in ('build_and_installation','import_smoke_test') and result.success:
+            installed_chain.capture(cell,root,r,'installed' if stage=='build_and_installation' else 'imported')
         if stage=='dependency_resolution' and result.success:
             chain.resolution(r['report'],result.resolved_dependencies,ip)
         if active:
