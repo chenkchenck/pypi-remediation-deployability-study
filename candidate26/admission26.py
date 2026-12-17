@@ -117,7 +117,7 @@ def start(cid, parent, root, record, limit):
     # The CLI remains attached until exit. Docker logs are collected separately.
     with subprocess.Popen(["docker", "start", "-ai", cid], stdin=subprocess.PIPE,
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as attach:
-        watch = wakeup = None
+        watch = wakeup = barrier = None
         try:
             while cmd("docker", "inspect", "-f", "{{.State.Status}}", cid) == "created":
                 if attach.poll() is not None or time.monotonic() - started > 10:
@@ -131,6 +131,8 @@ def start(cid, parent, root, record, limit):
                 watch.start()
                 from pid_signal import Wakeup
                 wakeup = Wakeup(leaf, record)
+                from exit_barrier import ExitBarrier
+                barrier = ExitBarrier(record)
             before_release(leaf, record, started)
             remaining = limit - (time.monotonic() - started)
             if remaining <= 0:
@@ -154,6 +156,10 @@ def start(cid, parent, root, record, limit):
                 if time.monotonic() - started >= limit:
                     record['timeout'] = True
                     cmd('docker','kill',cid)
+                    break
+                # Both the same init process and all leaf tasks must be gone.
+                # No change to the handling of a failed read or a missing sample.
+                if barrier is not None and barrier.drained(record):
                     break
                 try:
                     row = sample(leaf, record['leaf_inode'], started)
@@ -200,8 +206,12 @@ def start(cid, parent, root, record, limit):
                     attach.wait()
             finally:
                 try:
-                    if wakeup is not None:
-                        wakeup.close()
+                    try:
+                        if barrier is not None:
+                            barrier.close()
+                    finally:
+                        if wakeup is not None:
+                            wakeup.close()
                 finally:
                     if watch is not None:
                         watch.finish()
