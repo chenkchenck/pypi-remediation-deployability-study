@@ -1,0 +1,78 @@
+"""Link raw host observations and frozen exports. No production authority."""
+from diagnose import diagnose
+from outcome_guard import STAGES, PLATFORM, projection, review, require
+from stage_review import digest, review_stage
+
+
+def combine(cell, result, source_hash, *, proxy):
+    """Only for the two controlled synthetic paths. Recompute host verdicts."""
+    export = projection(result, source_hash)
+    key = [result['target_id'], result['python_version'], PLATFORM]
+    require(cell['synthetic'] is True and cell['attempt']=='1' and
+            cell['key']==key[:2]+['linux/amd64'] and
+            result['image_digest']==cell['image'].split('@')[1], 'scope or image')
+    ev = result['evidence_manifest']
+    logs = ev['stage_logs']
+    reasons = ev['measurement_tool_error_reasons']
+    require(type(reasons) is list and all(type(x) is str and x.strip() for x in reasons)
+            and bool(reasons) is ev['measurement_tool_error'], 'tool reason disagreement')
+    rows = cell['records']
+    require([r['stage'] for r in rows]==list(STAGES[:len(logs)]), 'host prefix')
+    issues = set()
+    checks = []
+    for r in rows:
+        name = r['stage']
+        log = logs[name]
+        state = r['state']
+        require(all(r[k]==cell[k] for k in ('commit','run_id','attempt','image','fingerprint'))
+                and r['synthetic'] is True and r['target_id']==key[0] and r['python_version']==key[1]
+                and type(state['ExitCode']) is int and state['ExitCode']==log['exit_code']
+                and type(state['OOMKilled']) is bool
+                and all(type(log[k]) is str and log[k]==r[k] for k in ('execution_id','stdout','stderr')),
+                'host log binding')
+        check = review_stage(r,cell['cleanup'])
+        if check['measurement_validity']=='invalid':
+            issues.add('invalid_host_measurement')
+        report = 'not_applicable'
+        if name==STAGES[4]:
+            report = 'ok' if not log['exit_code'] else 'not_expected_on_nonzero_exit'
+        if log['report_parse_status']!=report:
+            issues.add('report_integrity')
+        audit = 'ok' if proxy and name in STAGES[4:6] else 'not_applicable'
+        if log['audit_status']!=audit:
+            issues.add('audit_integrity')
+        checks.append(dict(stage=name,log_sha256=digest(log),host=check))
+    require(type(ev['network_denied_events']) is list, 'denial inventory')
+    if ev['network_denied_events']:
+        issues.add('unexpected_proxy_denial')
+    if reasons:
+        issues.add('measurement_tool_error')
+    if result['failure_category'] in ('infrastructure_error','cache_incomplete'):
+        issues.add(result['failure_category'])
+    diagnosis = diagnose(result,rows[-1]['state']['OOMKilled'])
+    signals = {flag for c in checks for flag in c['host']['signals']}
+    return dict(rule='synthetic-measurement-v1',key=key,cell_sha256=digest(cell),
+                commit=cell['commit'],run_id=cell['run_id'],attempt=cell['attempt'],
+                image=cell['image'],fingerprint=cell['fingerprint'],stages=checks,
+                original_category=diagnosis['original_category'],failure_stage=result['failure_stage'],
+                diagnostic_signals=sorted(signals.union(diagnosis['failure_causes'])),
+                tool_reasons=reasons,issues=sorted(issues),production_eligible=False,
+                build=export['build'],install=export['install'],import_smoke_test=export['import_smoke_test'],
+                measurement_validity='invalid' if issues else 'INCONCLUSIVE', statistical_endpoint=None)
+
+
+def evaluate(cells, source, table, *, proxy):
+    field = 'pipeline' if proxy else 'result'
+    records = {k:c[field] for k,c in cells.items()}
+    report = review(source,table,records)
+    observations = []
+    for k,c in sorted(cells.items()):
+        result = combine(c,records[k],report['source_sha256'],proxy=proxy)
+        require(tuple(result['key'])==k, 'review key')
+        expected = ['measurement_tool_error','report_integrity'] if not proxy and c['mode']=='lost_report' else []
+        require(result['issues']==expected and
+                not set(result['diagnostic_signals'])-{'leaf_terminal_unproven','leaf_read_loss'},
+                'unexpected measurement anomaly')
+        observations.append(result)
+    report['measurement_reviews'] = observations
+    return report

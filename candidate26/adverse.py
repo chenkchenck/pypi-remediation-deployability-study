@@ -169,6 +169,8 @@ def export_cases(temp,dest):
     import sys
     import outcome_guard as g
     from verify import verify
+    from measurement_review import evaluate
+    cells={}
     records={}
     expected_files={}
     for version,image in IMAGES.items():
@@ -185,6 +187,7 @@ def export_cases(temp,dest):
             require(g.encode(audit)==g.encode(dict(review(c),archive_sha256=g.sha(raw))),'audit changed')
             expected_files[stem+'.json']=g.sha(raw)
             expected_files[stem+'.audit.json']=g.sha(side)
+            cells[key]=c
             records[key]=c['result']
     require({p.name for p in dest.iterdir()}==set(expected_files),'cell files')
     release=temp/'release'
@@ -202,7 +205,7 @@ def export_cases(temp,dest):
                          '--results-jsonl',str(src),'--output-csv',str(table)],timeout=30,check=True)
     verify(release)
     require(src.read_bytes()==source,'source drift')
-    report=g.review(source,table.read_bytes(),records)
+    report=evaluate(cells,source,table.read_bytes(),proxy=False)
     for name,expected in expected_files.items():
         require(g.sha((dest/name).read_bytes())==expected,'cell drift')
     # A complete diagnostic inventory says nothing about production eligibility.

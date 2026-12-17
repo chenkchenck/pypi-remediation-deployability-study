@@ -82,6 +82,11 @@ def export(temp,out,images,stages,dep):
     require(sha(src.read_bytes())==source,'jsonl drift')
     with table.open(encoding='utf-8-sig',newline='') as f:
         validate_export(list(csv.DictReader(f,strict=True)),cells,source)
+    from measurement_review import evaluate, PLATFORM
+    indexed={(c['key'][0],v,PLATFORM):c for v,c in cells.items()}
+    report=evaluate(indexed,src.read_bytes(),table.read_bytes(),proxy=True)
+    with (dest/'measurement.json').open('x') as f:
+        json.dump(report,f,sort_keys=True,allow_nan=False)
     with (dest/'status.json').open('x') as f:
         json.dump(dict(scope='synthetic',production_eligible=False,measurement_validity='INCONCLUSIVE',
                        raw=source,table=sha(table.read_bytes())),f)
