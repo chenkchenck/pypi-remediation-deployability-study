@@ -6,7 +6,7 @@ from cell26 import execute,fingerprint,base
 from runtime26 import cmd
 import proxy_contract,report_guard
 import dependency_chain as chain
-import request_window
+import request_window,cache_admission
 from stage_review import review_stage
 
 NET={'dependency_resolution','dependency_acquisition'}
@@ -113,6 +113,8 @@ def exercise(temp,root,cell,v,image,ip,net):
             raw=capture(log)
             r['event_log_b64']=base64.b64encode(raw).decode()
             r['events']=chain.events(raw,r)
+            expected='fresh_verified' if stage=='dependency_resolution' else 'hit_verified'
+            check(all(e['integrity']==expected for e in r['events']),'pre-serve integrity')
             observed=capture(root/'audit/request_windows.jsonl')
             request_window.review(observed,[item for item in cell['records'] if item['stage'] in NET])
             r['window_prefix_sha256']=sha(observed)
@@ -208,7 +210,7 @@ def run(temp,wheel,v,image,out):
         cmd('sudo','install','-d','-m','755','-o',str(os.getuid()),cache,root/'inputs')
         cmd('sudo','install','-d','-m','755','-o','65534','-g','65534',audit,cache/'simple',cache/'files')
         cell['proxy_source']={k:sha((temp/'proxy-src'/k).read_bytes()) for k in
-                              ('stage2_framework/layer_b_proxy.py','request_window.py')}
+                              ('stage2_framework/layer_b_proxy.py','request_window.py','cache_admission.py')}
         origin=cache/'fixture'
         origin.mkdir()
         (origin/DEP).write_bytes(wheel.read_bytes())
@@ -260,6 +262,7 @@ if __name__=='__main__':
         import shutil
         shutil.copytree(temp/'release/package/src',temp/'proxy-src')
         request_window.install(temp/'proxy-src')
+        cache_admission.install(temp/'proxy-src')
         for v,image in IMAGES.items():
             cmd('docker','pull','--platform','linux/amd64',image)
             run(temp,wheel,v,image,out)
