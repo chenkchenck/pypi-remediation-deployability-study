@@ -4,12 +4,23 @@ from runtime26 import deltas
 EVENTS = (("memory.events", "oom"), ("memory.events", "oom_kill"), ("pids.events", "max"))
 
 
+def unsigned(value):
+    if (type(value) is not str or not value.isascii() or not value.isdecimal()
+            or len(value)>20 or str(int(value))!=value or int(value)>=2**64):
+        raise ValueError("kernel counter encoding")
+    return int(value)
+
+
+def fields(raw):
+    rows = [line.split() for line in raw.splitlines()]
+    values = {k:unsigned(v) for k,v in rows}
+    if not values or len(values)!=len(rows):
+        raise ValueError("kernel counter inventory")
+    return values
+
+
 def count(metrics, file, name):
-    pairs = [line.split() for line in metrics[file].splitlines()]
-    values = dict(pairs)
-    if len(values) != len(pairs) or int(values[name]) < 0:
-        raise ValueError("kernel counters")
-    return int(values[name])
+    return fields(metrics[file])[name]
 
 
 def bounds(record):
@@ -36,7 +47,7 @@ def bounds(record):
             raise ValueError("anchor event")
         upper = count(post["counters"],file,name) - count(pre["counters"],file,name)
         lower = count(rows[-1]["metrics"],file,name)
-        if upper < lower or upper != record["parent_delta"][name]:
+        if type(record["parent_delta"][name]) is not int or upper < lower or upper != record["parent_delta"][name]:
             raise ValueError("counter conflict")
         result[name] = {"leaf_last":lower, "parent_increment":upper}
     return {"counts":result,"leaf_terminal":"INCONCLUSIVE",
