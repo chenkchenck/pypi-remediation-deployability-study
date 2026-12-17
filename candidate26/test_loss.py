@@ -13,7 +13,7 @@ class LifecycleLoss(unittest.TestCase):
     def simulate(self,code, *, empty=False,foreign=False,live=False,changed=False,pre_error=None):
         record=self.record=dict(synthetic=True,image='pinned',leaf_inode=22,hierarchy='cg2',
                                 cgroup='/fixture',admitted_at=1)
-        end=dict(Status='exited',Running=False,Pid=0,Error='',StartedAt='a',FinishedAt='b',
+        end=dict(Status='exited',Running=False,Pid=0,Error='',Paused=False,Restarting=False,Dead=False,StartedAt='2026-01-01T00:00:00Z',FinishedAt='2026-01-01T00:00:01Z',
                  ExitCode=0,OOMKilled=False)
         early=dict(end,Running=live,Pid=11 if live else 0,ExitCode=1 if changed else 0)
         def inspect(state,cid):

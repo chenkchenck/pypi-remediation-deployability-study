@@ -85,7 +85,8 @@ def retain_exit(cid,r):
     state=r['state']=info['State']
     r['image_id']=info['Image']
     r['mounts']=info['Mounts']
-    if state['Running'] or state['Pid'] or state['Status']!='exited' or state['Error']:
+    from docker_exit import verified
+    if not verified(state):
         raise RuntimeError('no confirmed exit')
     capture_logs(cid,r)
     r['monitor_status']='confirmed_exit_incomplete_sampling'
@@ -143,7 +144,8 @@ def _execute(root,r,args,network,parent):
         if r.get('log_encoding_error'):
             raise RuntimeError('raw log encoding')
         state=r['state']
-        if state['Running'] or state['Pid'] or state['Error']:raise RuntimeError('runtime state')
+        from docker_exit import match
+        match(info,cid,r)
         return sp.CompletedProcess(args,state['ExitCode'],r['stdout'],r['stderr'])
     finally:
         remove(cid,r)

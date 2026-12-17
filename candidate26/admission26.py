@@ -174,7 +174,8 @@ def start(cid, parent, root, record, limit):
                         raise RuntimeError('lost leaf identity')
                     state=record['state_at_read_loss']=info['State']
                     record['state_observed_at']=time.monotonic()
-                    if state['Running'] or state['Pid']!=0 or state['Status']!='exited' or state['Error']:
+                    from docker_exit import verified
+                    if not verified(state):
                         raise RuntimeError('live or ambiguous monitor loss')
                     break
                 rows.append(dict(row,leaf_inode=record['leaf_inode'],space=space(root),host=space(root.parent)))
@@ -190,13 +191,9 @@ def start(cid, parent, root, record, limit):
                 raise RuntimeError('hierarchy changed')
             record["attach_status"] = attach.wait(timeout=5)
             info = json.loads(cmd("docker", "inspect", cid))[0]
-            if (info["Id"] != cid or info["State"]["Status"] != "exited"
-                    or info["State"]["ExitCode"] != record["attach_status"]):
-                raise RuntimeError("exit mismatch")
+            from docker_exit import match
+            record['attached_exit']=match(info,cid,record)
             record['exit_observed_at']=time.monotonic()
-            prior=record.get('state_at_read_loss')
-            if prior and any(prior[k]!=info['State'][k] for k in ('StartedAt','FinishedAt','ExitCode','OOMKilled')):
-                raise RuntimeError('runtime changed after leaf loss')
             if not rows:
                 raise RuntimeError('missing payload samples')
         finally:

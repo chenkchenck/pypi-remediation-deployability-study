@@ -46,7 +46,10 @@ def review_stage(record, cleanup):
         validate_mount(record['hierarchy'])
         require(record['monitor_status'] == 'sampled_missing_terminal', 'monitor')
         require(record['terminal_events'] == 'INCONCLUSIVE', 'unsupported_terminal')
-        require(record['state']['ExitCode'] == record['attach_status'], 'attach_exit')
+        from docker_exit import verified
+        require(verified(record['state']) and verified(record['attached_exit'])
+                and record['state']==record['attached_exit'] and type(record['attach_status']) is int
+                and record['state']['ExitCode'] == record['attach_status'], 'attach_exit')
         for name in ('stdout', 'stderr'):
             raw = base64.b64decode(record[name+'_b64'], validate=True)
             require(hashlib.sha256(raw).hexdigest() == record[name+'_sha256'] and
@@ -71,7 +74,7 @@ def review_stage(record, cleanup):
             prior = record['state_at_read_loss']
             require(type(record['read_errno']) is int and record['read_errno'] in (2,3,19) and
                     start+times[-1] <= record['read_failed_at'] <= record['state_observed_at'] <= start+record['elapsed']
-                    and prior['Running'] is False and prior['Status'] == 'exited' and prior['Pid'] == 0 and not prior['Error']
+                    and verified(prior) and prior==record['state']
                     and all(prior[k] == record['state'][k] for k in ('StartedAt','FinishedAt','ExitCode','OOMKilled')),
                     'ambiguous_read_loss')
             flags.add('leaf_read_loss')

@@ -10,7 +10,7 @@ class Review(unittest.TestCase):
            'memory.max':'4294967296','memory.swap.max':'0','cpu.max':'200000 100000','pids.max':'128'}
         def snapshot(t,inode):
             return dict(t=t,inode=inode,children=[] if inode==2 else ['docker-a.scope'],counters=dict(m))
-        state=dict(Status='exited',Running=False,Pid=0,ExitCode=0,OOMKilled=False,Error='',StartedAt='a',FinishedAt='b')
+        state=dict(Status='exited',Running=False,Pid=0,ExitCode=0,OOMKilled=False,Error='',Paused=False,Restarting=False,Dead=False,StartedAt='2026-01-01T00:00:00Z',FinishedAt='2026-01-01T00:00:01Z')
         self.r=dict(memory_read_order='current_then_peak_v1',stage='build_and_installation',execution_id='fixture',samples=[dict(t=1,leaf_inode=3,metrics=dict(m))],
             parent='slice',container='b',anchor='a',cgroup='/slice/docker-b.scope',leaf_inode=3,
             anchor_before=snapshot(1,2),anchor_after=snapshot(10,2),parent_start=snapshot(2,1),parent_end=snapshot(9,1),
@@ -19,7 +19,7 @@ class Review(unittest.TestCase):
             monitor_status='sampled_missing_terminal',terminal_events='INCONCLUSIVE',payload_released=True,
             admitted_at=3.5,released_at=3.8,monitor_started_at=3,elapsed=3,exit_observed_at=7,attach_status=0,
             admission_metrics=m,hierarchy='22 1 0:31 / /sys/fs/cgroup rw - cgroup2 cgroup rw',
-            read_errno=19,state_at_read_loss=dict(state),read_failed_at=5,state_observed_at=5.5)
+            read_errno=19,attached_exit=dict(state),state_at_read_loss=dict(state),read_failed_at=5,state_observed_at=5.5)
         self.r.update(admission_probe=True, bootstrap_pid=321, release_requested_at=3.75,
             before_release=dict(status='verified',pid=321,inode=3,started=3.6,finished=3.7,
                                 sample=dict(t=.65,metrics=dict(m))),
@@ -35,6 +35,14 @@ class Review(unittest.TestCase):
         self.assertEqual(result['measurement_validity'],'INCONCLUSIVE')
         self.assertIsNone(result['installation_endpoint'])
         self.assertIsNone(result['import_endpoint'])
+
+    def test_snapshot_disagreement(self):
+        for key in ("attached_exit","state","state_at_read_loss"):
+            with self.subTest(key=key):
+                r=dict(self.r,**{key:dict(self.r[key],Paused=True)})
+                self.assertEqual(review_stage(r,True)["measurement_validity"],"invalid")
+        del self.r["attached_exit"]
+        self.assertEqual(review_stage(self.r,True)["measurement_validity"],"invalid")
 
     def test_conflicts(self):
         for key,bad in [('stdout','changed'),('stderr_b64',''),('terminal_events','PASS'),('monitor_status','failed'),
