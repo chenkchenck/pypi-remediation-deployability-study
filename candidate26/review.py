@@ -35,7 +35,6 @@ def classify(r,events,oom=None):
         d['measurement_validity']='invalid'
     d['failure_cause']='|'.join(flags) or r.get('failure_category') or 'none'
     d['failure_causes']=flags.copy()
-    d['rule_version']='0.2.26-rc2'
     return d
 
 def check_endpoint(r,install):
