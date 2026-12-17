@@ -113,8 +113,15 @@ def launch_observed(cid,parent,root,r,limit):
     cg=Path('/sys/fs/cgroup')/parent/('docker-'+cid+'.scope')
     if cg.exists():raise RuntimeError('preexisting leaf')
     r.update(cgroup='/'+parent+'/'+cg.name,samples=[],terminal_events='INCONCLUSIVE',monitor_status='failed')
+    from docker_exit import match,verified
+    def inspect_scope():
+        info,=json.loads(cmd('docker','inspect',cid))
+        if (info['Id']!=cid or info['Config']['Image']!=r['image']
+                or info['HostConfig']['CgroupParent']!=parent):
+            raise RuntimeError('scope binding')
+        return info
     enforced = False
-    start=time.monotonic()
+    start=r['monitor_started_at']=time.monotonic()
     with sp.Popen(['docker','start',cid],stdout=sp.DEVNULL) as launch:
         waiter=None
         try:
@@ -138,7 +145,13 @@ def launch_observed(cid,parent,root,r,limit):
                     if 'leaf_inode' not in r:
                         time.sleep(.002)
                         continue
-                    r['read_errno']=e.errno
+                    # A later successful docker wait cannot establish that the
+                    # container was already stopped when the sample failed.
+                    r.update(read_errno=e.errno,read_failed_at=time.monotonic())
+                    prior=r['state_at_read_loss']=inspect_scope()['State']
+                    r['state_observed_at']=time.monotonic()
+                    if not verified(prior):
+                        raise RuntimeError('live or ambiguous monitor loss')
                     if launch.wait(timeout=3):raise RuntimeError('start failed')
                     if not waiter:waiter=sp.Popen(['docker','wait',cid],stdout=sp.DEVNULL)
                     if waiter.wait(timeout=3):raise RuntimeError('wait failed')
@@ -157,11 +170,9 @@ def launch_observed(cid,parent,root,r,limit):
                         enforced = True
                 time.sleep(.05 if enforced else .001)
             if waiter is None or waiter.wait(timeout=10):raise RuntimeError('wait missing')
-            info=json.loads(cmd('docker','inspect',cid))[0]
-            state=info['State']
-            if (info['Id']!=cid or info['HostConfig']['CgroupParent']!=parent or state['Running']
-                or state['Pid'] or state['Status']!='exited' or state['Error']):
-                raise RuntimeError('unconfirmed exit')
+            info=inspect_scope()
+            r['exit_observed_at']=time.monotonic()
+            r['waited_exit']=match(info,cid,r)
             rows=r['samples']
             if not enforced:
                 raise RuntimeError('no effective limit sample')

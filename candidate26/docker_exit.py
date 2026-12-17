@@ -26,7 +26,7 @@ def match(info,cid,record):
             or ('attach_status' in record and (type(record['attach_status']) is not int
                 or record['attach_status']!=state['ExitCode']))):
         raise RuntimeError('exit mismatch')
-    for field in ('state_at_read_loss','attached_exit'):
+    for field in ('state_at_read_loss','attached_exit','waited_exit'):
         if field in record:
             prior=record[field]
             if not verified(prior) or prior!=state:
