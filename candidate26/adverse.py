@@ -9,7 +9,8 @@ import uuid
 import zipfile
 
 import report_guard
-from cell26 import execute, fingerprint, scratch
+from cell26 import execute, fingerprint
+import offline_receipt
 from diagnose import diagnose
 from rehearsal import prepare, stages, IMAGES
 from stage_review import digest, require, review_stage
@@ -151,18 +152,17 @@ def probe(path, version, mode, dest):
             return host.run_stage(stage,target,cfg,offline_mode=True)
 
     stem = version+'-'+mode
-    try:
-        with scratch(cell) as root:
-            cell['result'] = run_target_in_environment(target,cfg,Offline(),path.name,target['artifact_sha256'],
-                                                       offline_cache_dir=path.parent)
-    finally:
-        sha = save(dest/(stem+'.json'),cell)
-    diagnostic = review(cell)
-    save(dest/(stem+'.audit.json'),dict(diagnostic,archive_sha256=sha))
-    require(all(c['measurement_validity']=='INCONCLUSIVE' and
-                not set(c['signals'])-{'leaf_terminal_unproven','leaf_read_loss'}
-                for c in diagnostic['stages']), 'unexpected host signals')
-    print(stem, len(rows), diagnostic['measurement_validity'],flush=True)
+    def checked(c):
+        diagnostic = review(c)
+        require(all(x['measurement_validity']=='INCONCLUSIVE' and
+                    not set(x['signals'])-{'leaf_terminal_unproven','leaf_read_loss'}
+                    for x in diagnostic['stages']), 'unexpected host signals')
+        return diagnostic
+
+    with offline_receipt.exercise(cell,dest/(stem+'.json'),checked) as root:
+        cell['result'] = run_target_in_environment(target,cfg,Offline(),path.name,target['artifact_sha256'],
+                                                   offline_cache_dir=path.parent)
+    print(stem, len(rows), review(cell)['measurement_validity'],flush=True)
 
 
 def export_cases(temp,dest):
@@ -225,4 +225,7 @@ if __name__=='__main__':
             subprocess.run(["docker","pull","--platform","linux/amd64",IMAGES[v]],check=True)
             for case in CASES:
                 probe(fixture(original,temp/(v+case),case),v,case,dest)
+        paths = [dest/(v+'-'+mode+'.json') for v in IMAGES for mode in CASES]
+        offline_receipt.verify_all(paths)
         export_cases(temp,dest)
+        offline_receipt.verify_all(paths)
