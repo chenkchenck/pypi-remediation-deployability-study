@@ -6,6 +6,7 @@ from cell26 import execute,fingerprint,base
 from runtime26 import cmd
 import proxy_contract,report_guard
 import dependency_chain as chain
+import request_window
 from stage_review import review_stage
 
 NET={'dependency_resolution','dependency_acquisition'}
@@ -112,6 +113,9 @@ def exercise(temp,root,cell,v,image,ip,net):
             raw=capture(log)
             r['event_log_b64']=base64.b64encode(raw).decode()
             r['events']=chain.events(raw,r)
+            observed=capture(root/'audit/request_windows.jsonl')
+            request_window.review(observed,[item for item in cell['records'] if item['stage'] in NET])
+            r['window_prefix_sha256']=sha(observed)
             dest=execution_audit_log_path(local/'audit',r['execution_id'])
             check(dest.stat().st_size==0,'audit collision')
             with dest.open('ab') as f:f.write(raw)
@@ -190,6 +194,10 @@ def run(temp,wheel,v,image,out):
     from network_cell import isolated
 
     def assess(cell):
+        rows=[r for r in cell['records'] if r['stage'] in NET]
+        journal=base64.b64decode(cell['audit_final']['request_windows.jsonl'],validate=True)
+        request_window.review(journal,rows)
+        check(sha(journal)==rows[-1]['window_prefix_sha256'],'late request')
         cell['reviews']=[review_stage(r,cell['cleanup']) for r in cell['records']]
         check(all(r['measurement_validity']=='INCONCLUSIVE' for r in cell['reviews']),'measurement anomaly')
         cell['complete']=True
@@ -199,6 +207,8 @@ def run(temp,wheel,v,image,out):
         audit=root/'audit'
         cmd('sudo','install','-d','-m','755','-o',str(os.getuid()),cache,root/'inputs')
         cmd('sudo','install','-d','-m','755','-o','65534','-g','65534',audit,cache/'simple',cache/'files')
+        cell['proxy_source']={k:sha((temp/'proxy-src'/k).read_bytes()) for k in
+                              ('stage2_framework/layer_b_proxy.py','request_window.py')}
         origin=cache/'fixture'
         origin.mkdir()
         (origin/DEP).write_bytes(wheel.read_bytes())
@@ -212,7 +222,7 @@ def run(temp,wheel,v,image,out):
         peer=cell['proxy_id']=cmd('docker','run','-d','--network='+name,'--user=65534:65534','--read-only',
             '--ipc=none','--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=32','--memory=256m',
             '--add-host=files.pythonhosted.org:127.0.0.1','--add-host=pypi.org:127.0.0.1',
-            '--env=SSL_CERT_FILE=/origin/cert','-v',str(temp/'release/package/src')+':/src:ro',
+            '--env=SSL_CERT_FILE=/origin/cert','-v',str(temp/'proxy-src')+':/src:ro',
             '-v',str(cache)+':/cache:ro','-v',str(origin)+':/origin:ro',
             '-v',str(base/'joined_origin.py')+':/origin.py:ro','-v',str(cache/'files')+':/cache/files:rw',
             '-v',str(cache/'simple')+':/cache/simple:rw','-v',str(audit)+':/audit:rw','-w','/src',
@@ -233,6 +243,10 @@ def run(temp,wheel,v,image,out):
                 cmd('docker','rm','-f',peer)
                 check(not cmd('docker','ps','-aq','--no-trunc','--filter','id='+peer),'residual proxy')
                 cell['proxy_removed']=True
+                final={str(p.relative_to(audit)):base64.b64encode(capture(p)).decode()
+                       for p in audit.rglob('*.jsonl')}
+                cell['audit_final']=final
+                check(final==cell['audit_raw'],'audit changed at shutdown')
                 for r in cell['records']:
                     if r.get('proxy_id')==peer:r['proxy_removed']=True
 
@@ -243,6 +257,9 @@ if __name__=='__main__':
     with tempfile.TemporaryDirectory() as d:
         temp=Path(d)
         wheel=prepare(temp)
+        import shutil
+        shutil.copytree(temp/'release/package/src',temp/'proxy-src')
+        request_window.install(temp/'proxy-src')
         for v,image in IMAGES.items():
             cmd('docker','pull','--platform','linux/amd64',image)
             run(temp,wheel,v,image,out)
