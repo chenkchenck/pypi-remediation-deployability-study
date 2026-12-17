@@ -41,7 +41,16 @@ def combine(cell, result, source_hash, *, proxy):
         audit = 'ok' if proxy and name in STAGES[4:6] else 'not_applicable'
         if log['audit_status']!=audit:
             issues.add('audit_integrity')
-        checks.append(dict(stage=name,log_sha256=digest(log),host=check))
+        # Keep observations at their source stage, even if a later stage failed.
+        # Global proxy events stay at cell level until individually attributed.
+        category = result['failure_category'] if name==result['failure_stage'] else None
+        diagnostic = diagnose(dict(failure_stage=name,failure_category=category,
+            evidence_manifest=dict(stage_logs={name:log})),state['OOMKilled'])
+        diagnostic.pop('failure_stage')  # stage here denotes observation, not failure
+        if {'ENOSPC','runtime_confirmed_oom'}.intersection(diagnostic['failure_causes']):
+            issues.add('invalid_host_measurement')
+        checks.append(dict(stage=name,execution_id=r['execution_id'],log_sha256=digest(log),
+                           diagnostic=diagnostic,host=check))
     require(type(ev['network_denied_events']) is list, 'denial inventory')
     if ev['network_denied_events']:
         issues.add('unexpected_proxy_denial')
@@ -51,7 +60,8 @@ def combine(cell, result, source_hash, *, proxy):
         issues.add(result['failure_category'])
     diagnosis = diagnose(result,rows[-1]['state']['OOMKilled'])
     signals = {flag for c in checks for flag in c['host']['signals']}
-    return dict(rule='synthetic-measurement-v1',key=key,cell_sha256=digest(cell),
+    signals.update(flag for c in checks for flag in c['diagnostic']['failure_causes'])
+    return dict(rule='synthetic-measurement-v2',key=key,cell_sha256=digest(cell),diagnosis=diagnosis,
                 commit=cell['commit'],run_id=cell['run_id'],attempt=cell['attempt'],
                 image=cell['image'],fingerprint=cell['fingerprint'],stages=checks,
                 original_category=diagnosis['original_category'],failure_stage=result['failure_stage'],

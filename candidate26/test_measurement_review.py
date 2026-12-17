@@ -75,3 +75,28 @@ class JointReview(unittest.TestCase):
             self.assertNotIn('runtime_confirmed_oom',signals)
         c['records'][-1]['state']['OOMKilled']=True
         self.assertIn('runtime_confirmed_oom',self.check(c,r)['diagnostic_signals'])
+
+    def test_stage_evidence(self):
+        c,r=case('package_failure')
+        message="Getting requirements to build wheel: finished with status 'done'"
+        c['records'][4]['stdout']=r['evidence_manifest']['stage_logs'][STAGES[4]]['stdout']=message
+        row=c['records'][7]
+        row['stderr']=r['evidence_manifest']['stage_logs'][STAGES[7]]['stderr']='NameResolutionError'
+        result=self.check(c,r)
+        self.assertEqual(result['stages'][4]['diagnostic']['hook_evidence'],'context_only')
+        self.assertEqual(result['stages'][4]['diagnostic']['failure_causes'],[])
+        self.assertEqual(result['stages'][7]['execution_id'],row['execution_id'])
+        self.assertEqual(result['diagnosis']['failure_causes'],['dns_error_observed'])
+        self.assertEqual(result['diagnosis']['rule_version'],'0.2.26-rc6-hook-v2')
+        self.assertIsNone(result['statistical_endpoint'])
+
+    def test_earlier_disk_and_later_import(self):
+        c,r=case('package_failure')
+        c['records'][4]['stderr']=r['evidence_manifest']['stage_logs'][STAGES[4]]['stderr']="ENOSPC: '/tmp/dep'"
+        result=self.check(c,r)
+        self.assertEqual(result['failure_stage'],STAGES[7])
+        self.assertIn('ENOSPC',result['diagnostic_signals'])
+        self.assertEqual(result['stages'][4]['diagnostic']['enospc_paths'],['/tmp/dep'])
+        self.assertNotIn('ENOSPC',result['diagnosis']['failure_causes'])
+        self.assertEqual(result['measurement_validity'],'invalid')
+        self.assertIsNone(result['statistical_endpoint'])
