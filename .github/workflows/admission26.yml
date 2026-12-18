@@ -12,6 +12,7 @@ jobs:
     env:
       STAGE2_LEAF_WATCH: synthetic
     steps:
+      - run: test "$GITHUB_RUN_ATTEMPT" = 1
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false

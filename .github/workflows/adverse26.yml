@@ -2,7 +2,7 @@ name: Offline synthetic pipeline fault evidence
 on:
   push:
     branches: [stage2-terminal-evidence-rc6]
-    paths: ['candidate26/offline_receipt.py','candidate26/test_offline_receipt.py','candidate26/measurement_review.py','candidate26/test_measurement_review.py','candidate26/outcome_guard.py','candidate26/test_outcome_guard.py','candidate26/adverse.py','candidate26/test_adverse.py','.github/workflows/adverse26.yml']
+    paths: ['candidate26/leaf_watch.py','candidate26/offline_receipt.py','candidate26/test_offline_receipt.py','candidate26/measurement_review.py','candidate26/test_measurement_review.py','candidate26/outcome_guard.py','candidate26/test_outcome_guard.py','candidate26/adverse.py','candidate26/test_adverse.py','.github/workflows/adverse26.yml']
 permissions:
   contents: read
 jobs:

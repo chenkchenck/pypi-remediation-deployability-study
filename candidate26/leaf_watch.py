@@ -50,8 +50,13 @@ def capture(fds,out):
             raise ValueError('invalid pids.current')
         now=time.monotonic()
         out['pending'].append(dict(at=now,pids=value))
-        if index>=16 or now-out['early_at']>=.0001:
+        if index>=32 or now-out['early_at']>=.0001:
             time.sleep(.0002)
+        elif index>=16:
+            # Yield after the same 16 immediate retries. Do not request
+            # a fixed 200 us delay during the first 100 us. Even a
+            # zero-delay yield may outlive the leaf; retain that loss.
+            time.sleep(0)
     else:
         out['status']='unresolved_pids'
         return

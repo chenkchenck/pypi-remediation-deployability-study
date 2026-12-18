@@ -116,3 +116,62 @@ class DrainWindow(unittest.TestCase):
         out,pauses=self.observe(['1']*2,.00011)
         self.assertEqual(pauses,2)
         self.assertEqual(out['status'],'observed_empty')
+
+
+class Scheduling(unittest.TestCase):
+    """A deterministic clock reproduces the lost-kernfs window; no real sleeps."""
+
+    def simulate(self, disappear):
+        from leaf_watch import capture
+        out = {}
+        ticks = 0
+        def clock():
+            return ticks / 1_000_000
+        def pause(delay):
+            nonlocal ticks
+            # Model a scheduler turn taking 40 us even with no requested delay.
+            ticks += 40 + round(delay * 1_000_000)
+        def read_file(name):
+            nonlocal ticks
+            ticks += 2
+            if ticks >= disappear:
+                raise OSError(errno.ENODEV, 'gone')
+            if name=='pids.current':
+                return '1' if ticks<60 else '0'
+            return {'memory.events':'oom 1\noom_kill 1','pids.events':'max 1',
+                    'cgroup.events':'populated 0'}[name]
+        with patch('leaf_watch.read', side_effect=read_file), \
+             patch('leaf_watch.time.monotonic',side_effect=clock), \
+             patch('leaf_watch.time.sleep',side_effect=pause):
+            try:
+                capture({k:k for k in FILES},out)
+            except OSError as exc:
+                self.assertEqual(exc.errno,errno.ENODEV)
+        return out
+
+    def test_early_scheduler_turn(self):
+        w=self.simulate(160)
+        self.assertEqual(w.get('status'),'observed_empty')
+        self.assertEqual(len(w['pending']),17)
+        self.assertEqual(w['metrics']['memory.events'],'oom 1\noom_kill 1')
+        self.assertEqual(w['metrics']['pids.events'],'max 1')
+
+    def test_real_loss_still_incomplete(self):
+        w=self.simulate(50)
+        self.assertNotIn('sampled',w)
+        self.assertNotIn('metrics',w)
+        self.assertEqual(w['early']['pids.events'],'max 1')
+
+    def test_backoff_preserves_cpu_and_read_caps(self):
+        from leaf_watch import capture
+        for step,yields in ((.000001,16),(.00011,0)):
+            with self.subTest(step=step):
+                out={}
+                with patch('leaf_watch.read', side_effect=['populated 0','oom 0','max 0']+['1']*100), \
+                     patch('leaf_watch.time.monotonic',side_effect=[step*i for i in range(120)]), \
+                     patch('leaf_watch.time.sleep') as pause:
+                    capture(dict(zip(FILES,range(len(FILES)))),out)
+                self.assertEqual([call.args[0] for call in pause.call_args_list],
+                                 [0]*yields+[.0002]*(100-(16 if yields else 0)-yields))
+                self.assertEqual(out['status'],'unresolved_pids')
+                self.assertEqual(len(out['pending']),100)
