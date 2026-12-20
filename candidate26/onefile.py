@@ -64,11 +64,14 @@ def fetch(log,timeout):
             with http.client.HTTPResponse(tls) as response:
                 response.begin()
                 log['status']=response.status
+                log['content_types']=response.headers.get_all('Content-Type')
+                require(log['content_types']==['application/octet-stream'],'unexpected representation')
                 return checked_body(response)
 
 
 class OnlyFile:
-    def __init__(self,directory):
+    def __init__(self,directory,*,bind=False):
+        self.bind=bind
         self.directory=Path(directory)
         self.lock=threading.Lock()
         self.used=False
@@ -80,10 +83,17 @@ class OnlyFile:
             require(not self.used,'already attempted')
             self.used=True
         log=dict(scope='synthetic-upstream-only',url=URL,started_ns=time.time_ns(),complete=False)
+        if self.bind:
+            from request_window import BOUND
+            window=BOUND.get()
+            window.current()
+            log.update(window.key)
         with (self.directory/'request.json').open('x') as output:
             try:
                 data=fetch(log,timeout)
                 require(len(data)==SIZE and hashlib.sha256(data).hexdigest()==SHA256,'transport digest')
+                if self.bind:
+                    window.current()
                 log.update(complete=True,size=SIZE,sha256=SHA256)
             except Exception as exc:
                 log['error']=type(exc).__name__
@@ -94,12 +104,32 @@ class OnlyFile:
         result=BytesIO(data)
         result.status=200
         result.headers=Message()
-        result.headers['Content-Type']='application/octet-stream'
+        result.headers['Content-Type'],=log['content_types']
+        result.headers['Content-Length']=str(len(data))
+        result.geturl=lambda: URL
         return result
 
 
 def candidate_overlay(source):
-    """Apply only to a disposable copy of hash-verified framework source."""
-    old='    opener = urllib.request.build_opener(_AllowlistedRedirectHandler())'
-    require(source.count(old)==1,'unexpected upstream implementation')
-    return source.replace(old,"    from onefile import OnlyFile\n    opener = OnlyFile('/audit')")
+    """Build the same cache and connection hooks as the closed proxy, then narrow to one URL."""
+    import tempfile
+    import request_window,cache_admission
+    require(hashlib.sha256(source.encode()).hexdigest()==request_window.BASE,'unexpected proxy input')
+    with tempfile.TemporaryDirectory() as d:
+        src=Path(d)
+        proxy=src/'stage2_framework/layer_b_proxy.py'
+        proxy.parent.mkdir()
+        proxy.write_text(source)
+        request_window.install(src)
+        closed=cache_admission.install(src)
+        text=proxy.read_text()
+    original='    PINS = '+repr(closed)+'\n    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}),_AllowlistedRedirectHandler())'
+    require(text.count(original)==1,'proxy contract')
+    pins={URL:dict(group='files',filename=PATH.split('/')[-1],size=SIZE,
+                   sha256=SHA256,type='application/octet-stream')}
+    replacement='    PINS = '+repr(pins)+"\n    from onefile import OnlyFile\n    opener = OnlyFile('/audit',bind=True)"
+    text=text.replace(original,replacement)
+    require('urllib.request.build_opener(' not in text and all(k not in text for k in closed),
+            'residual fixture')
+    compile(text,'bounded-proxy','exec')
+    return text

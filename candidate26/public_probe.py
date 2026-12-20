@@ -1,6 +1,8 @@
 """Approved single-file engineering diagnostic. No package installation or import."""
 import base64
 import hashlib
+import request_window
+from datetime import datetime,timezone
 import json
 import os
 from pathlib import Path
@@ -88,6 +90,35 @@ def snapshot(r,root,target=None):
     return result
 
 
+def review_transfers(r,events):
+    request=json.loads(base64.b64decode(r['audit']['request.json'],validate=True),
+                       object_pairs_hook=request_window.unique)
+    journal=base64.b64decode(r['audit']['request_windows.jsonl'],validate=True)
+    address=r['proxy_during']['client']['address']
+    row=dict(events=events,execution_id=r['execution_id'],context=r['context'],
+             state=r['state'],proxy_during=dict(target=dict(address=address)))
+    request_window.review(journal,[row])
+    require(len({e['event_id'] for e in events})==len(events),'duplicate event')
+    first=events[1]
+    require(first['action']=='fetched_and_cached' and first['integrity']=='fresh_verified'
+            and all(e['action']=='cache_hit' and e['integrity']=='hit_verified' for e in events[2:])
+            and all(e['url']==URL and e['sha256']==SHA256 and e['bytes']==SIZE for e in events[1:]),
+            'transfer integrity')
+    require(request['complete'] is True and request['url']==URL and request['sha256']==SHA256
+            and request['size']==SIZE and request['content_types']==['application/octet-stream']
+            and request['execution_id']==r['execution_id'] and request['client']==address
+            and request['context_sha256']==hashlib.sha256(request_window.canonical(r['context'])).hexdigest()
+            and request['connection']==first['connection'],'upstream binding')
+    opened,=[entry for entry in map(json.loads,journal.splitlines())
+             if entry['connection']==first['connection'] and entry['phase']=='open']
+    def micros(stamp):
+        dt=datetime.fromisoformat(stamp)
+        span=dt-datetime(1970,1,1,tzinfo=timezone.utc)
+        return (span.days*86400+span.seconds)*1000000+span.microseconds
+    require(micros(opened['utc'])<=request['started_ns']//1000<=request['finished_ns']//1000<=micros(first['utc'])
+            and request['started_ns']<request['finished_ns'],'transfer time')
+
+
 def run(src,out,version,image,*,pip_client=False):
     uid=uuid.uuid4().hex
     context=dict(execution_id=uid,run_id=os.environ['GITHUB_RUN_ID'],target_id='synthetic-'+uid,
@@ -96,7 +127,7 @@ def run(src,out,version,image,*,pip_client=False):
            image=image,synthetic=True,admission_probe=True,onefile_probe=True,production_eligible=False,
            fingerprint=fingerprint,source_url=URL,expected=SHA256,expected_bytes=SIZE,
            overlay={name:hashlib.sha256((src/name).read_bytes()).hexdigest() for name in
-                    ('onefile.py','stage2_framework/layer_b_proxy.py')})
+                    ('onefile.py','stage2_framework/layer_b_proxy.py','request_window.py','cache_admission.py')})
     require(r['attempt']=='1','fresh run')
     name=network_name(r)
     from network_cell import isolated
@@ -110,7 +141,8 @@ def run(src,out,version,image,*,pip_client=False):
         audit=root/'audit'
         cmd('sudo','install','-d','-m','755','-o',str(os.getuid()),cache)
         cmd('sudo','install','-d','-m','755','-o','65534','-g','65534',cache/'files',cache/'simple',audit)
-        (cache/'context').write_text(json.dumps(dict(context,active=True)))
+        r['context']=dict(context,active=True,window_start_utc=datetime.now(timezone.utc).isoformat())
+        (cache/'context').write_bytes(request_window.canonical(r['context']))
         require(not list((cache/'files').iterdir()) and not list((cache/'simple').iterdir()),'cold start')
         proxy=r['proxy_id']=cmd('docker','run','-d','--network=bridge','--user=65534:65534',
             '--read-only','--ipc=none','--cap-drop=ALL','--security-opt=no-new-privileges',
@@ -152,14 +184,14 @@ def run(src,out,version,image,*,pip_client=False):
                 cmd('docker','rm','-f',proxy)
                 require(not cmd('docker','ps','-aq','--filter','id='+proxy),'proxy removal')
                 r['proxy_removed']=True
-        require(set(r['audit'])=={'request.json','executions/'+uid+'.jsonl'},'audit set')
+        require(set(r['audit'])=={'request.json','request_windows.jsonl','executions/'+uid+'.jsonl'},'audit set')
         events=[json.loads(l) for l in base64.b64decode(r['audit']['executions/'+uid+'.jsonl']).splitlines()]
         actions=['network_denied','fetched_and_cached','cache_hit']
         if pip_client:
             actions.append('cache_hit')
         require([e['action'] for e in events]==actions
                 and all(all(e[k]==v for k,v in context.items()) for e in events),'event association')
-        require(json.loads(base64.b64decode(r['audit']['request.json']))['complete'] is True,'upstream')
+        review_transfers(r,events)
 
 
 if __name__=='__main__':
@@ -174,7 +206,10 @@ if __name__=='__main__':
         shutil.copytree(release/'package/src',src)
         proxy=src/'stage2_framework/layer_b_proxy.py'
         proxy.write_text(candidate_overlay(proxy.read_text()))
-        shutil.copyfile(base/'onefile.py',src/'onefile.py')
+        for name in ('onefile.py','request_window.py','cache_admission.py'):
+            require(not (src/name).exists(),'overlay collision')
+            shutil.copyfile(base/name,src/name)
+        verify(release)
         for v,image in IMAGES.items():
             cmd('docker','pull','--platform','linux/amd64',image)
             run(src,out,v,image,pip_client=sys.argv[1:]==['--pip-download'])
