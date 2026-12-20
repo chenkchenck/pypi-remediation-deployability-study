@@ -1,4 +1,5 @@
 """Synthetic host handshake. The target command only starts after the host admits it."""
+from contextlib import ExitStack
 import json
 import subprocess
 import time
@@ -117,7 +118,7 @@ def start(cid, parent, root, record, limit):
     # The CLI remains attached until exit. Docker logs are collected separately.
     with subprocess.Popen(["docker", "start", "-ai", cid], stdin=subprocess.PIPE,
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as attach:
-        watch = wakeup = barrier = None
+        watch = wakeup = barrier = reaper = None
         try:
             while cmd("docker", "inspect", "-f", "{{.State.Status}}", cid) == "created":
                 if attach.poll() is not None or time.monotonic() - started > 10:
@@ -133,6 +134,9 @@ def start(cid, parent, root, record, limit):
                 wakeup = Wakeup(leaf, record)
                 from exit_barrier import ExitBarrier
                 barrier = ExitBarrier(record)
+                from reap_watch import ReapWatch
+                reaper = ReapWatch(leaf, record, barrier)
+                reaper.start()
             before_release(leaf, record, started)
             remaining = limit - (time.monotonic() - started)
             if remaining <= 0:
@@ -202,13 +206,12 @@ def start(cid, parent, root, record, limit):
                     attach.kill()
                     attach.wait()
             finally:
-                try:
-                    try:
-                        if barrier is not None:
-                            barrier.close()
-                    finally:
-                        if wakeup is not None:
-                            wakeup.close()
-                finally:
+                with ExitStack() as cleanup:
                     if watch is not None:
-                        watch.finish()
+                        cleanup.callback(watch.finish)
+                    if wakeup is not None:
+                        cleanup.callback(wakeup.close)
+                    if barrier is not None:
+                        cleanup.callback(barrier.close)
+                    if reaper is not None:
+                        cleanup.callback(reaper.finish)
