@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   trial:
-    if: github.run_attempt == 1 && github.event.before == '6a7084ab5bfd9963af35b1d5ceb7fdfaafc38af8'
+    if: github.run_attempt == 1 && github.event.before == 'e94b5eb80eaf390b73daad0e3651cacf69b7d9d4'
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
@@ -23,14 +23,14 @@ jobs:
           echo "$GITHUB_SHA $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT $GITHUB_JOB" > "$out/identity"
           test "$GITHUB_RUN_ATTEMPT" = 1
           cd candidate26/predelete
-          python3 -B -m unittest -v test_snapshot
+          python3 -B -m unittest -v test_snapshot test_order test_lineage
           img=$(python3 -c 'import json; print(json.load(open("../../audit25/images.json"))["3.11"])')
           test "$img" = python@sha256:807598ca5fc229ee3c3df79960185d05138befcd43ebc337d0a0ac3d19612285
           docker pull --platform=linux/amd64 "$img"
           id=$(docker image inspect "$img" --format '{{.Id}}')
           docker image inspect "$img" --format '{{.Id}} {{.RepoDigests}} {{.Os}}/{{.Architecture}}' > "$out/image"
           grep -F "$img" "$out/image" | grep -F linux/amd64
-          sha256sum /usr/bin/runc /usr/bin/dockerd observe trial.py snapshot.py ../admission_probe.py > "$out/pins"
+          sha256sum /usr/bin/containerd-shim-runc-v2 /usr/bin/runc /usr/bin/dockerd observe trial.py snapshot.py journal.py lineage.py ../admission_probe.py > "$out/pins"
           root=$(sudo mktemp -d /var/tmp/stage2XXXXXXXX)
           disk=$(sudo mktemp -d /var/tmp/stage2XXXXXXXX)
           sudo mkdir -m700 "$root/out"
@@ -49,7 +49,7 @@ jobs:
             fi
           }
           trap collect EXIT
-          sudo install -m500 observe trial.py snapshot.py ../admission_probe.py "$root/"
+          sudo install -m500 observe trial.py snapshot.py journal.py lineage.py ../admission_probe.py "$root/"
           docker save "$id" | sudo tee "$disk/image.tar" >/dev/null
           sudo timeout -k 15s 55s env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME="$root" /usr/bin/python3 -IS "$root/trial.py" "$id" "$disk"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

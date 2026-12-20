@@ -1,26 +1,22 @@
 #!/usr/bin/python3 -IS
-"""Fixed private runtime delegate. Observation failure never prevents deletion."""
-import os,sys,time,json,re
+import os,sys,time,re,subprocess
 from pathlib import Path
+entered=time.monotonic_ns()
 base=Path(__file__).resolve().parent
 args=sys.argv[1:]
+binary='/usr/bin/runc'
+if len(args)>=2 and args[-2]=='start' and re.fullmatch('[a-f0-9]{64}',args[-1]):
+    sys.path.insert(0,str(base))
+    try:
+        from journal import persist
+        persist(base/'out'/(args[-1]+'.start'),dict(entered=entered,args=args))
+    except Exception:pass  # missing start rejects release
 if 'delete' in args and re.fullmatch('[a-f0-9]{64}',args[-1]):
-    cid=args[-1]
-    row={'id':cid,'entered':time.monotonic_ns()}
-    try:
-        sys.path.insert(0,str(base))
-        from snapshot import sample
-        expected=(base/'expected').read_text()
-        if cid!=expected:raise ValueError('foreign id')
-        sample(Path('/sys/fs/cgroup')/base.name/cid,row.setdefault('snapshot',{}))
-    except Exception as exc:
-        row.update(error=str(exc),errno=getattr(exc,'errno',None))
-    try:
-        row['delegate_at']=time.monotonic_ns()
-        with (base/'out'/(cid+'-'+str(row['entered'])+'.json')).open('x') as stream:
-            json.dump(row,stream)
-            stream.flush()
-            os.fsync(stream.fileno())
-    except Exception:
-        pass
-os.execv('/usr/bin/runc',['runc',*args])
+    sys.path.insert(0,str(base))
+    try:from journal import record
+    except Exception:pass
+    else:
+        rc=record(base,Path('/sys/fs/cgroup')/base.name/args[-1],args,binary,
+                  lambda:subprocess.call([binary,*args]),entered)
+        sys.exit(rc if rc>=0 else 128-rc)
+os.execv(binary,['runc',*args])

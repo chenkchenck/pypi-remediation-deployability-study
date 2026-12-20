@@ -3,6 +3,8 @@ import os,sys,time,subprocess as sp,json,signal,ast,shutil,tempfile
 from pathlib import Path
 base=Path(__file__).resolve().parent
 sys.path.insert(0,str(base))
+from journal import replay,digest
+from lineage import parent_of
 from snapshot import sample,validate,need,parse
 out=base/'out'
 sock='unix://'+str(base/'d.sock')
@@ -13,6 +15,15 @@ def save(file,obj):
     with (out/file).open('x') as f:json.dump(obj,f)
 def parent_counts(root):
     return {k:parse(k,(root/k).read_text().strip()) for k in ('memory.events','pids.events')}
+def host_pins(cid):
+    start=json.loads((out/(cid+'.start')).read_bytes())
+    args=start['args']
+    need(args[-2:]==['start',cid] and args.count('--root')==1,'runtime start')
+    prefix=args[:-2]
+    root=Path(prefix[prefix.index('--root')+1])
+    need(root.is_absolute() and '..' not in root.parts and root.name=='moby','runtime namespace')
+    return dict(json.loads((out/'host-pins').read_bytes()),prefix=prefix)
+
 def trial(name,script,image):
     if name=='oom':
         free=int(next(x for x in Path('/proc/meminfo').read_text().splitlines() if x.startswith('MemAvailable:')).split()[1])
@@ -42,6 +53,10 @@ def trial(name,script,image):
         need(list(row['limits'].values())==['200000 100000','128','4294967296','0'],'limits')
         row['baseline']=parent_counts(path.parent)
         sample(path,row.setdefault('start',{}))
+        pins=host_pins(cid)
+        parent=row['parent']=parent_of(pid,cid)
+        need(all(parent[k]==pins[k] for k in ('exe','sha')),'unexpected shim')
+        pins['parent']=parent
         row['released']=time.monotonic_ns()
         attach.stdin.write(b'G');attach.stdin.flush()
         if name=='forced_stop':
@@ -52,12 +67,9 @@ def trial(name,script,image):
         state=row['state']=json.loads(cmd('inspect',cid))[0]['State']
         row['checked']=time.monotonic_ns()
         row['end']=parent_counts(path.parent)
-        paths=list(out.glob(cid+'-*.json'))
-        need(len(paths)==1,'delete observer count '+str(len(paths)))
-        event=json.loads(paths[0].read_bytes())
-        need(event['id']==cid and 'error' not in event,'snapshot lost')
+        event,row['journal']=replay(out,cid,row['start']['group'],row['released'],row['checked'],pins)
         final=event['snapshot']
-        need(row['released']<event['entered']<=final['begin']<final['end']<=event['delegate_at']<row['checked'],'order')
+        need(row['released']<event['entered']<=final['begin']<final['end']<row['checked'],'order')
         need(state['Status']=='exited' and state['Pid']==0 and not state['Error'] and
              state['ExitCode']==attach.returncode==(137 if name in ('oom','exit137','forced_stop') else 0)
              and state['OOMKilled'] is (name=='oom'),'runtime')
@@ -85,6 +97,8 @@ def main():
                   if isinstance(n,ast.Assign) and n.targets[0].id=='programs')
     programs['forced_stop']='import time; time.sleep(10)'
     (base/'empty.json').write_text('{}')
+    shim=Path('/usr/bin/containerd-shim-runc-v2').resolve(strict=True)
+    save('host-pins',dict(exe=str(shim),sha=digest(shim),runtime=digest('/usr/bin/runc')))
     daemon=sp.Popen(['dockerd','--config-file='+str(base/'empty.json'),'--host='+sock,
         '--data-root='+str(disk/'data'),'--exec-root='+str(base/'exec'),'--pidfile='+str(base/'daemon.pid'),
         '--bridge=none','--iptables=false','--ip6tables=false','--ip-forward=false','--ip-masq=false',
@@ -113,6 +127,17 @@ def main():
             scope.rmdir()  # Only the empty private parent can be removed.
         save('shutdown.json',dict(status=status,scope_exists=scope.exists()))
         need(status==0,'daemon cleanup')
+        losses=[p.name for p in base.glob('lost-*')]
+        save('losses',losses)
+        need(not losses,'journal loss')
+        expected_ids={json.loads(f.read_bytes())['id'] for f in out.glob('*.json') if f.name!='shutdown.json' and 'journal' in json.loads(f.read_bytes())}
+        need({f.name for f in out.iterdir() if f.is_dir()}==expected_ids,'unbound callbacks')
+        for file in out.glob('*.json'):
+            r=json.loads(file.read_bytes())
+            if 'journal' in r:
+                _,audit=replay(out,r['id'],r['start']['group'],r['released'],r['checked'],
+                               dict(host_pins(r['id']),parent=r['parent']))
+                need(audit==r['journal'],'late callback')
 if __name__=='__main__':
     def stop(*_): raise TimeoutError('bounded trial')
     signal.signal(signal.SIGTERM,stop)
