@@ -35,8 +35,18 @@ class NetworkLifecycle(unittest.TestCase):
             if self.failure==args[2]:
                 raise RuntimeError('docker failure')
             if args[2]=='create':
-                self.assertEqual(args[3:],('--internal',self.name))
+                if self.failure=='lost_ack':raise TimeoutError('missing create response')
+                self.assertEqual(args[3:],('--internal','--label',nc.OWNER+'='+self.cell['volume_guard']['binding']['id'],self.name))
                 return 'b'*64
+            if args[2]=='inspect':
+                self.assertEqual(args[3],self.name if self.failure in ('lost_ack','create') else 'b'*64)
+                if self.failure=='create':
+                    raise RuntimeError('unknown network')
+                key=self.cell['volume_guard']['binding']['id']
+                return json.dumps([dict(Id='b'*64,Name=self.name,Scope='local',Driver='bridge',
+                    Internal=True,Labels={nc.OWNER:'other' if self.failure=='wrong_owner' else key},
+                    Containers={'busy':{}} if self.failure=='live_member' or (self.failure=='late_member' and self.cell.get('entered')) else {})])
+            if args[2]=='rm':self.assertEqual(args[3],'b'*64)
             if args[2]=='ls' and self.failure=='residual':
                 return 'b'*64
             return ''
@@ -51,6 +61,7 @@ class NetworkLifecycle(unittest.TestCase):
             self.assertTrue(r['network_removed'] and r['cleanup'])
             if self.failure=='review':raise RuntimeError('review failed')
         with nc.isolated(self.cell,self.name,self.out,review):
+            self.cell['entered']=True
             if self.failure=='monitor':raise RuntimeError('monitor error')
 
     def blocked(self):
@@ -60,7 +71,7 @@ class NetworkLifecycle(unittest.TestCase):
 
     def test_success(self):
         self.attempt()
-        self.assertEqual(self.commands,['create','rm','ls'])
+        self.assertEqual(self.commands,['create','inspect','inspect','rm','ls'])
         guard=self.cell['volume_guard']
         self.assertEqual(guard['status'],'released')
         folder=nc.directory()
@@ -76,13 +87,14 @@ class NetworkLifecycle(unittest.TestCase):
     def test_early_error(self):
         self.failure='monitor'
         with self.assertRaisesRegex(RuntimeError,'monitor error'):self.attempt()
-        self.assertEqual(self.commands,['create','rm','ls'])
+        self.assertEqual(self.commands,['create','inspect','inspect','rm','ls'])
         self.blocked()
 
     def test_create_error(self):
         self.failure='create'
         with self.assertRaisesRegex(RuntimeError,'docker failure'):self.attempt()
-        self.assertEqual(self.commands,['create'])
+        self.assertEqual(self.commands,['create','inspect'])
+        self.assertIn('unknown network',self.cell['network_recovery_error'])
         self.blocked()
 
     def test_remove_error(self):
@@ -118,3 +130,35 @@ class NetworkLifecycle(unittest.TestCase):
         self.cell['synthetic']=False
         with self.assertRaisesRegex(RuntimeError,'synthetic network'):self.attempt()
         self.assertFalse(self.commands)
+
+    def test_lost_create_ack(self):
+        self.failure='lost_ack'
+        with self.assertRaisesRegex(TimeoutError,'missing create response'):
+            self.attempt()
+        self.assertTrue(self.cell['network_removed'])
+        self.assertEqual(self.commands,['create','inspect','rm','ls'])
+        self.blocked()
+
+    def test_wrong_owner(self):
+        self.failure='wrong_owner'
+        with self.assertRaisesRegex(RuntimeError,'network ownership'):
+            self.attempt()
+        self.assertNotIn('entered',self.cell)
+        self.assertNotIn('rm',self.commands)
+        self.blocked()
+
+    def test_live_member(self):
+        self.failure='live_member'
+        with self.assertRaisesRegex(RuntimeError,'network ownership'):
+            self.attempt()
+        self.assertNotIn('entered',self.cell)
+        self.assertNotIn('rm',self.commands)
+        self.blocked()
+
+    def test_member_at_teardown(self):
+        self.failure='late_member'
+        with self.assertRaisesRegex(RuntimeError,'network ownership'):
+            self.attempt()
+        self.assertTrue(self.cell['entered'])
+        self.assertNotIn('rm',self.commands)
+        self.blocked()

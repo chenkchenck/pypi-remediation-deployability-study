@@ -38,6 +38,32 @@ def capture(record, path):
     save(directory()/(guard['binding']['id']+'.capture.json'),seal)
 
 
+OWNER='org.stage2.synthetic.claim'
+
+
+def owned_empty(name,key,nid):
+    # A timed-out create may still have completed. Never delete by name,
+    # or infer absence from a failed inspect. Pin the random host claim.
+    entry,=json.loads(cmd('docker','network','inspect',nid or name))
+    actual=entry['Id']
+    require(re.fullmatch('[a-f0-9]{64}',actual) and (nid is None or actual==nid)
+            and entry['Name']==name and entry['Scope']=='local'
+            and entry['Driver']=='bridge' and entry['Internal'] is True
+            and entry['Labels'].get(OWNER)==key and entry['Containers']=={},
+            'network ownership')
+    return dict(id=actual,name=name,claim=key,recovered=nid is None,
+                at=time.monotonic(),inspection=entry)
+
+
+def retire(record,name,key,nid=None):
+    proof=record['network_retiring']=owned_empty(name,key,nid)
+    actual=proof['id']
+    cmd('docker','network','rm',actual)
+    require(not cmd('docker','network','ls','-q','--no-trunc','--filter','id='+actual),
+            'residual network')
+    record.update(network_removed=True,network_removed_at=time.monotonic())
+
+
 @contextmanager
 def isolated(record, name, path, review):
     """Only an existing synthetic driver supplies the Docker arguments and review."""
@@ -46,16 +72,24 @@ def isolated(record, name, path, review):
     try:
         with claim(record):
             record['network_requested_at']=time.monotonic()
-            nid=record['network_id']=cmd('docker','network','create','--internal',name)
-            require(re.fullmatch('[a-f0-9]{64}',nid),'network identity')
+            key=record['volume_guard']['binding']['id']
             try:
+                nid=cmd('docker','network','create','--internal','--label',OWNER+'='+key,name)
+                require(re.fullmatch('[a-f0-9]{64}',nid),'network identity')
+                record['network_id']=nid
+            except BaseException:
+                try:
+                    retire(record,name,key)
+                except Exception as exc:
+                    record['network_recovery_error']=repr(exc)
+                # Even confirmed recovery cannot release a failed claim.
+                raise
+            try:
+                record['network_admitted']=owned_empty(name,key,nid)
                 with allocated(record) as root:
                     yield root
             finally:
-                cmd('docker','network','rm',nid)
-                require(not cmd('docker','network','ls','-q','--no-trunc','--filter','id='+nid),
-                        'residual network')
-                record.update(network_removed=True,network_removed_at=time.monotonic())
+                retire(record,name,key,nid)
             review(record)
             capture(record,path)
         guard=record['volume_guard']
