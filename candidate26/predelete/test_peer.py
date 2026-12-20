@@ -1,0 +1,60 @@
+import sys,os,hashlib,subprocess,tempfile,unittest
+from pathlib import Path
+from peer import observe_peer
+
+SERVER="""import socket,sys
+with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as s:
+    s.bind(sys.argv[1])
+    s.listen(8)
+    print('ready',flush=True)
+    sys.stdin.read(1)
+"""
+class Peer(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base=Path(tmp.name).resolve()
+        self.path=self.base/'containerd.sock'
+        self.args=[sys.executable,'-IS','-c',SERVER,str(self.path)]
+        binary=Path(sys.executable).resolve()
+        self.pin=dict(sha=hashlib.sha256(binary.read_bytes()).hexdigest(),exe=str(binary),
+                      argv_sha=hashlib.sha256(b''.join(os.fsencode(x)+b'\0' for x in self.args)).hexdigest())
+        self.trace={}
+        self.child=self.spawn()
+    def spawn(self):
+        p=subprocess.Popen(self.args,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+        self.addCleanup(p.communicate,'X',timeout=3)
+        self.assertEqual(p.stdout.readline(),'ready\n')
+        return p
+    def observe(self):
+        return observe_peer(self.base,self.child,self.pin,os.getuid(),os.getgid(),self.trace)
+    def test_stable(self):
+        with self.observe():pass
+        self.assertEqual(self.trace['before'],self.trace['after'])
+        self.assertFalse(self.trace['production_eligible'])
+    def test_replaced(self):
+        with self.assertRaisesRegex(ValueError,'unexpected peer credentials'):
+            with self.observe():
+                self.path.unlink()
+                self.spawn()
+        self.assertNotIn('end',self.trace)
+    def test_dead(self):
+        with self.assertRaisesRegex(ValueError,'peer ended'):
+            with self.observe():
+                self.child.terminate()
+                self.child.wait(timeout=3)
+    def test_wrong_argv(self):
+        self.pin['argv_sha']='a'*64
+        with self.assertRaisesRegex(ValueError,'process pin'):
+            with self.observe():self.fail()
+    def test_returned_original(self):
+        with self.assertRaisesRegex(ValueError,'socket event'):
+            with self.observe():
+                saved=self.path.rename(self.base/'old')
+                self.spawn()
+                self.path.unlink()
+                saved.rename(self.path)
+    def test_unrelated_output(self):
+        with self.observe():
+            (self.base/'diagnostic').write_text('ok')
+        self.assertIn('end',self.trace)
