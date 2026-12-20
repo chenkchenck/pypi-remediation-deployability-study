@@ -47,12 +47,17 @@ def checked_body(response):
 
 
 # Wire representation of the one pinned file, independent of closed fixtures.
-MEDIA='binary/octet-stream'
+MEDIA='application/octet-stream'
+
+def valid_media(values):
+    # Exactly one header, matching one of the two observed CDN representations.
+    return values in ([MEDIA], ['binary/octet-stream'])
+
 
 
 def check_type(headers,log):
     log['content_types']=headers.get_all('Content-Type')
-    require(log['content_types']==[MEDIA],'unexpected representation')
+    require(valid_media(log['content_types']),'unexpected representation')
 
 
 def fetch(log,timeout):
@@ -112,7 +117,10 @@ class OnlyFile:
         result=BytesIO(data)
         result.status=200
         result.headers=Message()
-        result.headers['Content-Type'],=log['content_types']
+        # The audit retains the original TLS header. Only the verified in-memory
+        # object handed to cache admission uses the canonical binary MIME.
+        require(valid_media(log['content_types']),'unexpected representation')
+        result.headers['Content-Type']=MEDIA
         result.headers['Content-Length']=str(len(data))
         result.geturl=lambda: URL
         return result

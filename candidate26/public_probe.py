@@ -13,7 +13,7 @@ import uuid
 
 from cell26 import execute,base,fingerprint,cmd
 from rehearsal import IMAGES,extract,verify
-from onefile import candidate_overlay,URL,SIZE,SHA256,MEDIA,require
+from onefile import candidate_overlay,URL,SIZE,SHA256,valid_media,require
 from proxy_contract import network_name,member,ready
 
 CLIENT="""import http.client,hashlib,sys
@@ -105,7 +105,7 @@ def review_transfers(r,events):
             and all(e['url']==URL and e['sha256']==SHA256 and e['bytes']==SIZE for e in events[1:]),
             'transfer integrity')
     require(request['complete'] is True and request['url']==URL and request['sha256']==SHA256
-            and request['size']==SIZE and request['content_types']==[MEDIA]
+            and request['size']==SIZE and valid_media(request['content_types'])
             and request['execution_id']==r['execution_id'] and request['client']==address
             and request['context_sha256']==hashlib.sha256(request_window.canonical(r['context'])).hexdigest()
             and request['connection']==first['connection'],'upstream binding')

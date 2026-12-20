@@ -100,14 +100,15 @@ class Bounded(unittest.TestCase):
 
     def test_upstream_media_singleton(self):
         from email.message import Message
-        for values in ([],['binary/octet-stream']*2,['text/html'],['application/octet-stream']):
+        for values in ([],['binary/octet-stream']*2,['text/html'],['application/octet-stream','binary/octet-stream']):
             headers=Message()
             for v in values:
                 headers['Content-Type']=v
             with self.subTest(values=values),self.assertRaisesRegex(ValueError,'unexpected representation'):
                 f.check_type(headers,{})
-        h=Message()
-        h['Content-Type']='binary/octet-stream'
-        log={}
-        f.check_type(h,log)
-        self.assertEqual(log,dict(content_types=['binary/octet-stream']))
+        for value in ('application/octet-stream','binary/octet-stream'):
+            h=Message()
+            h['Content-Type']=value
+            log={}
+            f.check_type(h,log)
+            self.assertEqual(log,dict(content_types=[value]))
