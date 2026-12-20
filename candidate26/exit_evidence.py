@@ -62,6 +62,9 @@ def observations(r):
             keys.update(('early_at','pending'))
             times.append(w['early_at'])
             require(type(w['pending']) is list and len(w['pending']) <= 100, 'pending size')
+            # The hundredth positive read returns unresolved_pids without
+            # another syscall. A later read failure cannot occur on this path.
+            require((len(w['pending']) == 100) == (state == 'unresolved_pids'), 'poll limit')
             for item in w['pending']:
                 require(set(item)=={'pids','at'} and 0 < unsigned(item['pids']) <= 128
                         and item['at'] > times[-1], 'pending pid')

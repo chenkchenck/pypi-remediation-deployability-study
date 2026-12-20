@@ -136,3 +136,22 @@ class Review(unittest.TestCase):
             result=review_stage(row,True)
             self.assertEqual(result['measurement_validity'],'invalid',label)
             self.assertIn('evidence_invalid',result['signals'])
+
+    def test_last_pending_read_must_end_poll(self):
+        self.late()
+        w=self.r['leaf_watch']
+        w['pending']=[dict(at=5.011+i*.0001,pids='1') for i in range(99)]
+        def check(status):
+            out=review_stage(self.r,True)
+            self.assertEqual(out['event_floor']['terminal_read'],status)
+            self.assertIn('late_observed_max',out['signals'])
+            self.assertIsNone(out['installation_endpoint'])
+        check('unavailable')
+        w['pending'].append(dict(at=5.03,pids='1'))
+        self.assertIn('evidence_invalid',review_stage(self.r,True)['signals'])
+        w['status']='unresolved_pids'
+        for k in ('errno','error','failed_at'):
+            del w[k]
+        check('unresolved_pids')
+        w['pending'].pop()
+        self.assertIn('evidence_invalid',review_stage(self.r,True)['signals'])
