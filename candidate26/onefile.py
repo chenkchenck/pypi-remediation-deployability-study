@@ -46,6 +46,15 @@ def checked_body(response):
     return data
 
 
+# Wire representation of the one pinned file, independent of closed fixtures.
+MEDIA='binary/octet-stream'
+
+
+def check_type(headers,log):
+    log['content_types']=headers.get_all('Content-Type')
+    require(log['content_types']==[MEDIA],'unexpected representation')
+
+
 def fetch(log,timeout):
     addresses=public_v4()
     ip=addresses[0]
@@ -64,8 +73,7 @@ def fetch(log,timeout):
             with http.client.HTTPResponse(tls) as response:
                 response.begin()
                 log['status']=response.status
-                log['content_types']=response.headers.get_all('Content-Type')
-                require(log['content_types']==['application/octet-stream'],'unexpected representation')
+                check_type(response.headers,log)
                 return checked_body(response)
 
 
@@ -126,7 +134,7 @@ def candidate_overlay(source):
     original='    PINS = '+repr(closed)+'\n    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}),_AllowlistedRedirectHandler())'
     require(text.count(original)==1,'proxy contract')
     pins={URL:dict(group='files',filename=PATH.split('/')[-1],size=SIZE,
-                   sha256=SHA256,type='application/octet-stream')}
+                   sha256=SHA256,type=MEDIA)}
     replacement='    PINS = '+repr(pins)+"\n    from onefile import OnlyFile\n    opener = OnlyFile('/audit',bind=True)"
     text=text.replace(original,replacement)
     require('urllib.request.build_opener(' not in text and all(k not in text for k in closed),

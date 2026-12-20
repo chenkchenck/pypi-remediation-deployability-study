@@ -73,7 +73,7 @@ class Bounded(unittest.TestCase):
         pin=hashlib.sha256(self.data).hexdigest()
         route='/'+f.URL[8:]
         def fetch(log,timeout):
-            log['content_types']=['application/octet-stream']
+            log['content_types']=['binary/octet-stream']
             return self.data
         def stamp():return datetime.now(timezone.utc).isoformat()
         with patch.multiple(f,SIZE=len(self.data),SHA256=pin),patch.multiple(p,SIZE=len(self.data),SHA256=pin):
@@ -97,3 +97,17 @@ class Bounded(unittest.TestCase):
                 row['audit']['request.json']=base64.b64encode(win.canonical(dict(req,**{k:v})))
                 with self.subTest(field=k),self.assertRaises(ValueError):
                     p.review_transfers(row,events)
+
+    def test_upstream_media_singleton(self):
+        from email.message import Message
+        for values in ([],['binary/octet-stream']*2,['text/html'],['application/octet-stream']):
+            headers=Message()
+            for v in values:
+                headers['Content-Type']=v
+            with self.subTest(values=values),self.assertRaisesRegex(ValueError,'unexpected representation'):
+                f.check_type(headers,{})
+        h=Message()
+        h['Content-Type']='binary/octet-stream'
+        log={}
+        f.check_type(h,log)
+        self.assertEqual(log,dict(content_types=['binary/octet-stream']))
