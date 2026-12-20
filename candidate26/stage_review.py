@@ -114,12 +114,40 @@ def review_stage(record, cleanup):
                 rule='admission-diagnostic-v4')
 
 
+def check_fixture_report(rows, key):
+    """Reparse the admitted offline fixture only. Real targets have a different plan."""
+    from report_guard import LIMIT, decode
+    versions = {'3.11': '24.0', '3.12': '25.0.1', '3.13': '26.2.2'}
+    version = key[1]
+    require(version in versions and key == ['synthetic-fixture', version, 'linux/amd64'], 'fixture key')
+    require([i for i,r in enumerate(rows) if any(k.startswith('report') for k in r)] == [4],
+            'report placement')
+    row = rows[4]
+    require(row['stage'] == 'dependency_resolution' and
+            row['execution_id'] == 'fixture-'+version+'-dependency_resolution', 'resolution identity')
+    fields = {'report_b64','report_directory','report_sha256','report'}
+    require({k for k in row if k.startswith('report')} == fields, 'report inventory')
+    directory = row['report_directory']
+    require(type(directory) is list and len(directory)==2 and
+            all(type(i) is int and i>0 for i in directory), 'report directory')
+    data = base64.b64decode(row['report_b64'], validate=True)
+    require(0<len(data)<LIMIT and hashlib.sha256(data).hexdigest()==row['report_sha256'], 'report digest')
+    target = dict(canonical_name='fixture', canonical_version='1',
+                  artifact_filename='fixture-1-py3-none-any.whl',
+                  artifact_sha256='921c97e25521a06404038c2712fac80266a90e990304ab8b6b83b52e8995dc4a')
+    doc = decode(data,target,version)
+    require(digest(doc)==digest(row['report']), 'parser disagreement')
+    require(doc['pip_version']==versions[version], 'fixture pip')
+    require(len(doc['install'])==1 and doc['install'][0]['is_yanked'] is False, 'fixture closure')
+
+
 def summarize(cell, stages):
     rows = cell['records']
     require(cell['synthetic'] is True and cell['attempt']=='1', 'scope')
     require([r['stage'] for r in rows] == stages and len(stages) == len(set(stages)) == 9, 'stages')
     for key in ('container','execution_id','parent','anchor'):
         require(len({r[key] for r in rows}) == len(rows), 'reused '+key)
+    check_fixture_report(rows, cell['key'])
     previous = 0
     for r in rows:
         require(all(r[k]==cell[k] for k in ('commit','run_id','attempt','image','fingerprint','synthetic'))

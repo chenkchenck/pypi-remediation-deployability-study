@@ -34,6 +34,31 @@ class Report(unittest.TestCase):
         self.assertEqual(self.r['report_sha256'],hashlib.sha256(raw).hexdigest())
         self.assertEqual(base64.b64decode(self.r['report_b64']),raw)
 
+    def test_admitted_summary_binding(self):
+        from stage_review import check_fixture_report
+        self.item.update(is_yanked=False,metadata=dict(name='fixture',version='1'))
+        self.item['download_info'].update(url='file:///mnt/cache/fixture-1-py3-none-any.whl')
+        self.item['download_info']['archive_info']['hashes']['sha256']=(
+            '921c97e25521a06404038c2712fac80266a90e990304ab8b6b83b52e8995dc4a')
+        self.doc['pip_version']='24.0'
+        key=['synthetic-fixture','3.11','linux/amd64']
+        row=dict(stage='dependency_resolution',execution_id='fixture-3.11-dependency_resolution',
+                 report_directory=[1,2],report=self.doc)
+        rows=[{} for _ in range(9)]
+        rows[4]=row
+        def encode():
+            raw=json.dumps(self.doc).encode()
+            row.update(report_b64=base64.b64encode(raw).decode(),report_sha256=hashlib.sha256(raw).hexdigest())
+        encode()
+        check_fixture_report(rows,key)
+        del row['report_b64']
+        with self.assertRaisesRegex(ValueError,'report inventory'):check_fixture_report(rows,key)
+        encode()
+        self.item['metadata']['name']='other'
+        with self.assertRaisesRegex(ValueError,'parser disagreement'):check_fixture_report(rows,key)
+        encode()
+        with self.assertRaisesRegex(ValueError,'requested identity'):check_fixture_report(rows,key)
+
     def test_stale(self):
         self.file.write_text('stale')
         with self.assertRaisesRegex(ValueError,'stale'):before(self.root,{})
