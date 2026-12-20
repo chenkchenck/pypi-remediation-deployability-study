@@ -14,7 +14,7 @@ def process(proc):
     exe=proc/'exe'
     with exe.open('rb') as stream:
         sha=hashlib.file_digest(stream,'sha256').hexdigest()
-    return dict(parent_start=relation(proc),exe=os.readlink(exe),sha=sha,
+    return dict(parent_start=list(relation(proc)),exe=os.readlink(exe),sha=sha,
                 argv_sha=hashlib.sha256((proc/'cmdline').read_bytes()).hexdigest())
 
 @contextmanager

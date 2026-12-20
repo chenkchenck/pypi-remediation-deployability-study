@@ -50,6 +50,12 @@ def record(base,root,args,binary,delegate,entered):
         row.update(slot=slot,before=status(root))
         if slot==1:sample(root,row.setdefault('snapshot',{}))
         row.update(caller=caller(cid),runtime=digest(binary))
+        if slot==2 and args[-3:-1]==['delete','--force']:
+            try:
+                from ancestry import capture
+                row['origin']=capture(cid)
+            except Exception as exc:
+                row['origin_error']=repr(exc)  # never suppress cleanup or infer origin
     except Exception as exc:
         row.update(error=repr(exc),errno=getattr(exc,'errno',None))
     try:persist(path/'entry',row)
