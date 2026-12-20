@@ -6,7 +6,7 @@ import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from parent_watch import observe_parent, verify
+from parent_watch import observe_parent, verify, settle
 
 MOUNT = '134 133 0:24 / /sys/fs/cgroup rw - cgroup2 cgroup2 rw,nsdelegate'
 
@@ -30,7 +30,7 @@ class Parent(unittest.TestCase):
         mock.start()
         self.addCleanup(mock.stop)
 
-    def collect(self):
+    def collect(self, change=None):
         r=self.r
         with observe_parent(self.root,r) as read:
             r.update(admitted_at=time.monotonic(),released_at=time.monotonic())
@@ -40,6 +40,8 @@ class Parent(unittest.TestCase):
             post['counters']['pids.events']='max 1'
             post['t']=time.monotonic()
             r['parent_watch']['after']=read()
+            with patch('parent_watch.time.sleep',side_effect=change):
+                settle(r, read)
             r['anchor_after']=dict(t=time.monotonic())
 
     def test_parent_bound_only(self):
@@ -88,3 +90,39 @@ class Parent(unittest.TestCase):
             with observe_parent(self.root,self.r):raise KeyboardInterrupt()
         self.assertEqual(self.r['parent_watch']['status'],'incomplete')
         self.assertEqual(len(os.listdir('/proc/self/fd')),count)
+
+    def test_reclaimed_does_not_replace_leaf(self):
+        self.collect(lambda delay: (self.root/'cgroup.stat').write_text(self.metrics['cgroup.stat']))
+        w=self.r['parent_watch']
+        self.assertEqual(w['recovery_state'],'parent_reclaimed')
+        self.assertEqual(len(w['recovery']),1)
+        self.assertEqual(verify(self.r)['leaf_terminal'],'INCONCLUSIVE')
+        del w['recovery']
+        with self.assertRaisesRegex(ValueError,'missing recovery'):
+            verify(self.r)
+
+    def test_pending_and_forged_close(self):
+        self.collect()
+        w=self.r['parent_watch']
+        self.assertEqual(w['recovery_state'],'pending')
+        self.assertEqual(len(w['recovery']),6)
+        for path,value,reason in [('start',0,'chronology'),('parent',[1,2],'identity')]:
+            r=copy.deepcopy(self.r)
+            r['parent_watch']['close'][path]=value
+            with self.assertRaisesRegex(ValueError,reason):
+                verify(r)
+        w['recovery_state']='parent_reclaimed'
+        with self.assertRaisesRegex(ValueError,'recovery state'):
+            verify(self.r)
+
+    def test_dirty_start(self):
+        (self.root/'cgroup.stat').write_text('nr_descendants 1\nnr_dying_descendants 1\n')
+        with self.assertRaisesRegex(ValueError,'dirty baseline'):
+            self.collect()
+        self.assertNotIn('released_at', self.r)
+
+    def test_late_counter(self):
+        with self.assertRaisesRegex(ValueError,'parent reading conflict'):
+            self.collect(lambda delay: (self.root/'pids.events').write_text('max 2\n'))
+        self.assertEqual(self.r['parent_watch']['status'],'incomplete')
+        self.assertEqual(self.r['parent_watch']['recovery'][0]['raw']['pids.events'],'max 2\n')

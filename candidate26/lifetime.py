@@ -17,7 +17,7 @@ def bracket(image,r):
         first=r['anchor_before']=snap(leaf)
         pre=r['parent_start']=snap(root)
         if pre['children']!=['docker-'+a+'.scope']:raise RuntimeError('parent membership')
-        from parent_watch import observe_parent
+        from parent_watch import observe_parent, settle
         with observe_parent(root,r) as read_parent:
             try:yield parent
             finally:
@@ -29,6 +29,7 @@ def bracket(image,r):
                     raise RuntimeError('uncertain teardown')
                 observe(leaf,r,'anchor_final')
                 r['parent_watch']['after']=read_parent()
+                settle(r, read_parent)
                 last=r['anchor_after']=snap(leaf)
                 if first['inode']!=last['inode'] or first['children'] or last['children']:
                     raise RuntimeError('anchor identity')
