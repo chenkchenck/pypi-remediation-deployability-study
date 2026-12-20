@@ -22,6 +22,49 @@ def persist(name, data):
         json.dump(data,stream)
         stream.flush()
         os.fsync(stream.fileno())
+    from volume_guard import sync_folder
+    sync_folder(DEST)
+
+
+def probe_cleanup(record,root,cgroups=Path('/sys/fs/cgroup')):
+    # Never infer cleanup from an uninitialized path or unreadable directory.
+    record.update(volume_absent=None,mount_absent=None,residual_scopes=None)
+    def probe(name,read):
+        try:
+            record[name]=read()
+        except OSError as exc:
+            record.setdefault('probe_errors',{})[name]=repr(exc)
+
+    def absent(path):
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            return True
+        return False
+
+    if 'quarantine' in record:
+        probe('volume_absent',lambda:absent(Path(record['quarantine'])))
+    if root is not None:
+        def mount_absent():
+            if absent(root):
+                return True
+            # ismount() can return False on stat failure. An existing
+            # scratch path is not a confirmed clean release in this fixture.
+            return False if os.path.ismount(root) else None
+        probe('mount_absent',mount_absent)
+    if 'parent' in record:
+        parent=cgroups/record['parent']
+        def scopes():
+            try:
+                return sorted(p.name for p in parent.iterdir() if p.name.endswith('.scope'))
+            except FileNotFoundError:
+                # A vanished parent and a missing cgroup mount are distinct.
+                names=os.listdir(cgroups)
+                if 'cgroup.controllers' not in names or parent.name in names:
+                    raise
+                record['parent_absent']=True
+                return []
+        probe('residual_scopes',scopes)
 
 
 def main():
@@ -46,6 +89,7 @@ def main():
 
     for sig in (signal.SIGINT,signal.SIGTERM):
         signal.signal(sig,stop)
+    root=None
     try:
         with scratch(record) as root:
             execute(root,record,[IMAGE,'python','-I','-B','-c',PROGRAM],lifetime_image=IMAGE)
@@ -54,13 +98,9 @@ def main():
         raise
     finally:
         record['end_at']=time.monotonic()
-        record['volume_absent']=not Path(record['quarantine']).exists()
-        record['mount_absent']=not os.path.ismount(root) if 'root' in locals() else None
-        if 'parent' in record:
-            parent=Path('/sys/fs/cgroup')/record['parent']
-            record['residual_scopes']=sorted(p.name for p in parent.glob('*.scope'))
         try:
-            if record.get('cancel_signal'):
+            probe_cleanup(record,root)
+            if record.get('cancel_signal') and 'volume_guard' in record:
                 from volume_guard import claim
                 record['next_claim_blocked'] = False
                 try:
