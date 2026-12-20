@@ -21,7 +21,7 @@ def host_pins(cid):
     need(args[-2:]==['start',cid] and args.count('--root')==1,'runtime start')
     prefix=args[:-2]
     root=Path(prefix[prefix.index('--root')+1])
-    need(root.is_absolute() and '..' not in root.parts and root.name=='moby','runtime namespace')
+    need(root.is_absolute() and '..' not in root.parts and root.name==base.name,'runtime namespace')
     return dict(json.loads((out/'host-pins').read_bytes()),prefix=prefix)
 
 def trial(name,script,image):
@@ -99,7 +99,9 @@ def main():
     (base/'empty.json').write_text('{}')
     shim=Path('/usr/bin/containerd-shim-runc-v2').resolve(strict=True)
     save('host-pins',dict(exe=str(shim),sha=digest(shim),runtime=digest('/usr/bin/runc')))
-    daemon=sp.Popen(['dockerd','--config-file='+str(base/'empty.json'),'--host='+sock,
+    from backend import launch_flags
+    backend_args=launch_flags(base)
+    daemon=sp.Popen(['dockerd',*backend_args,'--config-file='+str(base/'empty.json'),'--host='+sock,
         '--data-root='+str(disk/'data'),'--exec-root='+str(base/'exec'),'--pidfile='+str(base/'daemon.pid'),
         '--bridge=none','--iptables=false','--ip6tables=false','--ip-forward=false','--ip-masq=false',
         '--exec-opt=native.cgroupdriver=cgroupfs','--add-runtime=evidence='+str(base/'observe')],
@@ -115,6 +117,8 @@ def main():
             time.sleep(.1)
         else:raise TimeoutError('private daemon')
         need(info=='cgroupfs 2','driver')
+        from backend import verify_log
+        verify_log((out/'daemon.log').read_text(),base/'containerd.sock')
         cmd('load','-i',str(disk/'image.tar'),timeout=25)
         need(cmd('image','inspect',image,'--format','{{.Id}}')==image,'image')
         for case in ('short','exit137','pids','oom','forced_stop'):
