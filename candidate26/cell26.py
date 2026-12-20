@@ -121,6 +121,11 @@ def _execute(root,r,args,network,parent):
             info=json.loads(cmd('docker','inspect',cid))[0]
             if info['Id']!=cid or info['HostConfig']['CgroupParent']!=parent or info['Config']['Image']!=r['image']:
                 raise RuntimeError('parent binding')
+        if r.get('verify_joined_env') is True:
+            if not parent or not handshake:
+                raise ValueError('joined environment scope')
+            from launch_env import inspect_created
+            r['created_environment']=inspect_created(info,r,cid)
         # Preserve final state even when /proc or the leaf vanished before discovery.
         try:
             if handshake:

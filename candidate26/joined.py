@@ -6,7 +6,7 @@ from cell26 import execute,fingerprint,base
 from runtime26 import cmd
 import proxy_contract,report_guard
 import dependency_chain as chain
-import request_window,cache_admission
+import request_window,cache_admission,launch_env
 from stage_review import review_stage
 
 NET={'dependency_resolution','dependency_acquisition'}
@@ -92,10 +92,7 @@ def exercise(temp,root,cell,v,image,ip,net):
             ctx=json.loads((cache/'context').read_bytes())
             check(ctx['active'] and ctx['execution_id']==r['execution_id'],'context')
             r['context']=ctx
-            selected=[x for x in opts if x.startswith('--env=') and x.split('=',2)[1] in
-                      ('PIP_INDEX_URL','PIP_TRUSTED_HOST','HTTP_PROXY','HTTPS_PROXY','NO_PROXY')]
-            check(len(selected)==5 and '--env=PIP_INDEX_URL='+url+'/simple/' in selected,'proxy args')
-            extra+=selected
+            extra+=launch_env.proxy_options(opts,ip)
         else:
             extra+=['--env=PIP_NO_INDEX=1','--env=PIP_FIND_LINKS=/mnt/offline_cache',
                     '--volume='+str(cache/'files')+':/mnt/offline_cache:ro']
@@ -106,6 +103,7 @@ def exercise(temp,root,cell,v,image,ip,net):
         if stage=='dependency_resolution':
             report_guard.before(root/'report',r)
         proc=execute(root,r,r['launch'],network,lifetime_image=image)
+        check(r['created_environment']['image_id']==r['image_id'],'environment image drift')
         proc.oom_killed=r['state']['OOMKilled']
         if active:
             r['proxy_after']=proxy_contract.inspect(r,root)
@@ -142,7 +140,7 @@ def exercise(temp,root,cell,v,image,ip,net):
         active=stage in NET
         cfg=online if active else offline
         r={k:cell[k] for k in ('run_id','attempt','commit','image','target_id','fingerprint','synthetic')}
-        r.update(stage=stage,python_version=v,admission_probe=True,execution_id=uuid.uuid4().hex)
+        r.update(stage=stage,verify_joined_env=True,python_version=v,admission_probe=True,execution_id=uuid.uuid4().hex)
         if active:
             r.update(isolated_tls_fixture=True,joined_cell=cell['cell_id'],proxy_id=cell['proxy_id'],
                      network_id=cell['network_id'],proxy_ip=ip)
@@ -221,7 +219,7 @@ def run(temp,wheel,v,image,out):
             '-addext','subjectAltName=DNS:files.pythonhosted.org,DNS:pypi.org',
             '-keyout',origin/'key','-out',origin/'cert')
         (origin/'key').chmod(0o644)
-        peer=cell['proxy_id']=cmd('docker','run','-d','--network='+name,'--user=65534:65534','--read-only',
+        peer=cell['proxy_id']=cmd('docker','create','--network='+name,'--user=65534:65534','--read-only',
             '--ipc=none','--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=32','--memory=256m',
             '--add-host=files.pythonhosted.org:127.0.0.1','--add-host=pypi.org:127.0.0.1',
             '--env=SSL_CERT_FILE=/origin/cert','-v',str(temp/'proxy-src')+':/src:ro',
@@ -231,6 +229,9 @@ def run(temp,wheel,v,image,out):
             image,'python','-B','/origin.py','--cache-dir','/cache','--audit-log','/audit/log',
             '--context-file','/cache/context')
         try:
+            created,=json.loads(cmd('docker','inspect',peer))
+            cell['proxy_environment']=launch_env.inspect_created(created,dict(image=image,python_version=v),peer,proxy=True)
+            cmd('docker','start',peer)
             proxy_contract.ready(peer)
             ip=json.loads(cmd('docker','inspect',peer))[0]['NetworkSettings']['Networks'][name]['IPAddress']
             cell['proxy_ip']=ip
