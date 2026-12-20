@@ -1,0 +1,61 @@
+name: One-shot synthetic pre-delete observation
+on:
+  push:
+    branches: [stage2-terminal-evidence-rc6]
+    paths: ['.github/workflows/predelete26.yml']
+permissions:
+  contents: read
+jobs:
+  trial:
+    if: github.run_attempt == 1 && github.event.before == '6a7084ab5bfd9963af35b1d5ceb7fdfaafc38af8'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Isolated mechanism only
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/receipt"
+          mkdir -m700 "$out"
+          echo "$GITHUB_SHA $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT $GITHUB_JOB" > "$out/identity"
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          cd candidate26/predelete
+          python3 -B -m unittest -v test_snapshot
+          img=$(python3 -c 'import json; print(json.load(open("../../audit25/images.json"))["3.11"])')
+          test "$img" = python@sha256:807598ca5fc229ee3c3df79960185d05138befcd43ebc337d0a0ac3d19612285
+          docker pull --platform=linux/amd64 "$img"
+          id=$(docker image inspect "$img" --format '{{.Id}}')
+          docker image inspect "$img" --format '{{.Id}} {{.RepoDigests}} {{.Os}}/{{.Architecture}}' > "$out/image"
+          grep -F "$img" "$out/image" | grep -F linux/amd64
+          sha256sum /usr/bin/runc /usr/bin/dockerd observe trial.py snapshot.py ../admission_probe.py > "$out/pins"
+          root=$(sudo mktemp -d /var/tmp/stage2XXXXXXXX)
+          disk=$(sudo mktemp -d /var/tmp/stage2XXXXXXXX)
+          sudo mkdir -m700 "$root/out"
+          collect() {
+            sudo cp -r "$root/out/." "$out/"
+            sudo chown -R "$(id -u):$(id -g)" "$out"
+            if grep -q '"status": 0' "$out/shutdown.json" && ! grep -F "$disk" /proc/self/mountinfo && ! grep -F "$root" /proc/self/mountinfo; then
+              sudo python3 -I -S -c 'import shutil,sys,re
+          for d in sys.argv[1:]:
+              if not re.fullmatch(r"/(?:run|var/tmp)/stage2[A-Za-z0-9]{8}",d): raise ValueError("scope")
+              shutil.rmtree(d)' "$root" "$disk"
+              echo cleaned > "$out/cleanup"
+            else
+              echo quarantined > "$out/cleanup"
+              exit 1
+            fi
+          }
+          trap collect EXIT
+          sudo install -m500 observe trial.py snapshot.py ../admission_probe.py "$root/"
+          docker save "$id" | sudo tee "$disk/image.tar" >/dev/null
+          sudo timeout -k 15s 55s env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME="$root" /usr/bin/python3 -IS "$root/trial.py" "$id" "$disk"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: synthetic-predelete
+          path: ${{ runner.temp }}/receipt
+          retention-days: 7
+          if-no-files-found: error

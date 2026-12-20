@@ -1,0 +1,75 @@
+"""Unprivileged mechanism check. No production dispatch, daemon or credentials."""
+import os,time,stat,re
+from contextlib import ExitStack
+
+ORDER=('cgroup.events','pids.current','memory.events','pids.events','memory.peak','cpu.stat',
+       'memory.events','pids.events','pids.current','cgroup.events')
+
+def need(ok,msg):
+    if not ok:raise ValueError(msg)
+
+def number(s):
+    need(re.fullmatch('0|[1-9][0-9]{0,19}',s) and int(s)<2**64,'encoding')
+    return int(s)
+
+def parse(name,data):
+    if name in ('memory.peak','pids.current'):return number(data)
+    values={}
+    for line in data.splitlines():
+        k,v=line.split()
+        need(k not in values,'duplicate')
+        values[k]=number(v)
+    required={'memory.events':{'oom','oom_kill','max','low','high'},'pids.events':{'max'},
+              'cpu.stat':{'usage_usec','user_usec','system_usec'},'cgroup.events':{'populated','frozen'}}
+    need(required[name]<=values.keys(),'inventory')
+    return values
+
+def identity(fd):
+    st=os.fstat(fd)
+    return [st.st_dev,st.st_ino]
+
+def sample(root,trace):
+    need(not trace,'preserve trace')
+    with ExitStack() as stack:
+        def opened(name,dir_fd=None,flags=0):
+            fd=os.open(name,os.O_RDONLY|os.O_CLOEXEC|os.O_NOFOLLOW|os.O_NONBLOCK|flags,dir_fd=dir_fd)
+            stack.callback(os.close,fd)
+            return fd
+        parent=opened(root,flags=os.O_DIRECTORY)
+        trace.update(group=identity(parent),entries=[],begin=time.monotonic_ns())
+        for k in ORDER:
+            fd=opened(k,parent)
+            need(stat.S_ISREG(os.fstat(fd).st_mode),'file type')
+            b=os.pread(fd,4096,0)
+            need(0<len(b)<4096 and b.endswith(b'\n'),'short read')
+            trace['entries'].append([k,identity(fd),b[:-1].decode('ascii'),time.monotonic_ns()])
+        trace['end']=time.monotonic_ns()
+
+def validate(start,final,*,last_peak,last_cpu,parent_delta,docker_oom):
+    need(start['group']==final['group'],'group replaced')
+    first={}
+    for trace in (start,final):
+        need(tuple(e[0] for e in trace['entries'])==ORDER,'read order')
+        last=trace['begin']
+        observed={}
+        for name,ident,raw,t in trace['entries']:
+            need(last<=t<=trace['end'],'clock')
+            last=t
+            need(first.setdefault(name,ident)==ident and ident[0]==trace['group'][0],'file replaced')
+            value=parse(name,raw)
+            need(observed.setdefault(name,value)==value,'drift')
+        need(len(set(tuple(i) for i in first.values()))==len(first),'alias')
+        live=int(trace is start)
+        need(observed['cgroup.events']['populated']==observed['pids.current']==live
+             and not observed['cgroup.events']['frozen'],'membership')
+        if live:base=observed
+    need(start['end']<final['begin'],'sequence')
+    need(observed['memory.peak']>=last_peak>=base['memory.peak'] and
+         observed['cpu.stat']['usage_usec']>=last_cpu>=base['cpu.stat']['usage_usec'],'peak or CPU rollback')
+    for name in ('memory.events','pids.events'):
+        need(base[name].keys()==observed[name].keys() and
+             all(v>=base[name][k] for k,v in observed[name].items()),'counter change')
+    for name,k in [('memory.events','oom'),('memory.events','oom_kill'),('pids.events','max')]:
+        need(base[name][k]==0 and type(parent_delta[k]) is int and observed[name][k]==parent_delta[k],'event mismatch')
+    need(docker_oom is (observed['memory.events']['oom_kill']>0),'OOM disagreement')
+    return dict(consistent=True,production_eligible=False,terminal='INCONCLUSIVE')

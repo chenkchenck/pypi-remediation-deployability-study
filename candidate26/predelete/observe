@@ -1,0 +1,26 @@
+#!/usr/bin/python3 -IS
+"""Fixed private runtime delegate. Observation failure never prevents deletion."""
+import os,sys,time,json,re
+from pathlib import Path
+base=Path(__file__).resolve().parent
+args=sys.argv[1:]
+if 'delete' in args and re.fullmatch('[a-f0-9]{64}',args[-1]):
+    cid=args[-1]
+    row={'id':cid,'entered':time.monotonic_ns()}
+    try:
+        sys.path.insert(0,str(base))
+        from snapshot import sample
+        expected=(base/'expected').read_text()
+        if cid!=expected:raise ValueError('foreign id')
+        sample(Path('/sys/fs/cgroup')/base.name/cid,row.setdefault('snapshot',{}))
+    except Exception as exc:
+        row.update(error=str(exc),errno=getattr(exc,'errno',None))
+    try:
+        row['delegate_at']=time.monotonic_ns()
+        with (base/'out'/(cid+'-'+str(row['entered'])+'.json')).open('x') as stream:
+            json.dump(row,stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except Exception:
+        pass
+os.execv('/usr/bin/runc',['runc',*args])
