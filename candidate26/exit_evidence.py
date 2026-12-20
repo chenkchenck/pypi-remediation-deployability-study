@@ -94,6 +94,8 @@ def observations(r):
     require(all(type(t) in (float, int) and math.isfinite(t) and t >= 0 for t in times)
             and times == sorted(times), 'watch chronology')
 
+    from reap_evidence import validate
+    second = validate(r)
     result = {}
     for field, event in EVENTS:
         require(fields(b['sample']['metrics'][field])[event] == 0, 'pre-release event')
@@ -106,6 +108,14 @@ def observations(r):
         require(readings and readings == sorted(readings) and readings[-1] <= high, 'counter order')
         if state == 'observed_empty':
             require(readings[-1] == high, 'parent disagreement')
+        # Read windows may overlap. Do not impose a fictitious ordering.
+        if field in second:
+            other = second[field][event]
+            if r['reap_watch']['status']=='empty_at_reap':
+                require(other == high, 'reap disagreement')
+            if other > readings[-1]:
+                readings.append(other)
+                values.append(('reap',other))
         first = next((p for p,n in values if n), None)
         result[event] = dict(first_positive=first, observed_minimum=readings[-1],
                              unresolved_parent_delta=high-readings[-1],

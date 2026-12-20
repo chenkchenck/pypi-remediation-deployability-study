@@ -25,6 +25,11 @@ class Review(unittest.TestCase):
                                 sample=dict(t=.65,metrics=dict(m))),
             leaf_watch=dict(container='b',execution_id='fixture',leaf_inode=3,initial='populated 1',
                             status='no_notification',armed=3.55))
+        identity=dict(pid=321,leaf_inode=3,container='b',execution_id='fixture')
+        self.r.update(exit_barrier=dict(identity,armed=3.56),
+            reap_watch=dict(identity,initial='populated 1',armed=3.57,status='no_hup',
+                finished=7.5,production_eligible=False,inodes={'memory.events':4,
+                'pids.events':5,'pids.current':6,'cgroup.events':7}))
         for name in ('stdout','stderr'):
             self.r[name]=name
             self.r[name+'_b64']=base64.b64encode(name.encode()).decode()

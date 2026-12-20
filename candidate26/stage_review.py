@@ -84,7 +84,7 @@ def review_stage(record, cleanup):
         require(record.get('admission_probe') is True, 'missing admission')
         evidence = result['event_floor'] = observations(record)
         for key, event_info in evidence['counters'].items():
-            if event_info['first_positive'] in ('early','metrics'):
+            if event_info['first_positive'] in ('early','metrics','reap'):
                 flags.add('late_observed_'+key)
             if event_info['signal'] == 'observed':
                 invalid = True
