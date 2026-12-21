@@ -1,4 +1,5 @@
 """Pipeline evidence for the internal synthetic dependency control only."""
+import base64
 import csv
 import hashlib
 import json
@@ -9,6 +10,31 @@ from stage_review import require
 
 def sha(raw):
     return hashlib.sha256(raw).hexdigest()
+
+
+def verify_resolution(cell):
+    """Only for the joined consumer -> bridge -> fixture synthetic control."""
+    from dependency_chain import TARGET, resolution
+    from report_guard import LIMIT, decode
+    from stage_review import digest
+    rows=cell['records']
+    require([i for i,r in enumerate(rows) if any(k.startswith('report') for k in r)]==[4],
+            'report placement')
+    r=rows[4]
+    fields={'report','report_b64','report_directory','report_sha256'}
+    require(r['stage']=='dependency_resolution' and {k for k in r if k.startswith('report')}==fields,
+            'report inventory')
+    directory=r['report_directory']
+    require(type(directory) is list and len(directory)==2 and
+            all(type(i) is int and i>0 for i in directory),'report directory')
+    target=dict(target_id=cell['target_id'],canonical_name='consumer',canonical_version='1',
+                artifact_filename='consumer-1-py3-none-any.whl',artifact_sha256=TARGET)
+    require(cell['target']==target,'control target')
+    raw=base64.b64decode(r['report_b64'],validate=True)
+    require(0<len(raw)<LIMIT and sha(raw)==r['report_sha256'],'report digest')
+    doc=decode(raw,target,cell['key'][1])
+    require(digest(doc)==digest(r['report']),'parser disagreement')
+    resolution(doc,r['result']['deps'],cell['proxy_ip'])
 
 
 def validate(cell,stages,dep):
@@ -27,7 +53,10 @@ def validate(cell,stages,dep):
     require(evidence['measurement_tool_error'] is False and not evidence['network_denied_events']
             and evidence['layer_c_replay_verified'] is evidence['artifact_sha256_verified_before_install'] is True,
             'evidence')
+    verify_resolution(cell)
     for row in rows:
+        require(all(row.get(k,False) is False for k in
+                    ('measurement_tool_error','audit_integrity_error','monitor_error')), 'measurement failure')
         log=logs[row['stage']]
         require(log['execution_id']==row['execution_id'] and log['exit_code']==row['state']['ExitCode']==0
                 and log['measurement_tool_error'] is False and row['state']['OOMKilled'] is False
@@ -52,6 +81,14 @@ def validate_export(rows,cells,source):
                 and all(row[k]=='success' for k in ('install','import_smoke_test','end_to_end_verified')),'export status')
 
 
+def verify_host_reviews(cell):
+    from stage_review import review_stage, digest
+    derived=[review_stage(r,cell['cleanup']) for r in cell['records']]
+    require(len(derived)==9 and all(r['measurement_validity']=='INCONCLUSIVE' for r in derived),
+            'invalid host evidence')
+    require(digest(derived)==digest(cell['reviews']),'stale host reviews')
+
+
 def export(temp,out,images,stages,dep):
     from verify import verify
     release=temp/'release'
@@ -66,6 +103,7 @@ def export(temp,out,images,stages,dep):
                 and c['proxy_removed'] is True and c['commit']==os.environ['GITHUB_SHA']
                 and c['run_id']==os.environ['GITHUB_RUN_ID'] and len(c['reviews'])==9
                 and all(x['measurement_validity']=='INCONCLUSIVE' for x in c['reviews']),'host status')
+        verify_host_reviews(c)
         cells[v]=c
     src=dest/'synthetic.jsonl'
     table=dest/'synthetic.csv'

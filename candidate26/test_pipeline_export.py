@@ -24,3 +24,16 @@ class Export(unittest.TestCase):
         for rows in (self.rows[:2],[self.rows[0],*self.rows[:2]]):
             with self.assertRaisesRegex(ValueError,'coverage'):
                 validate_export(rows,self.cells,'hash')
+
+class HostReviews(unittest.TestCase):
+    def test_recompute_before_export(self):
+        from unittest.mock import patch
+        from pipeline_export import verify_host_reviews
+        reviews=[dict(measurement_validity='INCONCLUSIVE',execution_id=str(i)) for i in range(9)]
+        cell=dict(records=[dict(r) for r in reviews],reviews=reviews,cleanup=True)
+        with patch('stage_review.review_stage',side_effect=lambda r,cleanup:r):
+            verify_host_reviews(cell)
+            cell['records'][0]['execution_id']='changed'
+            with self.assertRaisesRegex(ValueError,'stale host reviews'):verify_host_reviews(cell)
+            cell['records'][0]['measurement_validity']='invalid'
+            with self.assertRaisesRegex(ValueError,'invalid host evidence'):verify_host_reviews(cell)

@@ -78,7 +78,7 @@ class Dependency(unittest.TestCase):
         (self.root/'simple'/'unexpected').touch()
         with self.assertRaisesRegex(ValueError,'cache inventory'):read()
 
-    def test_graph(self):
+    def graph_fixture(self):
         report={'install':[]}
         deps=[]
         for name,child in chain.GRAPH.items():
@@ -91,6 +91,37 @@ class Dependency(unittest.TestCase):
             url='http://peer:18080/files.pythonhosted.org/'+file
             entry['download_info']=dict(url=url,archive_info=dict(hashes=dict(sha256=chain.PINS[file])))
             deps.append(dict(filename=file,name=name,version='1',kind='runtime',url=url,sha256=chain.PINS[file]))
+        return report,deps
+
+    def test_export_resolution(self):
+        from pipeline_export import verify_resolution,sha
+        report,deps=self.graph_fixture()
+        report.update(version='1',pip_version='24.0',environment=dict(python_version='3.11',
+                      implementation_name='cpython',platform_system='Linux',platform_machine='x86_64'))
+        filename='consumer-1-py3-none-any.whl'
+        consumer=next(item for item in report['install'] if item['requested'])
+        consumer['download_info']=dict(url='file:///mnt/cache/'+filename,
+                                      archive_info=dict(hashes=dict(sha256=chain.TARGET)))
+        target=dict(target_id='case',canonical_name='consumer',canonical_version='1',
+                    artifact_filename=filename,artifact_sha256=chain.TARGET)
+        row=dict(report_directory=[1,2],stage='dependency_resolution',report=report,result=dict(deps=deps))
+        cell=dict(target=target,target_id='case',key=['case','3.11','linux/amd64'],proxy_ip='peer',
+                  records=[{}, {}, {}, {}, row, {}, {}, {}, {}])
+        def encode():
+            raw=json.dumps(report).encode()
+            row.update(report_b64=base64.b64encode(raw).decode(),report_sha256=sha(raw))
+        encode()
+        verify_resolution(cell)
+        del row['report_b64']
+        with self.assertRaisesRegex(ValueError,'report inventory'):verify_resolution(cell)
+        encode()
+        consumer['metadata']['requires_dist']=[]
+        with self.assertRaisesRegex(ValueError,'parser disagreement'):verify_resolution(cell)
+        encode()
+        with self.assertRaisesRegex(ValueError,'graph edge'):verify_resolution(cell)
+
+    def test_graph(self):
+        report,deps=self.graph_fixture()
         chain.resolution(report,deps,'peer')
         for bad in [deps[:1],deps[:1]*2,[*deps[:1],dict(deps[1],url='other')]]:
             with self.assertRaises(ValueError):chain.resolution(report,bad,'peer')
