@@ -8,7 +8,7 @@ from offline_plan import read
 import dependency_chain as chain
 import proxy_contract,report_guard,request_window
 
-PIN='23d2598ff38b94a4669b3c411f6c7a620d978fce02a4c59a853234a98ed1c3b0'
+PINS={'3.11': '23d2598ff38b94a4669b3c411f6c7a620d978fce02a4c59a853234a98ed1c3b0', '3.12': 'f9c2fe076c75facb6d612a131ab3c3c6be64ee728af158f0d1efaa0c5d9c262e', '3.13': 'd5083eca2857988192d670801b220b3bbd9db238cc380d32e932258478ed14dc'}
 IP='172.30.0.2'
 URL='http://'+IP+':18080'
 ENV=['PIP_DISABLE_PIP_VERSION_CHECK=1','PIP_INDEX_URL='+URL+'/simple/','PIP_TRUSTED_HOST='+IP,
@@ -16,9 +16,10 @@ ENV=['PIP_DISABLE_PIP_VERSION_CHECK=1','PIP_INDEX_URL='+URL+'/simple/','PIP_TRUS
 ONLINE=('dependency_resolution','dependency_acquisition')
 
 def load(data,image):
-    need(chain.sha(data)==PIN,'proxy fixture digest')
+    need(chain.sha(data) in PINS.values(),'proxy fixture digest')
     obj=json.loads(data)
-    need(obj['image']==image and list(obj['commands'])==list(ONLINE),'proxy plan')
+    from offline_plan import IMAGES
+    need(obj['image']==image and any(image==IMAGES[v] and chain.sha(data)==pin for v,pin in PINS.items()) and list(obj['commands'])==list(ONLINE),'proxy plan')
     return obj
 
 def isolated(facts):
@@ -157,3 +158,23 @@ def finish(cmd,root,r,proof,fixture,volume):
     r['window_b64']=base64.b64encode(read(root/'audit/request_windows.jsonl')).decode()
     proof.setdefault('events',[]).append({k:r[k] for k in ('events','execution_id','proxy_during','context','state')})
     request_window.review(base64.b64decode(r['window_b64']),proof['events'])
+
+def promote(root,volume):
+    """Copy only the two independently pinned bytes from this cell's acquisition."""
+    folder=root/'offline_cache'
+    need(not any(folder.iterdir()),'stale offline cache')
+    need(volume['downloads']=={'consumer-1-py3-none-any.whl':chain.TARGET,**chain.PINS},'download manifest')
+    need(volume['report_sha']==chain.sha(read(root/'report/pip_report.json')),'report changed')
+    payloads={}
+    for name,pin in chain.PINS.items():
+        cached=read(root/'proxy/files'/name)
+        acquired=read(root/'tmp/deps'/name)
+        need(cached==acquired and chain.sha(acquired)==pin,'cache acquisition mismatch')
+        payloads[name]=acquired
+    for name,raw in payloads.items():
+        path=folder/name
+        with path.open('xb') as f:f.write(raw)
+        path.chmod(0o444)
+        need(read(path)==raw,'offline readback')
+        volume['inputs']['offline_cache/'+name]=chain.sha(raw)
+    volume['handoff']=dict(at=time.monotonic_ns(),pins=chain.PINS)

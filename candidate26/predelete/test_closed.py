@@ -33,3 +33,27 @@ class Closed(unittest.TestCase):
             self.assertEqual(dest.stat().st_mode & 0o777,0o444)
             self.assertEqual(dest.read_bytes(),source.read_bytes())
             with self.assertRaises(FileExistsError):closed.public_script(source,dest)
+
+    def test_closed_flow(self):
+        from dependency_chain import TARGET,PINS,sha
+        from make_plan import build
+        import base64,json
+        self.assertEqual(expected_cases('--closed-nine'),tuple(offline_plan.STAGES[:4])+closed.ONLINE+tuple(offline_plan.STAGES[4:]))
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            files=json.loads(build(root))['files']
+            for d in ('offline_cache','proxy/files','tmp/deps','report'):(root/d).mkdir(parents=True)
+            volume=dict(inputs={},downloads={'consumer-1-py3-none-any.whl':TARGET,**PINS},report_sha=sha(b'test'))
+            (root/'report/pip_report.json').write_bytes(b'test')
+            for name in PINS:
+                for d in ('proxy/files','tmp/deps'):(root/d/name).write_bytes(base64.b64decode(files[name]))
+            chosen=next(iter(PINS))
+            for d in ('tmp/deps','proxy/files'):
+                file=root/d/chosen
+                file.write_bytes(b'changed')
+                with self.assertRaisesRegex(ValueError,'acquisition mismatch'):closed.promote(root,volume)
+                self.assertFalse(any((root/'offline_cache').iterdir()))
+                file.write_bytes(base64.b64decode(files[chosen]))
+            closed.promote(root,volume)
+            self.assertEqual(volume['handoff']['pins'],PINS)
+            with self.assertRaisesRegex(ValueError,'stale'):closed.promote(root,volume)

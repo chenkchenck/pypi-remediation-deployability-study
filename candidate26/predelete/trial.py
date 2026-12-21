@@ -257,7 +257,7 @@ def close_scope(path,parent,counts,anchor=None,image=None):
 
 def exercise(backend_args,child,expected,barrier):
     image=sys.argv[1]
-    need(sys.argv[3:] in (['--anchored-disk'],['--offline-seven'],['--closed-pair']),'fixture mode')
+    need(sys.argv[3:] in (['--anchored-disk'],['--offline-seven'],['--closed-pair'],['--closed-nine']),'fixture mode')
     layout.select(base,driver)
     disk=Path(sys.argv[2])
     programs=next(ast.literal_eval(n.value) for n in ast.parse((base/'admission_probe.py').read_text()).body
@@ -266,19 +266,23 @@ def exercise(backend_args,child,expected,barrier):
     version=os.environ.get('FIXTURE_PYTHON','3.11')
     plan=None
     cases=['short','exit137','pids','oom','forced_stop']
-    if sys.argv[3] in ('--offline-seven','--closed-pair'):
+    if sys.argv[3] in ('--offline-seven','--closed-pair','--closed-nine'):
         from offline_plan import load,STAGES
         plan=load((base/'plan.json').read_bytes(),version)
         programs=plan['commands']
         cases=STAGES
         save('plan',plan)
-    paired=sys.argv[3]=='--closed-pair'
+    paired=sys.argv[3] in ('--closed-pair','--closed-nine')
     if paired:
         import closed
         plan=closed.load((base/'closed.json').read_bytes(),plan['image'])|{'files':plan['files']}
-        cases=closed.ONLINE
-        programs=plan['commands']
-        save('online-commands',programs)
+        save('online-commands',plan['commands'])
+        if sys.argv[3]=='--closed-nine':
+            cases=cases[:4]+list(closed.ONLINE)+cases[4:]
+            programs=programs|plan['commands']
+        else:
+            cases=closed.ONLINE
+            programs=plan['commands']
     (base/'runtime').mkdir(mode=0o700)
     (base/'empty.json').write_text('{}')
     shim=Path('/usr/bin/containerd-shim-runc-v2').resolve(strict=True)
@@ -339,6 +343,8 @@ def exercise(backend_args,child,expected,barrier):
             with (closed.bridge(cmd,base,root,image,daemon,volume,plan,plan) if paired else nullcontext()):
                 previous=None
                 for case in cases:
+                    if case=='build_and_installation' and paired:
+                        closed.promote(root,volume)
                     barrier(case+':create')
                     retained[case]=trial(case,programs[case],image,child,expected,barrier,env,previous,anchor,root,volume,plan)
                     previous=json.loads(retained[case])['closed']
@@ -389,7 +395,7 @@ def exercise(backend_args,child,expected,barrier):
 if __name__=='__main__':
     def stop(*_): raise TimeoutError('bounded trial')
     signal.signal(signal.SIGTERM,stop)
-    if sys.argv[3]=='--closed-pair':
+    if sys.argv[3] in ('--closed-pair','--closed-nine'):
         from closed import boundary
         save('initial-network',boundary(os.getpid()))
         sp.run(['ip','link','set','lo','up'],check=True,timeout=5)
