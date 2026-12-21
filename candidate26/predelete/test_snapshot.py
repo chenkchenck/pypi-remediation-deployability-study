@@ -32,3 +32,27 @@ class Probe(unittest.TestCase):
         self.assertEqual(len(trace['entries']),5)
         with self.assertRaisesRegex(ValueError,'read order'):validate(self.a,trace,**self.opts)
         with self.assertRaisesRegex(ValueError,'preserve'):sample(self.p,trace)
+    def test_pre_release_pressure(self):
+        for k in ('high','max','oom','oom_kill'):
+            a,b=copy.deepcopy((self.a,self.b))
+            for trace in (a,b):
+                for i in (2,6):trace['entries'][i][2]=trace['entries'][i][2].replace(k+' 0',k+' 1')
+            with self.subTest(event=k),self.assertRaisesRegex(ValueError,'pre-release event'):
+                validate(a,b,**self.opts)
+    def test_pressure_namespaces(self):
+        before=counters(self.a)
+        after=copy.deepcopy(before)
+        after['memory.events']['max']=1
+        for i in (2,6):self.b['entries'][i][2]=self.b['entries'][i][2].replace('max 0','max 1')
+        span=event_span(self.a,self.b,before,after)
+        self.assertEqual(span['memory.events']['max'],1)
+        self.assertEqual(span['pids.events']['max'],0)
+        after['pids.events']['max']=1
+        with self.assertRaisesRegex(ValueError,'parent disagreement pids'):
+            event_span(self.a,self.b,before,after)
+        after['pids.events']['max']=False
+        with self.assertRaisesRegex(ValueError,'parent encoding'):
+            event_span(self.a,self.b,before,after)
+        del after['pids.events']['max']
+        with self.assertRaisesRegex(ValueError,'event inventory'):
+            event_span(self.a,self.b,before,after)

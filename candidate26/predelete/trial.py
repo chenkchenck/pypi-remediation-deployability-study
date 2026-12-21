@@ -5,7 +5,7 @@ base=Path(__file__).resolve().parent
 sys.path.insert(0,str(base))
 from journal import replay,digest
 from lineage import parent_of
-from snapshot import sample,validate,need,parse
+from snapshot import sample,validate,need,parse,admission_events,event_span
 out=base/'out'
 sock='unix://'+str(base/'d.sock')
 docker=['/usr/bin/docker','--host',sock]
@@ -53,6 +53,7 @@ def trial(name,script,image):
         need(list(row['limits'].values())==['200000 100000','128','4294967296','0'],'limits')
         row['baseline']=parent_counts(path.parent)
         sample(path,row.setdefault('start',{}))
+        row['initial_events']=admission_events(row['start'])
         pins=host_pins(cid)
         parent=row['parent']=parent_of(pid,cid)
         need(all(parent[k]==pins[k] for k in ('exe','sha')),'unexpected shim')
@@ -75,7 +76,8 @@ def trial(name,script,image):
              and state['OOMKilled'] is (name=='oom'),'runtime')
         if name=='short':need(stdout.strip()==b'started','payload')
         if name=='pids':need(stdout.strip()==b'limit 127','pid payload')
-        delta={k:row['end'][f][k]-row['baseline'][f][k] for f,k in
+        span=row['event_span']=event_span(row['start'],final,row['baseline'],row['end'])
+        delta={k:span[f][k] for f,k in
                [('memory.events','oom'),('memory.events','oom_kill'),('pids.events','max')]}
         need((delta['max']>0)==(name=='pids'),'PID control')
         initial=row['start']['entries']

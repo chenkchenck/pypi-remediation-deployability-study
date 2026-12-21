@@ -64,6 +64,7 @@ def validate(start,final,*,last_peak,last_cpu,parent_delta,docker_oom):
              and not observed['cgroup.events']['frozen'],'membership')
         if live:base=observed
     need(start['end']<final['begin'],'sequence')
+    admission_events(start)
     need(observed['memory.peak']>=last_peak>=base['memory.peak'] and
          observed['cpu.stat']['usage_usec']>=last_cpu>=base['cpu.stat']['usage_usec'],'peak or CPU rollback')
     for name in ('memory.events','pids.events'):
@@ -73,3 +74,33 @@ def validate(start,final,*,last_peak,last_cpu,parent_delta,docker_oom):
         need(base[name][k]==0 and type(parent_delta[k]) is int and observed[name][k]==parent_delta[k],'event mismatch')
     need(docker_oom is (observed['memory.events']['oom_kill']>0),'OOM disagreement')
     return dict(consistent=True,production_eligible=False,terminal='INCONCLUSIVE')
+
+def counters(trace):
+    """Preserve the kernel file name. Both memory and PID controllers use 'max'."""
+    result={}
+    need(tuple(e[0] for e in trace['entries'])==ORDER,'read order')
+    for name,_,raw,_ in trace['entries']:
+        if name in ('memory.events','pids.events'):
+            values=parse(name,raw)
+            need(result.setdefault(name,values)==values,'counter drift')
+    return result
+
+def admission_events(start):
+    initial=counters(start)
+    need(not any(n for file in initial.values() for n in file.values()),'pre-release event')
+    return initial
+
+def event_span(start,final,parent_before,parent_after):
+    """Only for a dedicated synthetic scope with one child and no other load."""
+    initial=admission_events(start)
+    terminal=counters(final)
+    need(initial.keys()==terminal.keys()==parent_before.keys()==parent_after.keys(),'controller inventory')
+    result={}
+    for name,values in initial.items():
+        before,after=parent_before[name],parent_after[name]
+        need(values.keys()==terminal[name].keys()==before.keys()==after.keys(),'event inventory')
+        need(all(type(n) is int and 0<=n<2**64 for n in (*before.values(),*after.values())),'parent encoding')
+        delta={k:after[k]-before[k] for k in values}
+        need(delta==terminal[name],'parent disagreement '+name)
+        result[name]=delta
+    return result
