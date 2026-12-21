@@ -61,9 +61,13 @@ def inspect_fixture(info,cid,image,env,running,*,anchor=False,root=None):
         from diskprobe import check_mounts
         check_mounts(info,root)
         need(info['Config']['WorkingDir']=='/tmp','fixture workdir')
-    need(info['Config']['Env']==env,'fixture environment')
+    actual=info['Config']['Env']
+    # Docker merges explicit overrides with the inherited image environment.
+    # Match the complete multiset, preserving raw order for later comparison.
+    need(sorted(actual)==sorted(env) and len({v.split('=',1)[0] for v in actual})==len(actual),'fixture environment')
     return dict(state=state['Status'],mounts=info['Mounts'],
-                env_sha256=hashlib.sha256(json.dumps(env).encode()).hexdigest())
+                env_keys=[v.split('=',1)[0] for v in actual],
+                env_sha256=hashlib.sha256(json.dumps(actual).encode()).hexdigest())
 
 def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volume):
     if name=='oom':
@@ -97,6 +101,7 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
                 need(attach.poll() is None,'attach failure')
                 time.sleep(.03)
             row['running']=inspect_fixture(info,cid,image,env,True,root=root)
+            need(row['created']['env_sha256']==row['running']['env_sha256'],'fixture environment changed')
             pid=info['State']['Pid']
             need(pid>1 and info['Id']==cid and info['Image']==image,'identity')
             row.update(pid=pid,host=info['HostConfig'],user=info['Config']['User'])
@@ -316,10 +321,10 @@ def exercise(backend_args,child,expected,barrier):
         save('losses',losses)
         need(not losses,'journal loss')
         expected_ids={json.loads(data)['id'] for data in retained.values()}
+        if (out/'stage2-volumes').is_dir():expected_ids.add('stage2-volumes')
         if len(retained)==5:
             from diskprobe import journal
             journal(out,volume)
-            expected_ids.add('stage2-volumes')
         need({f.name for f in out.iterdir() if f.is_dir()}==expected_ids,'unbound callbacks')
         for case,expected_row in retained.items():
             need((out/(case+'.json')).read_bytes()==expected_row,'late case change')

@@ -14,6 +14,11 @@ class Fixture(unittest.TestCase):
                       Config=dict(Env=env,User='65534:65534'),HostConfig=host,Mounts=[])
             def check(row):return inspect_fixture(row,'target','fixture',env,live)
             self.assertEqual(check(info)['state'],info['State']['Status'])
+            def reorder(values):
+                return check(dict(info,Config=dict(info['Config'],Env=values)))
+            self.assertEqual(reorder(env[::-1])['env_keys'],['PYTHON_VERSION','PATH'])
+            for altered in [env[:1],env+env[:1],['PATH=/tmp',env[1]]]:
+                with self.assertRaisesRegex(ValueError,'fixture environment'):reorder(altered)
             for key,value in dict(NetworkMode='host',PidMode='host',Binds=['unexpected'],CapAdd=['ALL'],
                                   Privileged=True,ReadonlyRootfs=False,PidsLimit=129,SecurityOpt=[],
                                   MemorySwap=0,DeviceRequests=[{}],CgroupParent='/foreign').items():
