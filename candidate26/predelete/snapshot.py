@@ -104,3 +104,34 @@ def event_span(start,final,parent_before,parent_after):
         need(delta==terminal[name],'parent disagreement '+name)
         result[name]=delta
     return result
+
+def before_start(scope,cid):
+    """Read host counters with runc init still blocked, before delegating start."""
+    from journal import status
+    root=scope/cid
+    state=status(root)
+    trace={}
+    sample(root,trace)
+    need(state==status(root) and state[1]==trace['group'],'prestart identity')
+    return dict(parent=state[0],snapshot=trace)
+
+def check_start(opening,start,entered,baseline,previous):
+    early=opening['snapshot']
+    need(entered<early['begin']<early['end']<start['begin'],'prestart clock')
+    need(early['group']==start['group'] and
+         [e[:2] for e in early['entries']]==[e[:2] for e in start['entries']],'prestart file')
+    admission_events(early)
+    admission_events(start)
+    for trace in (early,start):
+        for name,_,raw,_ in trace['entries']:
+            if name=='pids.current':need(parse(name,raw)==1,'prestart PID')
+            if name=='cgroup.events':
+                state=parse(name,raw)
+                need(state['populated']==1 and state['frozen']==0,'prestart membership')
+    need(parse('memory.peak',early['entries'][4][2])<=parse('memory.peak',start['entries'][4][2])
+         and parse('cpu.stat',early['entries'][5][2])['usage_usec']<=parse('cpu.stat',start['entries'][5][2])['usage_usec'],
+         'prestart rollback')
+    if previous is None:
+        need(baseline==counters(early),'dirty initial scope')
+    else:
+        need(previous['parent']==opening['parent'] and previous['counts']==baseline,'between cases')

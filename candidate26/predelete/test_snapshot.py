@@ -56,3 +56,41 @@ class Probe(unittest.TestCase):
         del after['pids.events']['max']
         with self.assertRaisesRegex(ValueError,'event inventory'):
             event_span(self.a,self.b,before,after)
+
+    def test_prestart(self):
+        early=copy.deepcopy(self.a)
+        start=copy.deepcopy(self.a)
+        start['begin']=early['end']+1
+        parent=[7,90]
+        opening=dict(snapshot=early,parent=parent)
+        counts=counters(early)
+        prev=dict(parent=parent,counts=counts)
+        def check(previous=None):
+            check_start(opening,start,early['begin']-1,counts,previous)
+        check()
+        check(prev)
+        with self.assertRaisesRegex(ValueError,'between cases'):check(dict(prev,parent=[7,91]))
+        with self.assertRaisesRegex(ValueError,'between cases'):check(dict(prev,counts={}))
+        counts['pids.events']['max']=1
+        with self.assertRaisesRegex(ValueError,'dirty initial'):check()
+        counts['pids.events']['max']=0
+        for i,key,bad,reason in [(0,1,[7,1],'prestart file'),(4,2,'1025','rollback'),(1,2,'0','PID')]:
+            old=early['entries'][i][key]
+            early['entries'][i][key]=bad
+            with self.assertRaisesRegex(ValueError,reason):check()
+            early['entries'][i][key]=old
+        for i in (3,7):early['entries'][i][2]='max 1'
+        with self.assertRaisesRegex(ValueError,'pre-release event'):check()
+
+    def test_scope_close(self):
+        from trial import close_scope,parent_counts
+        parent=[self.p.stat().st_dev,self.p.stat().st_ino]
+        (self.p/'cgroup.procs').write_text('')
+        path=self.p/'absent'
+        counts=parent_counts(self.p)
+        close_scope(path,parent,counts)
+        with self.assertRaisesRegex(ValueError,'post-removal event'):close_scope(path,parent,{})
+        (self.p/'cgroup.procs').write_text('123')
+        with self.assertRaisesRegex(ValueError,'occupied'):close_scope(path,parent,counts)
+        path.mkdir()
+        with self.assertRaisesRegex(ValueError,'identity'):close_scope(path,parent,counts)

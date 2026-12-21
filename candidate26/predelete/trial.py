@@ -3,10 +3,10 @@ import hashlib,os,sys,time,subprocess as sp,json,signal,ast,shutil,tempfile
 from pathlib import Path
 base=Path(__file__).resolve().parent
 sys.path.insert(0,str(base))
-from journal import replay,digest
+from journal import replay,digest,status
 from lineage import parent_of
 from private import supervise,observe_peer,cleanup_pin,bundle
-from snapshot import sample,validate,need,parse,admission_events,event_span
+from snapshot import sample,validate,need,parse,admission_events,event_span,check_start
 out=base/'out'
 sock='unix://'+str(base/'runtime/d.sock')
 docker=['/usr/bin/docker','--host',sock]
@@ -26,7 +26,7 @@ def host_pins(cid):
     need(root.is_absolute() and '..' not in root.parts and root.name==base.name,'runtime namespace')
     need(prefix==['--root',str(base/'runtime/exec/runtime-runc'/base.name),'--log',
                   str(bundle(base,cid)/'log.json'),'--log-format','json'],'private runtime paths')
-    return dict(json.loads((out/'host-pins').read_bytes()),start_sha=hashlib.sha256(raw).hexdigest(),prefix=prefix,cleanup_sha=cleanup_pin(base,cid))
+    return dict(json.loads((out/'host-pins').read_bytes()),start_sha=hashlib.sha256(raw).hexdigest(),start_record=start,prefix=prefix,cleanup_sha=cleanup_pin(base,cid))
 
 def host_contract(host,user,scope):
     """Private no-network fixture only. Joined proxy cells use another policy."""
@@ -52,7 +52,7 @@ def inspect_fixture(info,cid,image,env,running):
     return dict(state=state['Status'],mounts=info['Mounts'],
                 env_sha256=hashlib.sha256(json.dumps(env).encode()).hexdigest())
 
-def trial(name,script,image,child,expected,barrier,env):
+def trial(name,script,image,child,expected,barrier,env,previous):
     if name=='oom':
         free=int(next(x for x in Path('/proc/meminfo').read_text().splitlines() if x.startswith('MemAvailable:')).split()[1])
         need(free>=7*1024**2,'host reserve')
@@ -88,6 +88,10 @@ def trial(name,script,image,child,expected,barrier,env):
             row['initial_events']=admission_events(row['start'])
             pins=host_pins(cid)
             row['start_sha']=pins['start_sha']
+            first=pins['start_record']
+            opening=first['opening']
+            check_start(opening,row['start'],first['entered'],row['baseline'],previous)
+            need(status(path)==[opening['parent'],row['start']['group']],'scope changed before release')
             parent=row['parent']=parent_of(pid,cid)
             need(all(parent[k]==pins[k] for k in ('exe','sha')),'unexpected shim')
             pins['parent']=parent
@@ -105,6 +109,7 @@ def trial(name,script,image,child,expected,barrier,env):
             row['end']=parent_counts(path.parent)
         pins['peer']=pins_trace
         event,row['journal']=replay(out,cid,row['start']['group'],row['released'],row['checked'],pins)
+        need(event['before'][0]==opening['parent'],'scope changed at exit')
         final=event['snapshot']
         need(row['released']<event['entered']<=final['begin']<final['end']<row['checked'],'order')
         need(state['Status']=='exited' and state['Pid']==0 and not state['Error'] and
@@ -126,8 +131,20 @@ def trial(name,script,image,child,expected,barrier,env):
             if attach and attach.poll() is None:attach.wait(timeout=3)
             row['removed']=not cmd('ps','-aq','--filter','id='+cid)
             need(row['removed'],'residual')
+            if 'verdict' in row:
+                row['closed']=close_scope(path,opening['parent'],row['end'])
         finally:save(name+'.json',row)
     return json.dumps(row).encode()
+
+def close_scope(path,parent,counts):
+    need(status(path)==[parent,None],'post-removal identity')
+    need(not (path.parent/'cgroup.procs').read_text().strip() and
+         (path.parent/'pids.current').read_text().strip()=='0' and
+         parse('cgroup.events',(path.parent/'cgroup.events').read_text())['populated']==0,
+         'scope occupied')
+    observed=parent_counts(path.parent)
+    need(status(path)==[parent,None] and observed==counts,'post-removal event')
+    return dict(parent=parent,counts=observed,at=time.monotonic_ns())
 
 def exercise(backend_args,child,expected,barrier):
     image=sys.argv[1]
@@ -139,6 +156,14 @@ def exercise(backend_args,child,expected,barrier):
     (base/'empty.json').write_text('{}')
     shim=Path('/usr/bin/containerd-shim-runc-v2').resolve(strict=True)
     save('host-pins',dict(exe=str(shim),sha=digest(shim),runtime=digest('/usr/bin/runc')))
+    mounts=[line for line in Path('/proc/self/mountinfo').read_text().splitlines()
+            if line.split()[4]=='/sys/fs/cgroup']
+    need(len(mounts)==1,'ambiguous hierarchy')
+    front,back=mounts[0].split(' - ')
+    need(front.split()[3]=='/' and back.split()[0]=='cgroup2' and
+         not {'memory_localevents','pids_localevents'} & set(back.split()[2].split(',')),'event propagation')
+    save('hierarchy',mounts)
+    need(not (Path('/sys/fs/cgroup')/base.name).exists(),'scope collision')
     retained={}
     daemon=sp.Popen(['/usr/bin/dockerd','--group=root',*backend_args,'--config-file='+str(base/'empty.json'),'--host='+sock,
         '--data-root='+str(disk/'data'),'--exec-root='+str(base/'runtime/exec'),'--pidfile='+str(base/'runtime/daemon.pid'),
@@ -168,16 +193,22 @@ def exercise(backend_args,child,expected,barrier):
              {'PATH','LANG','GPG_KEY','PYTHON_VERSION','PYTHON_SHA256','PYTHON_PIP_VERSION',
               'PYTHON_GET_PIP_URL','PYTHON_GET_PIP_SHA256','PYTHON_SETUPTOOLS_VERSION'} and
              any(v.startswith('PYTHON_VERSION=3.11.') for v in env),'fixture image environment')
+        previous=None
         for case in ('short','exit137','pids','oom','forced_stop'):
             barrier(case+':create')
-            retained[case]=trial(case,programs[case],image,child,expected,barrier,env)
+            retained[case]=trial(case,programs[case],image,child,expected,barrier,env,previous)
+            previous=json.loads(retained[case])['closed']
             barrier(case+':removed')
     finally:
         daemon.terminate()
         status=daemon.wait(timeout=12)
         scope=Path('/sys/fs/cgroup')/base.name
         if scope.exists():
+            if len(retained)==5:
+                last=json.loads(retained['forced_stop'])
+                save('scope-close',close_scope(scope/last['id'],last['closed']['parent'],last['end']))
             scope.rmdir()  # Only the empty private parent can be removed.
+        elif len(retained)==5:raise ValueError('missing final scope')
         save('shutdown.json',dict(status=status,scope_exists=scope.exists()))
         need(status==0,'daemon cleanup')
         losses=[p.name for p in base.glob('lost-*')]
