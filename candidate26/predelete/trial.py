@@ -1,5 +1,5 @@
 """One synthetic mechanism trial, private daemon only. No production API."""
-import os,sys,time,subprocess as sp,json,signal,ast,shutil,tempfile
+import hashlib,os,sys,time,subprocess as sp,json,signal,ast,shutil,tempfile
 from pathlib import Path
 base=Path(__file__).resolve().parent
 sys.path.insert(0,str(base))
@@ -17,7 +17,8 @@ def save(file,obj):
 def parent_counts(root):
     return {k:parse(k,(root/k).read_text().strip()) for k in ('memory.events','pids.events')}
 def host_pins(cid):
-    start=json.loads((out/(cid+'.start')).read_bytes())
+    raw=(out/(cid+'.start')).read_bytes()
+    start=json.loads(raw)
     args=start['args']
     need(args[-2:]==['start',cid] and args.count('--root')==1,'runtime start')
     prefix=args[:-2]
@@ -25,7 +26,7 @@ def host_pins(cid):
     need(root.is_absolute() and '..' not in root.parts and root.name==base.name,'runtime namespace')
     need(prefix==['--root',str(base/'runtime/exec/runtime-runc'/base.name),'--log',
                   str(bundle(base,cid)/'log.json'),'--log-format','json'],'private runtime paths')
-    return dict(json.loads((out/'host-pins').read_bytes()),prefix=prefix,cleanup_sha=cleanup_pin(base,cid))
+    return dict(json.loads((out/'host-pins').read_bytes()),start_sha=hashlib.sha256(raw).hexdigest(),prefix=prefix,cleanup_sha=cleanup_pin(base,cid))
 
 def trial(name,script,image,child,expected,barrier):
     if name=='oom':
@@ -60,6 +61,7 @@ def trial(name,script,image,child,expected,barrier):
             sample(path,row.setdefault('start',{}))
             row['initial_events']=admission_events(row['start'])
             pins=host_pins(cid)
+            row['start_sha']=pins['start_sha']
             parent=row['parent']=parent_of(pid,cid)
             need(all(parent[k]==pins[k] for k in ('exe','sha')),'unexpected shim')
             pins['parent']=parent
@@ -99,6 +101,7 @@ def trial(name,script,image,child,expected,barrier):
             row['removed']=not cmd('ps','-aq','--filter','id='+cid)
             need(row['removed'],'residual')
         finally:save(name+'.json',row)
+    return json.dumps(row).encode()
 
 def exercise(backend_args,child,expected,barrier):
     image=sys.argv[1]
@@ -110,6 +113,7 @@ def exercise(backend_args,child,expected,barrier):
     (base/'empty.json').write_text('{}')
     shim=Path('/usr/bin/containerd-shim-runc-v2').resolve(strict=True)
     save('host-pins',dict(exe=str(shim),sha=digest(shim),runtime=digest('/usr/bin/runc')))
+    retained={}
     daemon=sp.Popen(['/usr/bin/dockerd','--group=root',*backend_args,'--config-file='+str(base/'empty.json'),'--host='+sock,
         '--data-root='+str(disk/'data'),'--exec-root='+str(base/'runtime/exec'),'--pidfile='+str(base/'runtime/daemon.pid'),
         '--bridge=none','--iptables=false','--ip6tables=false','--ip-forward=false','--ip-masq=false',
@@ -133,7 +137,7 @@ def exercise(backend_args,child,expected,barrier):
         need(cmd('image','inspect',image,'--format','{{.Id}}')==image,'image')
         for case in ('short','exit137','pids','oom','forced_stop'):
             barrier(case+':create')
-            trial(case,programs[case],image,child,expected,barrier)
+            retained[case]=trial(case,programs[case],image,child,expected,barrier)
             barrier(case+':removed')
     finally:
         daemon.terminate()
@@ -146,14 +150,16 @@ def exercise(backend_args,child,expected,barrier):
         losses=[p.name for p in base.glob('lost-*')]
         save('losses',losses)
         need(not losses,'journal loss')
-        expected_ids={json.loads(f.read_bytes())['id'] for f in out.glob('*.json') if f.name!='shutdown.json' and 'journal' in json.loads(f.read_bytes())}
+        expected_ids={json.loads(data)['id'] for data in retained.values()}
         need({f.name for f in out.iterdir() if f.is_dir()}==expected_ids,'unbound callbacks')
-        for file in out.glob('*.json'):
-            r=json.loads(file.read_bytes())
-            if 'journal' in r:
-                _,audit=replay(out,r['id'],r['start']['group'],r['released'],r['checked'],
-                               dict(host_pins(r['id']),parent=r['parent'],peer=r['peer']))
-                need(audit==r['journal'],'late callback')
+        for case,expected_row in retained.items():
+            need((out/(case+'.json')).read_bytes()==expected_row,'late case change')
+            r=json.loads(expected_row)
+            need(digest(out/(r['id']+'.start'))==r['start_sha'],'late start change')
+            _,audit=replay(out,r['id'],r['start']['group'],r['released'],r['checked'],
+                           dict(host_pins(r['id']),parent=r['parent'],peer=r['peer']))
+            need(audit==r['journal'],'late callback')
+    return retained
 if __name__=='__main__':
     def stop(*_): raise TimeoutError('bounded trial')
     signal.signal(signal.SIGTERM,stop)

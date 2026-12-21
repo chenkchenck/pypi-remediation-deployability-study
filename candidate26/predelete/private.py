@@ -126,9 +126,7 @@ def supervise(base,disk,exercise):
             if (base/'containerd.sock').exists() and (base/'containerd.sock.ttrpc').exists():break
             time.sleep(.05)
         else:raise TimeoutError('manager sockets')
-        with observe_peer(base,child,expected,0,0,trace) as barrier:
-            imports()
-            exercise(flags(base),child,expected,barrier)
+        run_checked(base,child,expected,trace,exercise)
     finally:
         child.terminate()
         try:rc=child.wait(timeout=10)
@@ -139,3 +137,13 @@ def supervise(base,disk,exercise):
         need(rc==0,'manager exit')
         clean(base,disk)
         persist(out/'manager-shutdown',dict(status=rc,clean=True))
+
+
+def run_checked(base,child,expected,trace,exercise):
+    """The outer watch must have closed before accepting any case set."""
+    with observe_peer(base,child,expected,0,0,trace) as barrier:
+        imports()
+        retained=exercise(flags(base),child,expected,barrier)
+    need(list(retained)==list(CASES),'incomplete exercise')
+    rows=[json.loads(retained[case]) for case in CASES]
+    persist(base/'out'/'windows',verify_windows(trace,rows))

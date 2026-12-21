@@ -79,11 +79,14 @@ def replay(out,cid,group,released,checked,pins):
     names={p.name for p in directory.iterdir()}
     need(names in ({'1'},{'1','2'}),'callback count')
     need(all(re.fullmatch("[0-9a-f]{64}",pins[k]) for k in ("runtime","sha")) and pins["exe"].startswith("/"),"pin format")
+    receipts={}
     previous=released
     for slot in range(1,len(names)+1):
         path=directory/str(slot)
         need({p.name for p in path.iterdir()}=={'entry','result'},'incomplete')
-        a,b=[json.loads((path/name).read_bytes()) for name in ('entry','result')]
+        raw=[(path/name).read_bytes() for name in ('entry','result')]
+        receipts[str(slot)]=[hashlib.sha256(data).hexdigest() for data in raw]
+        a,b=map(json.loads,raw)
         need('error' not in a and a['slot']==slot and a['id']==cid,'identity')
         need(previous<a['entered']<b['begin']<b['end']<=b['checked']<checked,'overlap')
         previous=b['checked']
@@ -115,4 +118,6 @@ def replay(out,cid,group,released,checked,pins):
             need(a['before']==[parent,None] and 'snapshot' not in a and
                  a['args'][-3:-1] in (['delete','--force'],['delete','-f']),'repeat')
         need(b['after']==[parent,None],'deletion not confirmed')
-    return first,dict(callbacks=len(names),terminal='INCONCLUSIVE',production_eligible=False)
+    audit=dict(callbacks=len(names),terminal='INCONCLUSIVE',production_eligible=False)
+    if 'peer' in pins:audit['callback_sha256']=receipts
+    return first,audit

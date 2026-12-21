@@ -41,3 +41,33 @@ class Windows(unittest.TestCase):
         outer,rows=synthetic()
         del outer['end']
         with self.assertRaisesRegex(ValueError,'watch incomplete'):verify_windows(outer,rows)
+
+    def test_supervisor_requires_closed_trace(self):
+        import private,json,tempfile
+        from pathlib import Path
+        from contextlib import contextmanager
+        from unittest.mock import patch
+        for fault in ('none','outer','case','release'):
+            trace,rows=synthetic()
+            end=trace.pop('end')
+            @contextmanager
+            def observe(*args):
+                yield lambda stage:None
+                if fault!='outer':trace['end']=end
+            def exercise(*args):
+                self.assertNotIn('end',trace)
+                if fault=='case':rows.pop()
+                if fault=='release':rows[0]['released']=101
+                return {r['stage']:json.dumps(r).encode() for r in rows}
+            with tempfile.TemporaryDirectory() as tmp,patch.object(private,'observe_peer',observe),patch.object(private,'imports'),patch.object(private,'flags',return_value=[]):
+                base=Path(tmp)
+                (base/'out').mkdir()
+                proof=base/'out/windows'
+                if fault=='none':
+                    private.run_checked(base,None,{},trace,exercise)
+                    self.assertEqual(json.loads(proof.read_bytes()),dict(windows=5,terminal='INCONCLUSIVE',production_eligible=False))
+                else:
+                    reason=dict(outer='watch incomplete',case='incomplete exercise',release='release window')[fault]
+                    with self.assertRaisesRegex(ValueError,reason):
+                        private.run_checked(base,None,{},trace,exercise)
+                    self.assertFalse(proof.exists())

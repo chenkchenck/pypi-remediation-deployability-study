@@ -107,3 +107,19 @@ class Order(unittest.TestCase):
         self.check()
         self.pins['prefix']=['--root','/foreign']
         with self.assertRaisesRegex(ValueError,'invocation'):self.check()
+
+    def test_late_change_same_count(self):
+        self.pins['peer']={}
+        self.invoke(1)
+        self.invoke(2)
+        receipt=self.check()
+        self.assertEqual(receipt,self.check())
+        for path in sorted(self.d.glob('*/*')):
+            with self.subTest(path=path):
+                saved=path.read_bytes()
+                try:
+                    path.write_bytes(saved+b' ')
+                    other=self.check()
+                    self.assertEqual(receipt['callbacks'],other['callbacks'])
+                    self.assertNotEqual(receipt['callback_sha256'],other['callback_sha256'])
+                finally:path.write_bytes(saved)
