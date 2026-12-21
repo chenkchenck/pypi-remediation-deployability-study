@@ -20,7 +20,7 @@ def check_mounts(info,root,readonly=False):
     runtime_contract(info,root,stage='import_smoke_test' if readonly else 'synthetic_disk',
                      caches={dest:root/k for k,dest in CACHES.items()})
 
-def check_paths(root,loop):
+def check_paths(root,loop,*,seeded=False,installed=False):
     need(loop_device(root,root.parent/'disk')==loop,'volume changed')
     device=root.stat().st_dev
     ids={}
@@ -28,17 +28,20 @@ def check_paths(root,loop):
         s=(root/name).lstat()
         need(stat.S_ISDIR(s.st_mode) and s.st_dev==device and s.st_uid==s.st_gid==(0 if name in CACHES else 65534)
              and not s.st_mode&0o022,'volume ownership')
-        need(not any((root/name).iterdir()),'scratch residue')
+        if not ((seeded and name in CACHES) or (installed and name=='site')):
+            need(not any((root/name).iterdir()),'scratch residue')
         ids[name]=[s.st_dev,s.st_ino]
     need(len({v[1] for v in ids.values()})==len(ids),'directory alias')
     return ids
 
 def point(root,volume):
-    ids=check_paths(root,volume['loop'])
+    from offline_plan import verify_inputs
+    inputs=verify_inputs(root,volume.get('inputs',{}))
+    ids=check_paths(root,volume['loop'],seeded=bool(inputs),installed='installed' in volume)
     need(ids==volume['directories'],'directory replaced')
     host=space(root.parent)
     need(host[0]>=policy['host_reserve'],'disk reserve')
-    return dict(at=time.monotonic_ns(),paths=ids,free=space(root),host=host)
+    return dict(inputs=inputs,at=time.monotonic_ns(),paths=ids,free=space(root),host=host)
 
 def namespace(cmd,cid,root,volume,row,readonly=False):
     snapshot=json.loads(cmd('exec','--user=65534:65534',cid,'/usr/local/bin/python','-I','-S','-B','-c',INSPECT))
@@ -53,7 +56,7 @@ def namespace(cmd,cid,root,volume,row,readonly=False):
     return snapshot
 
 @contextmanager
-def allocate(out,disk,image,save):
+def allocate(out,disk,image,save,plan=None):
     need(re.fullmatch('[a-f0-9]{40}',os.environ['GITHUB_SHA']) and os.environ['GITHUB_RUN_ID'].isdigit()
          and os.environ['GITHUB_RUN_ATTEMPT']=='1' and os.environ['GITHUB_JOB']=='trial','run')
     need(not policy['production_enabled'] and os.getuid()==0 and Path(os.environ['RUNNER_TEMP'])==out,'fixture')
@@ -65,6 +68,9 @@ def allocate(out,disk,image,save):
             for k in CACHES:
                 (root/k).mkdir(mode=0o755)
             volume['directories']=check_paths(root,volume['loop'])
+            if plan is not None:
+                from offline_plan import provision
+                volume['inputs']=provision(root,plan)
             volume['before']=point(root,volume)
             yield root,volume
             volume['after']=point(root,volume)
@@ -90,13 +96,15 @@ CACHES={'cache':'/mnt/cache','offline_cache':'/mnt/offline_cache'}
 
 def launch(image,script):
     from admission26 import wrap
-    return wrap([image,'/usr/local/bin/python','-I','-S','-B','-c',script],
+    inner=script if isinstance(script,list) else ['/usr/local/bin/python','-I','-S','-B','-c',script]
+    return wrap([image,*inner],
                 dict(image=image,synthetic=True))
 
 def attest(info,image,script):
     from admission26 import BOOT
     path='/usr/local/bin/python'
     flags=['-I','-S','-B','-c']
+    inner=script if isinstance(script,list) else [path]+flags+[script]
     need(info['Config']['Image']==image and info['Path']==path
-         and info['Args']==flags+[BOOT,path]+flags+[script],'bootstrap command')
+         and info['Args']==flags+[BOOT]+inner,'bootstrap command')
     return [path,*info['Args']]

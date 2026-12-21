@@ -73,12 +73,12 @@ def inspect_fixture(info,cid,image,env,running,*,anchor=False,root=None,readonly
                 env_keys=[v.split('=',1)[0] for v in actual],
                 env_sha256=hashlib.sha256(json.dumps(actual).encode()).hexdigest())
 
-def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volume):
+def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volume,plan=None):
     if name=='oom':
         free=int(next(x for x in Path('/proc/meminfo').read_text().splitlines() if x.startswith('MemAvailable:')).split()[1])
         need(free>=7*1024**2,'host reserve')
     import diskprobe
-    readonly=name=='short'
+    readonly=name in ('short','import_smoke_test')
     env=[*env,'HOME=/tmp','TMPDIR=/tmp',*diskprobe.OFFLINE]
     row=dict(stage=name,synthetic=True,production=False,image=image)
     row['disk_before']=diskprobe.point(root,volume)
@@ -145,7 +145,7 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
             if name=='forced_stop':
                 time.sleep(.2)
                 cmd('kill',cid)
-            stdout,stderr=attach.communicate(timeout=14)
+            stdout,stderr=attach.communicate(timeout=180 if isinstance(script,list) else 14)
             row.update(stdout=stdout.decode(),stderr=stderr.decode(),attached=attach.returncode)
             state=row['state']=json.loads(cmd('inspect',cid))[0]['State']
             row['checked']=time.monotonic_ns()
@@ -175,6 +175,12 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
             row['removed']=not cmd('ps','-aq','--filter','id='+cid)
             need(row['removed'],'residual')
             receipt['removed']=True
+            if isinstance(script,list) and 'verdict' in row:
+                from offline_plan import site
+                if name=='build_and_installation':
+                    volume['installed']=site(root,plan)
+                elif 'installed' in volume:
+                    need(site(root,plan)==volume['installed'],'installed site changed')
             row['disk_after']=diskprobe.point(root,volume)
             if 'verdict' in row:
                 row['anchor_final']=anchor_state(anchor,image)
@@ -235,12 +241,20 @@ def close_scope(path,parent,counts,anchor=None,image=None):
 
 def exercise(backend_args,child,expected,barrier):
     image=sys.argv[1]
-    need(sys.argv[3:]==['--anchored-disk'],'fixture mode')
+    need(sys.argv[3:] in (['--anchored-disk'],['--offline-seven']),'fixture mode')
     layout.select(base,driver)
     disk=Path(sys.argv[2])
     programs=next(ast.literal_eval(n.value) for n in ast.parse((base/'admission_probe.py').read_text()).body
                   if isinstance(n,ast.Assign) and n.targets[0].id=='programs')
     programs['forced_stop']='import time; time.sleep(10)'
+    plan=None
+    cases=['short','exit137','pids','oom','forced_stop']
+    if sys.argv[3]=='--offline-seven':
+        from offline_plan import load,STAGES
+        plan=load((base/'plan.json').read_bytes())
+        programs=plan['commands']
+        cases=STAGES
+        save('plan',plan)
     (base/'runtime').mkdir(mode=0o700)
     (base/'empty.json').write_text('{}')
     shim=Path('/usr/bin/containerd-shim-runc-v2').resolve(strict=True)
@@ -296,11 +310,11 @@ def exercise(backend_args,child,expected,barrier):
         else:raise TimeoutError('anchor ready')
         save('anchor',anchor_state(anchor,image))
         from diskprobe import allocate
-        with allocate(out,disk,image,save) as (root,volume):
+        with allocate(out,disk,image,save,plan) as (root,volume):
             previous=None
-            for case in ('short','exit137','pids','oom','forced_stop'):
+            for case in cases:
                 barrier(case+':create')
-                retained[case]=trial(case,programs[case],image,child,expected,barrier,env,previous,anchor,root,volume)
+                retained[case]=trial(case,programs[case],image,child,expected,barrier,env,previous,anchor,root,volume,plan)
                 previous=json.loads(retained[case])['closed']
                 barrier(case+':removed')
     finally:
@@ -319,11 +333,11 @@ def exercise(backend_args,child,expected,barrier):
                 time.sleep(.05)
             need(not scope.exists(),'systemd scope residual')
         elif scope.exists():
-            if len(retained)==5:
-                last=json.loads(retained['forced_stop'])
+            if len(retained)==len(cases):
+                last=json.loads(retained[cases[-1]])
                 save('scope-close',close_scope(scope/last['id'],last['closed']['parent'],last['end']))
             scope.rmdir()  # Only the empty private parent can be removed.
-        elif len(retained)==5:raise ValueError('missing final scope')
+        elif len(retained)==len(cases):raise ValueError('missing final scope')
         save('shutdown.json',dict(status=status,scope_exists=scope.exists()))
         need(status==0,'daemon cleanup')
         losses=[p.name for p in base.glob('lost-*')]
@@ -331,7 +345,7 @@ def exercise(backend_args,child,expected,barrier):
         need(not losses,'journal loss')
         expected_ids={json.loads(data)['id'] for data in retained.values()}
         if (out/'stage2-volumes').is_dir():expected_ids.add('stage2-volumes')
-        if len(retained)==5:
+        if len(retained)==len(cases):
             from diskprobe import journal
             journal(out,volume)
         actual_ids={f.name for f in out.iterdir() if f.is_dir()}
