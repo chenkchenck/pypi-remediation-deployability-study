@@ -11,20 +11,22 @@ from volume_guard import loop_device
 
 DEST={'tmp':'/tmp','site':'/mnt/site','report':'/mnt/stage2_report'}
 
-def bindings(root):
-    return [str(root/k)+':'+dest+':rw' for k,dest in DEST.items()]
+def bindings(root,readonly=False):
+    return [str(root/k)+':'+dest+(':ro' if k=='site' and readonly else ':rw') for k,dest in DEST.items()]+[
+        str(root/k)+':'+dest+':ro' for k,dest in CACHES.items()]
 
-def check_mounts(info,root):
-    need(sorted(info['HostConfig']['Binds'])==sorted(bindings(root)),'bind list')
-    runtime_contract(info,root,stage='synthetic_disk')
+def check_mounts(info,root,readonly=False):
+    need(sorted(info['HostConfig']['Binds'])==sorted(bindings(root,readonly)),'bind list')
+    runtime_contract(info,root,stage='import_smoke_test' if readonly else 'synthetic_disk',
+                     caches={dest:root/k for k,dest in CACHES.items()})
 
 def check_paths(root,loop):
     need(loop_device(root,root.parent/'disk')==loop,'volume changed')
     device=root.stat().st_dev
     ids={}
-    for name in DEST:
+    for name in DEST.keys() | CACHES.keys():
         s=(root/name).lstat()
-        need(stat.S_ISDIR(s.st_mode) and s.st_dev==device and s.st_uid==s.st_gid==65534
+        need(stat.S_ISDIR(s.st_mode) and s.st_dev==device and s.st_uid==s.st_gid==(0 if name in CACHES else 65534)
              and not s.st_mode&0o022,'volume ownership')
         need(not any((root/name).iterdir()),'scratch residue')
         ids[name]=[s.st_dev,s.st_ino]
@@ -38,13 +40,15 @@ def point(root,volume):
     need(host[0]>=policy['host_reserve'],'disk reserve')
     return dict(at=time.monotonic_ns(),paths=ids,free=space(root),host=host)
 
-def namespace(cmd,cid,root,volume,row):
+def namespace(cmd,cid,root,volume,row,readonly=False):
     snapshot=json.loads(cmd('exec','--user=65534:65534',cid,'/usr/local/bin/python','-I','-S','-B','-c',INSPECT))
     row['namespace']=snapshot
-    validate(snapshot,'synthetic_disk')
+    validate(snapshot,'import_smoke_test' if readonly else 'synthetic_disk')
     mounts={line.split()[4]:line.split() for line in snapshot['lines']}
-    for name,dest in DEST.items():
+    for name,dest in (DEST|CACHES).items():
         row=mounts[dest]
+        if name in CACHES:
+            need('ro' in row[5].split(',') and snapshot['writable'][dest] is False,'cache writable')
         need(row[2]==volume['loop'] and row[3]=='/'+name and 'noexec' not in row[5].split(','),'namespace device')
     return snapshot
 
@@ -58,6 +62,8 @@ def allocate(out,disk,image,save):
     try:
         with scratch(volume) as root:
             need(root.parent.parent==disk,'scratch destination')
+            for k in CACHES:
+                (root/k).mkdir(mode=0o755)
             volume['directories']=check_paths(root,volume['loop'])
             volume['before']=point(root,volume)
             yield root,volume
@@ -78,3 +84,19 @@ def journal(out,volume):
         record=json.loads(raw)
         need(record['binding']==guard['binding'],'volume binding')
     need(record['decision']=='clean' and record['start_sha256']==guard['start_sha256'],'volume decision')
+
+OFFLINE=['PIP_DISABLE_PIP_VERSION_CHECK=1','PIP_NO_INDEX=1','PIP_FIND_LINKS=/mnt/offline_cache']
+CACHES={'cache':'/mnt/cache','offline_cache':'/mnt/offline_cache'}
+
+def launch(image,script):
+    from admission26 import wrap
+    return wrap([image,'/usr/local/bin/python','-I','-S','-B','-c',script],
+                dict(image=image,synthetic=True))
+
+def attest(info,image,script):
+    from admission26 import BOOT
+    path='/usr/local/bin/python'
+    flags=['-I','-S','-B','-c']
+    need(info['Config']['Image']==image and info['Path']==path
+         and info['Args']==flags+[BOOT,path]+flags+[script],'bootstrap command')
+    return [path,*info['Args']]

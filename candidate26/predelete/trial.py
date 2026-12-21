@@ -34,7 +34,7 @@ def host_pins(cid):
 
 QUEUE={'/dev/mqueue':'ro,nosuid,nodev,noexec,size=4096'}
 
-def host_contract(host,user,scope,*,anchor=False,root=None):
+def host_contract(host,user,scope,*,anchor=False,root=None,readonly=False):
     """Private no-network fixture only. Joined proxy cells use another policy."""
     need(user=='65534:65534','fixture user')
     fields=dict(NetworkMode='none',IpcMode='none',CgroupnsMode='private',PidMode='',
@@ -52,18 +52,18 @@ def host_contract(host,user,scope,*,anchor=False,root=None):
             need(not anchor and host.get(key)==QUEUE,'fixture read-only queue')
         elif key=='Binds' and root is not None:
             from diskprobe import bindings
-            need(not anchor and sorted(host[key])==sorted(bindings(root)),'fixture Binds')
+            need(not anchor and sorted(host[key])==sorted(bindings(root,readonly)),'fixture Binds')
         else:need(host.get(key) in (None,[],{}),'fixture '+key)
 
-def inspect_fixture(info,cid,image,env,running,*,anchor=False,root=None):
+def inspect_fixture(info,cid,image,env,running,*,anchor=False,root=None,readonly=False):
     state=info['State']
     need(info['Id']==cid and info['Image']==image and state['Running'] is running and
          state['Status']==('running' if running else 'created'),'fixture identity')
-    host_contract(info['HostConfig'],info['Config']['User'],scope_name() if driver=='systemd' else base.name,anchor=anchor,root=root)
+    host_contract(info['HostConfig'],info['Config']['User'],scope_name() if driver=='systemd' else base.name,anchor=anchor,root=root,readonly=readonly)
     if root is None:need(info['Mounts']==[],'fixture mounts')
     else:
         from diskprobe import check_mounts
-        check_mounts(info,root)
+        check_mounts(info,root,readonly)
         need(info['Config']['WorkingDir']=='/tmp','fixture workdir')
     actual=info['Config']['Env']
     # Docker merges explicit overrides with the inherited image environment.
@@ -78,7 +78,8 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
         free=int(next(x for x in Path('/proc/meminfo').read_text().splitlines() if x.startswith('MemAvailable:')).split()[1])
         need(free>=7*1024**2,'host reserve')
     import diskprobe
-    env=[*env,'HOME=/tmp','TMPDIR=/tmp']
+    readonly=name=='short'
+    env=[*env,'HOME=/tmp','TMPDIR=/tmp',*diskprobe.OFFLINE]
     row=dict(stage=name,synthetic=True,production=False,image=image)
     row['disk_before']=diskprobe.point(root,volume)
     receipt=dict(stage=name,removed=False)
@@ -87,14 +88,17 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
     cid=cmd('create','--runtime=evidence','--cgroup-parent='+docker_parent(),'--platform=linux/amd64',
         '--network=none','--read-only','--ipc=none','--user=65534:65534','--cap-drop=ALL',
         '--security-opt=no-new-privileges','--memory=4g','--memory-swap=4g','--pids-limit=128','--cpus=2',
-        '--tmpfs=/dev/mqueue:'+QUEUE['/dev/mqueue'],'--env=HOME=/tmp','--env=TMPDIR=/tmp','--workdir=/tmp',
-        *['--volume='+b for b in diskprobe.bindings(root)],'-i',image,'python','-I','-B','-S','-c',"import os; assert os.read(0,1)==b'G';"+'exec('+repr(script)+')')
+        '--env=HOME=/tmp','--env=TMPDIR=/tmp','--workdir=/tmp',
+        *['--env='+v for v in diskprobe.OFFLINE],
+        *['--volume='+b for b in diskprobe.bindings(root,readonly)],*diskprobe.launch(image,script))
     row['id']=receipt['container']=cid
     attach=None
     try:
         row['anchor_before']=anchor_state(anchor,image)
         need(row['anchor_before']==json.loads((out/'anchor').read_bytes()),'anchor before')
-        row['created']=inspect_fixture(json.loads(cmd('inspect',cid))[0],cid,image,env,False,root=root)
+        created=json.loads(cmd('inspect',cid))[0]
+        row['command']=diskprobe.attest(created,image,script)
+        row['created']=inspect_fixture(created,cid,image,env,False,root=root,readonly=readonly)
         pins_trace=row['peer']={}
         with observe_peer(base,child,expected,0,0,pins_trace) as local:
             (base/'expected').write_text(cid)
@@ -104,7 +108,8 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
                 if info['State']['Running']:break
                 need(attach.poll() is None,'attach failure')
                 time.sleep(.03)
-            row['running']=inspect_fixture(info,cid,image,env,True,root=root)
+            need(diskprobe.attest(info,image,script)==row['command'],'command changed')
+            row['running']=inspect_fixture(info,cid,image,env,True,root=root,readonly=readonly)
             need(row['created']['env_sha256']==row['running']['env_sha256'],'fixture environment changed')
             pid=info['State']['Pid']
             need(pid>1 and info['Id']==cid and info['Image']==image,'identity')
@@ -114,7 +119,7 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
             need(row['membership']=='0::/'+scope_name()+'/'+path.name,'membership')
             row['limits']={k:(path/k).read_text().strip() for k in ['cpu.max','pids.max','memory.max','memory.swap.max']}
             need(list(row['limits'].values())==['200000 100000','128','4294967296','0'],'limits')
-            row['namespace']=diskprobe.namespace(cmd,cid,root,volume,row)
+            row['namespace']=diskprobe.namespace(cmd,cid,root,volume,row,readonly)
             row['disk_release']=diskprobe.point(root,volume)
             row['baseline']=parent_counts(path.parent)
             sample(path,row.setdefault('start',{}))
