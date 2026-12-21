@@ -103,6 +103,8 @@ def exercise(temp,root,cell,v,image,ip,net):
         if stage=='dependency_resolution':
             report_guard.before(root/'report',r)
         proc=execute(root,r,r['launch'],network,lifetime_image=image)
+        from scope_binding import Scope
+        Scope('systemd',r['parent_watch']['parent']).check_joined(r)
         check(r['created_environment']['image_id']==r['image_id'],'environment image drift')
         proc.oom_killed=r['state']['OOMKilled']
         if active:
