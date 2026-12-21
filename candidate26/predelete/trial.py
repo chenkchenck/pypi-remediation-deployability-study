@@ -28,7 +28,31 @@ def host_pins(cid):
                   str(bundle(base,cid)/'log.json'),'--log-format','json'],'private runtime paths')
     return dict(json.loads((out/'host-pins').read_bytes()),start_sha=hashlib.sha256(raw).hexdigest(),prefix=prefix,cleanup_sha=cleanup_pin(base,cid))
 
-def trial(name,script,image,child,expected,barrier):
+def host_contract(host,user,scope):
+    """Private no-network fixture only. Joined proxy cells use another policy."""
+    need(user=='65534:65534','fixture user')
+    fields=dict(NetworkMode='none',IpcMode='none',CgroupnsMode='private',PidMode='',
+                Privileged=False,ReadonlyRootfs=True,PublishAllPorts=False,AutoRemove=False,
+                Runtime='evidence',CapDrop=['ALL'],SecurityOpt=['no-new-privileges'],
+                NanoCpus=2000000000,Memory=4294967296,MemorySwap=4294967296,PidsLimit=128,
+                CgroupParent='/'+scope,RestartPolicy={'Name':'no','MaximumRetryCount':0})
+    for key,value in fields.items():
+        need(type(host.get(key)) is type(value) and host[key]==value,'fixture '+key)
+    for key in ('Binds','VolumesFrom','CapAdd','GroupAdd','Devices','DeviceRequests','DeviceCgroupRules',
+                'PortBindings','Dns','DnsOptions','DnsSearch','ExtraHosts','Links','Tmpfs','Mounts'):
+        need(host.get(key) in (None,[],{}),'fixture '+key)
+
+def inspect_fixture(info,cid,image,env,running):
+    state=info['State']
+    need(info['Id']==cid and info['Image']==image and state['Running'] is running and
+         state['Status']==('running' if running else 'created'),'fixture identity')
+    host_contract(info['HostConfig'],info['Config']['User'],base.name)
+    need(info['Mounts']==[],'fixture mounts')
+    need(info['Config']['Env']==env,'fixture environment')
+    return dict(state=state['Status'],mounts=info['Mounts'],
+                env_sha256=hashlib.sha256(json.dumps(env).encode()).hexdigest())
+
+def trial(name,script,image,child,expected,barrier,env):
     if name=='oom':
         free=int(next(x for x in Path('/proc/meminfo').read_text().splitlines() if x.startswith('MemAvailable:')).split()[1])
         need(free>=7*1024**2,'host reserve')
@@ -40,6 +64,7 @@ def trial(name,script,image,child,expected,barrier):
     row['id']=cid
     attach=None
     try:
+        row['created']=inspect_fixture(json.loads(cmd('inspect',cid))[0],cid,image,env,False)
         pins_trace=row['peer']={}
         with observe_peer(base,child,expected,0,0,pins_trace) as local:
             (base/'expected').write_text(cid)
@@ -49,6 +74,7 @@ def trial(name,script,image,child,expected,barrier):
                 if info['State']['Running']:break
                 need(attach.poll() is None,'attach failure')
                 time.sleep(.03)
+            row['running']=inspect_fixture(info,cid,image,env,True)
             pid=info['State']['Pid']
             need(pid>1 and info['Id']==cid and info['Image']==image,'identity')
             row.update(pid=pid,host=info['HostConfig'],user=info['Config']['User'])
@@ -135,9 +161,16 @@ def exercise(backend_args,child,expected,barrier):
         barrier('load')
         cmd('load','-i',str(disk/'image.tar'),timeout=25)
         need(cmd('image','inspect',image,'--format','{{.Id}}')==image,'image')
+        ref=json.loads(cmd('image','inspect',image))[0]
+        env=ref['Config']['Env']
+        keys=[v.split('=',1)[0] for v in env]
+        need(len(set(keys))==len(keys) and 'PATH' in keys and set(keys)<=
+             {'PATH','LANG','GPG_KEY','PYTHON_VERSION','PYTHON_SHA256','PYTHON_PIP_VERSION',
+              'PYTHON_GET_PIP_URL','PYTHON_GET_PIP_SHA256','PYTHON_SETUPTOOLS_VERSION'} and
+             any(v.startswith('PYTHON_VERSION=3.11.') for v in env),'fixture image environment')
         for case in ('short','exit137','pids','oom','forced_stop'):
             barrier(case+':create')
-            retained[case]=trial(case,programs[case],image,child,expected,barrier)
+            retained[case]=trial(case,programs[case],image,child,expected,barrier,env)
             barrier(case+':removed')
     finally:
         daemon.terminate()
