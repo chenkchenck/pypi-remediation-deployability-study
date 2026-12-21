@@ -5,12 +5,12 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from rehearsal import prepare,IMAGES,stages
 import dependency_chain as chain
 
-def build(temp):
+def build(temp,version='3.11'):
     fixture=prepare(temp)
     from stage2_framework.host_runner import ContainerSandboxRunner
     from stage2_framework.sandbox_runner import SandboxConfig
-    image=IMAGES['3.11']
-    cfg=SandboxConfig('ephemeral_vm_docker',image.split('@')[1],'3.11',memory_mb=4096)
+    image=IMAGES[version]
+    cfg=SandboxConfig('ephemeral_vm_docker',image.split('@')[1],version,memory_mb=4096)
     name='consumer-1-py3-none-any.whl'
     files={name:chain.wheel('consumer'),chain.BRIDGE:chain.wheel('bridge'),chain.LEAF:fixture.read_bytes()}
     if {k:chain.sha(v) for k,v in files.items()}!={name:chain.TARGET,**chain.PINS}:
@@ -29,6 +29,6 @@ def build(temp):
 
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as temp:
-        data=build(Path(temp))
+        data=build(Path(temp),sys.argv[2] if len(sys.argv)==3 else '3.11')
         with Path(sys.argv[1]).open('xb') as f:f.write(data)
         print(hashlib.sha256(data).hexdigest())

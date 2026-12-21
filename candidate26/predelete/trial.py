@@ -247,11 +247,12 @@ def exercise(backend_args,child,expected,barrier):
     programs=next(ast.literal_eval(n.value) for n in ast.parse((base/'admission_probe.py').read_text()).body
                   if isinstance(n,ast.Assign) and n.targets[0].id=='programs')
     programs['forced_stop']='import time; time.sleep(10)'
+    version=os.environ.get('FIXTURE_PYTHON','3.11')
     plan=None
     cases=['short','exit137','pids','oom','forced_stop']
     if sys.argv[3]=='--offline-seven':
         from offline_plan import load,STAGES
-        plan=load((base/'plan.json').read_bytes())
+        plan=load((base/'plan.json').read_bytes(),version)
         programs=plan['commands']
         cases=STAGES
         save('plan',plan)
@@ -296,7 +297,7 @@ def exercise(backend_args,child,expected,barrier):
         need(len(set(keys))==len(keys) and 'PATH' in keys and set(keys)<=
              {'PATH','LANG','GPG_KEY','PYTHON_VERSION','PYTHON_SHA256','PYTHON_PIP_VERSION',
               'PYTHON_GET_PIP_URL','PYTHON_GET_PIP_SHA256','PYTHON_SETUPTOOLS_VERSION'} and
-             any(v.startswith('PYTHON_VERSION=3.11.') for v in env),'fixture image environment')
+             any(v.startswith('PYTHON_VERSION='+version+'.') for v in env),'fixture image environment')
         anchor=cmd('create','--runtime=runc','--cgroup-parent='+docker_parent(),'--network=none','--read-only',
                    '--ipc=none','--cap-drop=ALL','--security-opt=no-new-privileges','--user=65534:65534',
                    '--memory=64m','--memory-swap=64m','--pids-limit=8','--cpus=0.1',image,

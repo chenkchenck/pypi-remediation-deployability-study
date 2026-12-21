@@ -26,3 +26,13 @@ class Offline(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'fixture inputs'):op.verify_inputs(root,expected)
             leaf.symlink_to(next((root/'cache').iterdir()))
             with self.assertRaisesRegex(ValueError,'fixture file'):op.verify_inputs(root,expected)
+
+    def test_cross_version(self):
+        for version in op.IMAGES:
+            with tempfile.TemporaryDirectory() as tmp:
+                dest=Path(tmp)/'plan'
+                subprocess.run([sys.executable,'-B',str(Path(__file__).with_name('make_plan.py')),str(dest),version],check=True)
+                raw=dest.read_bytes()
+                self.assertEqual(op.load(raw,version)['image'],op.IMAGES[version])
+                for other in op.IMAGES.keys()-{version}:
+                    with self.assertRaisesRegex(ValueError,'plan digest'):op.load(raw,other)

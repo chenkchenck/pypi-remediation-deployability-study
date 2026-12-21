@@ -7,7 +7,13 @@ permissions:
   contents: read
 jobs:
   trial:
-    if: github.run_attempt == 1 && github.event.before == '4dad9774b76602c4bff22f7a13df8cae39b6b8e4'
+    if: github.run_attempt == 1 && github.event.before == '8391965b1d5e63f5cfb6b884e8417eff45d1bae6'
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11','3.12','3.13']
+    env:
+      FIXTURE_PYTHON: ${{ matrix.python }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -24,9 +30,9 @@ jobs:
           test "$GITHUB_RUN_ATTEMPT" = 1
           cd candidate26/predelete
           python3 -B -m unittest discover -v
-          python3 -B make_plan.py plan.json
-          img=$(python3 -c 'import json; print(json.load(open("../../audit25/images.json"))["3.11"])')
-          test "$img" = python@sha256:807598ca5fc229ee3c3df79960185d05138befcd43ebc337d0a0ac3d19612285
+          python3 -B make_plan.py plan.json "$FIXTURE_PYTHON"
+          img=$(python3 -c 'import json,os; print(json.load(open("../../audit25/images.json"))[os.environ["FIXTURE_PYTHON"]])')
+          python3 -B -c 'import offline_plan,os,sys; offline_plan.load(open("plan.json","rb").read(),os.environ["FIXTURE_PYTHON"]); sys.exit(int(sys.argv[1]!=offline_plan.IMAGES[os.environ["FIXTURE_PYTHON"]]))' "$img"
           docker pull --platform=linux/amd64 "$img"
           id=$(docker image inspect "$img" --format '{{.Id}}')
           docker image inspect "$img" --format '{{.Id}} {{.RepoDigests}} {{.Os}}/{{.Architecture}}' > "$out/image"
@@ -52,11 +58,11 @@ jobs:
           trap collect EXIT
           sudo install -m500 observe offline_plan.py plan.json ../installed_chain.py ../dependency_chain.py ../report_guard.py diskprobe.py ../admission26.py ../cell26.py ../volume_guard.py ../scope26.py ../runtime26.py ../resources.json ../resource_contract.py ../mount_audit.py layout.py trial.py snapshot.py journal.py lineage.py private.py ancestry.py backend.py peer.py ../anchor_ready.py ../admission_probe.py "$root/"
           docker save "$id" | sudo tee "$disk/image.tar" >/dev/null
-          sudo timeout -k 15s 230s env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME="$root" TMPDIR="$disk" RUNNER_TEMP="$root/out" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_JOB="$GITHUB_JOB" GITHUB_SHA="$GITHUB_SHA" /usr/bin/python3 -IS "$root/trial.py" "$id" "$disk" --offline-seven
+          sudo timeout -k 15s 230s env -i FIXTURE_PYTHON="$FIXTURE_PYTHON" PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME="$root" TMPDIR="$disk" RUNNER_TEMP="$root/out" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_JOB="$GITHUB_JOB" GITHUB_SHA="$GITHUB_SHA" /usr/bin/python3 -IS "$root/trial.py" "$id" "$disk" --offline-seven
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: synthetic-predelete
+          name: synthetic-predelete-${{ matrix.python }}
           path: ${{ runner.temp }}/receipt
           retention-days: 7
           if-no-files-found: error
