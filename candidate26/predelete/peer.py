@@ -43,7 +43,8 @@ def watch_socket(base,path):
                     name=raw[offset:offset+length].split(b'\0',1)[0]
                     offset+=length
                     need(wd==parent and not mask & ~0x400003c0 and name and
-                         name!=os.fsencode(path.name),'socket event')
+                         name!=os.fsencode(path.name),
+                         f'socket event wd={wd} mask={mask:#x} name={name!r}')
             raise ValueError('socket event backlog')
         yield drain
     finally:os.close(fd)
@@ -78,5 +79,8 @@ def observe_peer(base,child,expected,uid,gid,trace):
             trace['after']=probe()
             need(trace['before']==trace['after'],'binding changed')
             end=time.monotonic_ns()
-            drain()
+            try:drain()
+            except Exception as exc:
+                trace['watch_failure']=str(exc)
+                raise
             trace['end']=end

@@ -58,3 +58,26 @@ class Peer(unittest.TestCase):
         with self.observe():
             (self.base/'diagnostic').write_text('ok')
         self.assertIn('end',self.trace)
+
+    def test_sibling_attribute_diagnostic(self):
+        with self.assertRaisesRegex(ValueError,'socket event'):
+            with self.observe():
+                file=self.base/'d.sock'
+                file.touch()
+                file.chmod(0o600)
+        self.assertIn("mask=0x4 name=b'd.sock'",self.trace['watch_failure'])
+        self.assertNotIn('end',self.trace)
+
+    def test_separate_socket_parent(self):
+        other=self.base/'runtime'
+        other.mkdir()
+        with self.observe():
+            file=other/'d.sock'
+            file.touch()
+            file.chmod(0o600)
+        self.assertIn('end',self.trace)
+        with self.assertRaisesRegex(ValueError,'socket event'):
+            self.trace={}
+            with self.observe():
+                self.path.chmod(0o600)
+        self.assertNotIn('end',self.trace)

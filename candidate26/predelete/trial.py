@@ -8,7 +8,7 @@ from lineage import parent_of
 from private import supervise,observe_peer,cleanup_pin,bundle
 from snapshot import sample,validate,need,parse,admission_events,event_span
 out=base/'out'
-sock='unix://'+str(base/'d.sock')
+sock='unix://'+str(base/'runtime/d.sock')
 docker=['/usr/bin/docker','--host',sock]
 def cmd(*args,timeout=8):
     return sp.check_output([*docker,*args],timeout=timeout,text=True).strip()
@@ -23,7 +23,7 @@ def host_pins(cid):
     prefix=args[:-2]
     root=Path(prefix[prefix.index('--root')+1])
     need(root.is_absolute() and '..' not in root.parts and root.name==base.name,'runtime namespace')
-    need(prefix==['--root',str(base/'exec/runtime-runc'/base.name),'--log',
+    need(prefix==['--root',str(base/'runtime/exec/runtime-runc'/base.name),'--log',
                   str(bundle(base,cid)/'log.json'),'--log-format','json'],'private runtime paths')
     return dict(json.loads((out/'host-pins').read_bytes()),prefix=prefix,cleanup_sha=cleanup_pin(base,cid))
 
@@ -104,18 +104,19 @@ def exercise(backend_args,child,expected):
     programs=next(ast.literal_eval(n.value) for n in ast.parse((base/'admission_probe.py').read_text()).body
                   if isinstance(n,ast.Assign) and n.targets[0].id=='programs')
     programs['forced_stop']='import time; time.sleep(10)'
+    (base/'runtime').mkdir(mode=0o700)
     (base/'empty.json').write_text('{}')
     shim=Path('/usr/bin/containerd-shim-runc-v2').resolve(strict=True)
     save('host-pins',dict(exe=str(shim),sha=digest(shim),runtime=digest('/usr/bin/runc')))
     daemon=sp.Popen(['/usr/bin/dockerd','--group=root',*backend_args,'--config-file='+str(base/'empty.json'),'--host='+sock,
-        '--data-root='+str(disk/'data'),'--exec-root='+str(base/'exec'),'--pidfile='+str(base/'daemon.pid'),
+        '--data-root='+str(disk/'data'),'--exec-root='+str(base/'runtime/exec'),'--pidfile='+str(base/'runtime/daemon.pid'),
         '--bridge=none','--iptables=false','--ip6tables=false','--ip-forward=false','--ip-masq=false',
         '--exec-opt=native.cgroupdriver=cgroupfs','--add-runtime=evidence='+str(base/'observe')],
         stdout=(out/'daemon.log').open('xb'),stderr=sp.STDOUT)
     try:
         for i in range(80):
             need(daemon.poll() is None,'private daemon exited')
-            if (base/'d.sock').exists():
+            if (base/'runtime/d.sock').exists():
                 try:
                     info=cmd('info','--format','{{.CgroupDriver}} {{.CgroupVersion}}')
                     break
