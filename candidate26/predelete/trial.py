@@ -363,4 +363,4 @@ def exercise(backend_args,child,expected,barrier):
 if __name__=='__main__':
     def stop(*_): raise TimeoutError('bounded trial')
     signal.signal(signal.SIGTERM,stop)
-    supervise(base,Path(sys.argv[2]),exercise)
+    supervise(base,Path(sys.argv[2]),exercise,sys.argv[3])

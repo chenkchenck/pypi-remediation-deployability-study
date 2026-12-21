@@ -2,24 +2,41 @@ from copy import deepcopy
 import unittest
 from ancestry import CASES,verify_windows
 
-def synthetic():
+def synthetic(cases=CASES):
     def trace(begin,checks):
         return dict(before={'synthetic':True},after={'synthetic':True},begin=begin,
                     checks=checks,end=checks[-1][1],production_eligible=False)
     outer=[['load',2]]
     rows=[]
-    for index,case in enumerate(CASES):
+    for index,case in enumerate(cases):
         t=100*(index+1)
         outer.extend([[case+':create',t],[case+':release',t+4],[case+':removed',t+9]])
         rows.append(dict(stage=case,id=str(index),synthetic=True,production=False,removed=True,
                          peer=trace(t+1,[['release',t+5],['close',t+8]]),
                          start=dict(begin=t+2,end=t+3),released=t+6,checked=t+7))
-    outer.append(['close',600])
+    outer.append(['close',100*(len(cases)+1)])
     return trace(1,outer),rows
 
 class Windows(unittest.TestCase):
     def test_control(self):
         self.assertEqual(verify_windows(*synthetic()),dict(windows=5,terminal='INCONCLUSIVE',production_eligible=False))
+    def test_seven(self):
+        from ancestry import expected_cases
+        from offline_plan import STAGES
+        mode='--offline-seven'
+        cases=expected_cases(mode)
+        self.assertEqual(list(cases),STAGES)
+        outer,rows=synthetic(cases)
+        self.assertEqual(verify_windows(outer,rows,mode)['windows'],7)
+        with self.assertRaisesRegex(ValueError,'checkpoint inventory'):verify_windows(outer,rows)
+        with self.assertRaisesRegex(ValueError,'checkpoint inventory'):verify_windows(*synthetic(),mode)
+        with self.assertRaisesRegex(ValueError,'unknown case mode'):verify_windows(outer,rows,'auto')
+        for i in range(7):
+            bad=deepcopy(rows)
+            bad[i]['id']=bad[(i+1)%7]['id']
+            for altered in (bad,rows[:i]+rows[i+1:],rows[::-1]):
+                with self.assertRaisesRegex(ValueError,'case inventory'):verify_windows(outer,altered,mode)
+
     def test_all_omissions(self):
         outer,rows=synthetic()
         for i in range(len(outer['checks'])):

@@ -50,11 +50,18 @@ def check_window(trace,labels):
          all(a<b for a,b in zip(times,times[1:])) and times[-1]==trace['end'],'checkpoint order')
     return dict(checks)
 
-def verify_windows(outer,rows):
+def expected_cases(mode):
+    if mode=='--anchored-disk':return CASES
+    need(mode=='--offline-seven','unknown case mode')
+    return ('metadata_verification','artifact_acquisition','artifact_integrity_verification',
+            'compatibility_inspection','build_and_installation','import_smoke_test','evidence_archival')
+
+def verify_windows(outer,rows,mode='--anchored-disk'):
     """Additional necessary sequencing condition only, never grants authorization."""
-    expected=['load']+[case+':'+step for case in CASES for step in ('create','release','removed')]
+    cases=expected_cases(mode)
+    expected=['load']+[case+':'+step for case in cases for step in ('create','release','removed')]
     times=check_window(outer,expected)
-    need([row['stage'] for row in rows]==list(CASES) and len({row['id'] for row in rows})==5,'case inventory')
+    need([row['stage'] for row in rows]==list(cases) and len({row['id'] for row in rows})==len(cases),'case inventory')
     for row in rows:
         case=row['stage']
         inner=row['peer']

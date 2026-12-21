@@ -2,7 +2,7 @@
 import hashlib,json,os,re,shutil,stat,subprocess as sp,time,tomllib
 from pathlib import Path
 from backend import flags
-from ancestry import CASES,verify_windows
+from ancestry import expected_cases,verify_windows
 from peer import observe_peer
 from journal import digest,persist
 from snapshot import need
@@ -90,7 +90,7 @@ def clean(base,disk):
                 need(not any(x in data for x in roots) and os.fsencode(base.name) not in data.split(b'\0'),'process remains')
         except (ProcessLookupError,FileNotFoundError):continue
 
-def supervise(base,disk,exercise):
+def supervise(base,disk,exercise,mode='--anchored-disk'):
     out=base/'out'
     need(base!=disk and os.geteuid()==0,'scope')
     for path in (base,disk):
@@ -126,7 +126,7 @@ def supervise(base,disk,exercise):
             if (base/'containerd.sock').exists() and (base/'containerd.sock.ttrpc').exists():break
             time.sleep(.05)
         else:raise TimeoutError('manager sockets')
-        run_checked(base,child,expected,trace,exercise)
+        run_checked(base,child,expected,trace,exercise,mode)
     finally:
         child.terminate()
         try:rc=child.wait(timeout=10)
@@ -139,11 +139,12 @@ def supervise(base,disk,exercise):
         persist(out/'manager-shutdown',dict(status=rc,clean=True))
 
 
-def run_checked(base,child,expected,trace,exercise):
+def run_checked(base,child,expected,trace,exercise,mode='--anchored-disk'):
     """The outer watch must have closed before accepting any case set."""
+    cases=expected_cases(mode)
     with observe_peer(base,child,expected,0,0,trace) as barrier:
         imports()
         retained=exercise(flags(base),child,expected,barrier)
-    need(list(retained)==list(CASES),'incomplete exercise')
-    rows=[json.loads(retained[case]) for case in CASES]
-    persist(base/'out'/'windows',verify_windows(trace,rows))
+    need(list(retained)==list(cases),'incomplete exercise')
+    rows=[json.loads(retained[case]) for case in cases]
+    persist(base/'out'/'windows',verify_windows(trace,rows,mode))
