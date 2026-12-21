@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   trial:
-    if: github.run_attempt == 1 && github.event.before == 'aa9ddc45afd068624400ef1d587dd7518241e84b'
+    if: github.run_attempt == 1 && github.event.before == 'b920a008dd056a4281b69d1248544b146f4b0758'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -30,7 +30,7 @@ jobs:
           id=$(docker image inspect "$img" --format '{{.Id}}')
           docker image inspect "$img" --format '{{.Id}} {{.RepoDigests}} {{.Os}}/{{.Architecture}}' > "$out/image"
           grep -F "$img" "$out/image" | grep -F linux/amd64
-          sha256sum /usr/bin/containerd /usr/bin/containerd-shim-runc-v2 /usr/bin/runc /usr/bin/dockerd observe layout.py trial.py snapshot.py journal.py lineage.py private.py ancestry.py backend.py peer.py ../admission_probe.py > "$out/pins"
+          sha256sum /usr/bin/containerd /usr/bin/containerd-shim-runc-v2 /usr/bin/runc /usr/bin/dockerd observe layout.py trial.py snapshot.py journal.py lineage.py private.py ancestry.py backend.py peer.py ../anchor_ready.py ../admission_probe.py > "$out/pins"
           root=$(sudo mktemp -d /var/tmp/stage2XXXXXXXX)
           disk=$(sudo mktemp -d /var/tmp/stage2XXXXXXXX)
           sudo mkdir -m700 "$root/out"
@@ -49,9 +49,9 @@ jobs:
             fi
           }
           trap collect EXIT
-          sudo install -m500 observe layout.py trial.py snapshot.py journal.py lineage.py private.py ancestry.py backend.py peer.py ../admission_probe.py "$root/"
+          sudo install -m500 observe layout.py trial.py snapshot.py journal.py lineage.py private.py ancestry.py backend.py peer.py ../anchor_ready.py ../admission_probe.py "$root/"
           docker save "$id" | sudo tee "$disk/image.tar" >/dev/null
-          sudo timeout -k 15s 150s env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME="$root" /usr/bin/python3 -IS "$root/trial.py" "$id" "$disk" --systemd
+          sudo timeout -k 15s 150s env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME="$root" /usr/bin/python3 -IS "$root/trial.py" "$id" "$disk" --anchored-cgroupfs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

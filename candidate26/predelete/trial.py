@@ -9,7 +9,7 @@ import layout
 from private import supervise,observe_peer,cleanup_pin,bundle
 from snapshot import sample,validate,need,parse,admission_events,event_span,check_start
 out=base/'out'
-driver='systemd' if __name__=='__main__' and sys.argv[3:]==['--systemd'] else 'cgroupfs'
+driver='cgroupfs'
 def scope_name():return layout.parent(base,driver)
 def docker_parent():return scope_name() if driver=='systemd' else '/'+scope_name()
 sock='unix://'+str(base/'runtime/d.sock')
@@ -32,7 +32,7 @@ def host_pins(cid):
                   str(bundle(base,cid)/'log.json'),'--log-format','json']+(['--systemd-cgroup'] if driver=='systemd' else []),'private runtime paths')
     return dict(json.loads((out/'host-pins').read_bytes()),start_sha=hashlib.sha256(raw).hexdigest(),start_record=start,prefix=prefix,cleanup_sha=cleanup_pin(base,cid))
 
-def host_contract(host,user,scope):
+def host_contract(host,user,scope,*,anchor=False):
     """Private no-network fixture only. Joined proxy cells use another policy."""
     need(user=='65534:65534','fixture user')
     fields=dict(NetworkMode='none',IpcMode='none',CgroupnsMode='private',PidMode='',
@@ -40,17 +40,19 @@ def host_contract(host,user,scope):
                 Runtime='evidence',CapDrop=['ALL'],SecurityOpt=['no-new-privileges'],
                 NanoCpus=2000000000,Memory=4294967296,MemorySwap=4294967296,PidsLimit=128,
                 CgroupParent=scope if driver=='systemd' else '/'+scope,RestartPolicy={'Name':'no','MaximumRetryCount':0})
+    if anchor:
+        fields.update(Runtime='runc',NanoCpus=100000000,Memory=67108864,MemorySwap=67108864,PidsLimit=8)
     for key,value in fields.items():
         need(type(host.get(key)) is type(value) and host[key]==value,'fixture '+key)
     for key in ('Binds','VolumesFrom','CapAdd','GroupAdd','Devices','DeviceRequests','DeviceCgroupRules',
                 'PortBindings','Dns','DnsOptions','DnsSearch','ExtraHosts','Links','Tmpfs','Mounts'):
         need(host.get(key) in (None,[],{}),'fixture '+key)
 
-def inspect_fixture(info,cid,image,env,running):
+def inspect_fixture(info,cid,image,env,running,*,anchor=False):
     state=info['State']
     need(info['Id']==cid and info['Image']==image and state['Running'] is running and
          state['Status']==('running' if running else 'created'),'fixture identity')
-    host_contract(info['HostConfig'],info['Config']['User'],scope_name() if driver=='systemd' else base.name)
+    host_contract(info['HostConfig'],info['Config']['User'],scope_name() if driver=='systemd' else base.name,anchor=anchor)
     need(info['Mounts']==[],'fixture mounts')
     need(info['Config']['Env']==env,'fixture environment')
     return dict(state=state['Status'],mounts=info['Mounts'],
@@ -68,6 +70,8 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor):
     row['id']=cid
     attach=None
     try:
+        row['anchor_before']=anchor_state(anchor,image)
+        need(row['anchor_before']==json.loads((out/'anchor').read_bytes()),'anchor before')
         row['created']=inspect_fixture(json.loads(cmd('inspect',cid))[0],cid,image,env,False)
         pins_trace=row['peer']={}
         with observe_peer(base,child,expected,0,0,pins_trace) as local:
@@ -101,6 +105,9 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor):
             parent=row['parent']=parent_of(pid,cid)
             need(all(parent[k]==pins[k] for k in ('exe','sha')),'unexpected shim')
             pins['parent']=parent
+            row['anchor_release']=anchor_state(anchor,image)
+            verify_pair(row['anchor_before'],row['anchor_release'],opening,cid,sorted(
+                p.name for p in path.parent.iterdir() if p.is_dir()))
             barrier(name+':release')
             local('release')
             row['released']=time.monotonic_ns()
@@ -138,20 +145,47 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor):
             row['removed']=not cmd('ps','-aq','--filter','id='+cid)
             need(row['removed'],'residual')
             if 'verdict' in row:
+                row['anchor_final']=anchor_state(anchor,image)
+                need(row['anchor_final']==row['anchor_before'],'anchor final')
                 row['closed']=close_scope(path,opening['parent'],row['end'],anchor,image)
         finally:save(name+'.json',row)
     return json.dumps(row).encode()
+
+def verify_pair(before,current,opening,cid,children):
+    need(before==current,'anchor changed')
+    anchor=current['id']
+    need(anchor!=cid and children==sorted([anchor,cid]),'sibling inventory')
+    parent,group=current['group']
+    target=opening['snapshot']['group']
+    need(parent==opening['parent'] and parent[0]==group[0]==target[0]
+         and len({parent[1],group[1],target[1]})==3,'scope collision')
+    need(current['pid']!=opening['init']['pid'],'process collision')
+
+def anchor_program():
+    tree=ast.parse((base/'anchor_ready.py').read_text())
+    values={n.targets[0].id:ast.literal_eval(n.value) for n in tree.body
+            if isinstance(n,ast.Assign) and n.targets[0].id in ('PROGRAM','MARKER')}
+    need(values==dict(MARKER='anchor-ready-v1',
+         PROGRAM="import time;print('anchor-ready-v1',flush=True);time.sleep(240)"),'anchor source')
+    return values['PROGRAM']
 
 def anchor_state(cid,image):
     info=json.loads(cmd('inspect',cid))[0]
     path=layout.target(base,cid)
     pid=info['State']['Pid']
+    host_contract(info['HostConfig'],info['Config']['User'],scope_name(),anchor=True)
+    need(info['Path']=='python' and info['Args']==['-I','-S','-B','-c',anchor_program()]
+         and not info['Mounts'],'anchor command')
     need(info['Id']==cid and info['Image']==image and info['State']['Running'] is True
          and info['RestartCount']==0 and info['HostConfig']['CgroupParent']==docker_parent()
          and pid>1 and (path/'cgroup.procs').read_text().split()==[str(pid)]
          and (path/'cgroup.threads').read_text().split()==[str(pid)],'anchor identity')
     need(not any(v for events in parent_counts(path).values() for v in events.values()),'anchor pressure')
-    return dict(id=cid,pid=pid,group=status(path),started=info['State']['StartedAt'])
+    with live(pid) as proc:
+        membership=(proc/'cgroup').read_text().strip()
+        need(membership=='0::/'+scope_name()+'/'+cid,'anchor membership')
+        return dict(id=cid,pid=pid,group=status(path),started=info['State']['StartedAt'],
+                    membership=membership,birth=relation(proc)[1])
 
 def close_scope(path,parent,counts,anchor=None,image=None):
     need(status(path)==[parent,None],'post-removal identity')
@@ -169,6 +203,7 @@ def close_scope(path,parent,counts,anchor=None,image=None):
 
 def exercise(backend_args,child,expected,barrier):
     image=sys.argv[1]
+    need(sys.argv[3:]==['--anchored-cgroupfs'],'fixture mode')
     layout.select(base,driver)
     disk=Path(sys.argv[2])
     programs=next(ast.literal_eval(n.value) for n in ast.parse((base/'admission_probe.py').read_text()).body
@@ -216,17 +251,18 @@ def exercise(backend_args,child,expected,barrier):
              {'PATH','LANG','GPG_KEY','PYTHON_VERSION','PYTHON_SHA256','PYTHON_PIP_VERSION',
               'PYTHON_GET_PIP_URL','PYTHON_GET_PIP_SHA256','PYTHON_SETUPTOOLS_VERSION'} and
              any(v.startswith('PYTHON_VERSION=3.11.') for v in env),'fixture image environment')
-        if driver=='systemd':
-            anchor=cmd('create','--cgroup-parent='+docker_parent(),'--network=none','--read-only',
-                       '--ipc=none','--cap-drop=ALL','--security-opt=no-new-privileges','--user=65534:65534',
-                       '--memory=64m','--memory-swap=64m','--pids-limit=8','--cpus=0.1',image,
-                       'python','-ISB','-c',"import time;print('ready',flush=True);time.sleep(180)")
-            cmd('start',anchor)
-            for _ in range(30):
-                if cmd('logs',anchor)=='ready':break
-                time.sleep(.05)
-            else:raise TimeoutError('anchor ready')
-            save('anchor',anchor_state(anchor,image))
+        anchor=cmd('create','--runtime=runc','--cgroup-parent='+docker_parent(),'--network=none','--read-only',
+                   '--ipc=none','--cap-drop=ALL','--security-opt=no-new-privileges','--user=65534:65534',
+                   '--memory=64m','--memory-swap=64m','--pids-limit=8','--cpus=0.1',image,
+                   'python','-I','-S','-B','-c',anchor_program())
+        created=json.loads(cmd('inspect',anchor))[0]
+        save('anchor-created',inspect_fixture(created,anchor,image,env,False,anchor=True))
+        cmd('start',anchor)
+        for _ in range(30):
+            if cmd('logs',anchor)=='anchor-ready-v1':break
+            time.sleep(.05)
+        else:raise TimeoutError('anchor ready')
+        save('anchor',anchor_state(anchor,image))
         previous=None
         for case in ('short','exit137','pids','oom','forced_stop'):
             barrier(case+':create')
