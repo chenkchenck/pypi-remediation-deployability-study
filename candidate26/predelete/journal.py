@@ -90,7 +90,17 @@ def replay(out,cid,group,released,checked,pins):
         need(type(b['rc']) is int and b['rc']==0,'delegate failed')
         need(a['runtime']==pins['runtime'] and a['caller']['exe']==pins['exe']
              and a['caller']['sha']==pins['sha'],'host pin')
-        need(pins['parent']['cid']==cid and a['caller']==pins['parent'],'parent mismatch')
+        original=pins['parent']
+        need(original['cid']==cid,'parent mismatch')
+        if slot==2 and 'peer' in pins and a['caller']!=original:
+            from ancestry import correlate
+            other=a['caller']
+            need(other['inode']==original['inode'] and other['pid']!=original['pid']
+                 and other['start']>=original['start'] and 'origin_error' not in a,'cleanup process')
+            correlate(pins['peer'],a,b,dict(cid=cid,exe=pins['exe'],sha=pins['sha'],
+                      boot=original['boot'],runtime=pins['runtime'],parent=parent,
+                      prefix=pins['prefix'],argv_sha=pins['cleanup_sha']))
+        else:need(a['caller']==original,'parent mismatch')
         if 'prefix' in pins:
             need(a['args'] in [pins['prefix']+suffix+[cid] for suffix in
                                (['delete'],['delete','--force'],['delete','-f'])],'invocation')

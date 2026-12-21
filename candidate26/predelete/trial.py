@@ -5,6 +5,7 @@ base=Path(__file__).resolve().parent
 sys.path.insert(0,str(base))
 from journal import replay,digest
 from lineage import parent_of
+from private import supervise,observe_peer,cleanup_pin,bundle
 from snapshot import sample,validate,need,parse,admission_events,event_span
 out=base/'out'
 sock='unix://'+str(base/'d.sock')
@@ -22,9 +23,11 @@ def host_pins(cid):
     prefix=args[:-2]
     root=Path(prefix[prefix.index('--root')+1])
     need(root.is_absolute() and '..' not in root.parts and root.name==base.name,'runtime namespace')
-    return dict(json.loads((out/'host-pins').read_bytes()),prefix=prefix)
+    need(prefix==['--root',str(base/'exec/runtime-runc'/base.name),'--log',
+                  str(bundle(base,cid)/'log.json'),'--log-format','json'],'private runtime paths')
+    return dict(json.loads((out/'host-pins').read_bytes()),prefix=prefix,cleanup_sha=cleanup_pin(base,cid))
 
-def trial(name,script,image):
+def trial(name,script,image,child,expected):
     if name=='oom':
         free=int(next(x for x in Path('/proc/meminfo').read_text().splitlines() if x.startswith('MemAvailable:')).split()[1])
         need(free>=7*1024**2,'host reserve')
@@ -36,38 +39,41 @@ def trial(name,script,image):
     row['id']=cid
     attach=None
     try:
-        (base/'expected').write_text(cid)
-        attach=sp.Popen([*docker,'start','-ai',cid],stdin=sp.PIPE,stdout=sp.PIPE,stderr=sp.PIPE)
-        for i in range(80):
-            info=json.loads(cmd('inspect',cid))[0]
-            if info['State']['Running']:break
-            need(attach.poll() is None,'attach failure')
-            time.sleep(.03)
-        pid=info['State']['Pid']
-        need(pid>1 and info['Id']==cid and info['Image']==image,'identity')
-        row.update(pid=pid,host=info['HostConfig'],user=info['Config']['User'])
-        path=Path('/sys/fs/cgroup')/base.name/cid
-        row['membership']=Path('/proc',str(pid),'cgroup').read_text().strip()
-        need(row['membership']=='0::/'+base.name+'/'+cid,'membership')
-        row['limits']={k:(path/k).read_text().strip() for k in ['cpu.max','pids.max','memory.max','memory.swap.max']}
-        need(list(row['limits'].values())==['200000 100000','128','4294967296','0'],'limits')
-        row['baseline']=parent_counts(path.parent)
-        sample(path,row.setdefault('start',{}))
-        row['initial_events']=admission_events(row['start'])
-        pins=host_pins(cid)
-        parent=row['parent']=parent_of(pid,cid)
-        need(all(parent[k]==pins[k] for k in ('exe','sha')),'unexpected shim')
-        pins['parent']=parent
-        row['released']=time.monotonic_ns()
-        attach.stdin.write(b'G');attach.stdin.flush()
-        if name=='forced_stop':
-            time.sleep(.2)
-            cmd('kill',cid)
-        stdout,stderr=attach.communicate(timeout=14)
-        row.update(stdout=stdout.decode(),stderr=stderr.decode(),attached=attach.returncode)
-        state=row['state']=json.loads(cmd('inspect',cid))[0]['State']
-        row['checked']=time.monotonic_ns()
-        row['end']=parent_counts(path.parent)
+        pins_trace=row['peer']={}
+        with observe_peer(base,child,expected,0,0,pins_trace):
+            (base/'expected').write_text(cid)
+            attach=sp.Popen([*docker,'start','-ai',cid],stdin=sp.PIPE,stdout=sp.PIPE,stderr=sp.PIPE)
+            for i in range(80):
+                info=json.loads(cmd('inspect',cid))[0]
+                if info['State']['Running']:break
+                need(attach.poll() is None,'attach failure')
+                time.sleep(.03)
+            pid=info['State']['Pid']
+            need(pid>1 and info['Id']==cid and info['Image']==image,'identity')
+            row.update(pid=pid,host=info['HostConfig'],user=info['Config']['User'])
+            path=Path('/sys/fs/cgroup')/base.name/cid
+            row['membership']=Path('/proc',str(pid),'cgroup').read_text().strip()
+            need(row['membership']=='0::/'+base.name+'/'+cid,'membership')
+            row['limits']={k:(path/k).read_text().strip() for k in ['cpu.max','pids.max','memory.max','memory.swap.max']}
+            need(list(row['limits'].values())==['200000 100000','128','4294967296','0'],'limits')
+            row['baseline']=parent_counts(path.parent)
+            sample(path,row.setdefault('start',{}))
+            row['initial_events']=admission_events(row['start'])
+            pins=host_pins(cid)
+            parent=row['parent']=parent_of(pid,cid)
+            need(all(parent[k]==pins[k] for k in ('exe','sha')),'unexpected shim')
+            pins['parent']=parent
+            row['released']=time.monotonic_ns()
+            attach.stdin.write(b'G');attach.stdin.flush()
+            if name=='forced_stop':
+                time.sleep(.2)
+                cmd('kill',cid)
+            stdout,stderr=attach.communicate(timeout=14)
+            row.update(stdout=stdout.decode(),stderr=stderr.decode(),attached=attach.returncode)
+            state=row['state']=json.loads(cmd('inspect',cid))[0]['State']
+            row['checked']=time.monotonic_ns()
+            row['end']=parent_counts(path.parent)
+        pins['peer']=pins_trace
         event,row['journal']=replay(out,cid,row['start']['group'],row['released'],row['checked'],pins)
         final=event['snapshot']
         need(row['released']<event['entered']<=final['begin']<final['end']<row['checked'],'order')
@@ -92,7 +98,7 @@ def trial(name,script,image):
             need(row['removed'],'residual')
         finally:save(name+'.json',row)
 
-def main():
+def exercise(backend_args,child,expected):
     image=sys.argv[1]
     disk=Path(sys.argv[2])
     programs=next(ast.literal_eval(n.value) for n in ast.parse((base/'admission_probe.py').read_text()).body
@@ -101,9 +107,7 @@ def main():
     (base/'empty.json').write_text('{}')
     shim=Path('/usr/bin/containerd-shim-runc-v2').resolve(strict=True)
     save('host-pins',dict(exe=str(shim),sha=digest(shim),runtime=digest('/usr/bin/runc')))
-    from backend import launch_flags
-    backend_args=launch_flags(base)
-    daemon=sp.Popen(['dockerd',*backend_args,'--config-file='+str(base/'empty.json'),'--host='+sock,
+    daemon=sp.Popen(['/usr/bin/dockerd','--group=root',*backend_args,'--config-file='+str(base/'empty.json'),'--host='+sock,
         '--data-root='+str(disk/'data'),'--exec-root='+str(base/'exec'),'--pidfile='+str(base/'daemon.pid'),
         '--bridge=none','--iptables=false','--ip6tables=false','--ip-forward=false','--ip-masq=false',
         '--exec-opt=native.cgroupdriver=cgroupfs','--add-runtime=evidence='+str(base/'observe')],
@@ -124,7 +128,7 @@ def main():
         cmd('load','-i',str(disk/'image.tar'),timeout=25)
         need(cmd('image','inspect',image,'--format','{{.Id}}')==image,'image')
         for case in ('short','exit137','pids','oom','forced_stop'):
-            trial(case,programs[case],image)
+            trial(case,programs[case],image,child,expected)
     finally:
         daemon.terminate()
         status=daemon.wait(timeout=12)
@@ -142,9 +146,9 @@ def main():
             r=json.loads(file.read_bytes())
             if 'journal' in r:
                 _,audit=replay(out,r['id'],r['start']['group'],r['released'],r['checked'],
-                               dict(host_pins(r['id']),parent=r['parent']))
+                               dict(host_pins(r['id']),parent=r['parent'],peer=r['peer']))
                 need(audit==r['journal'],'late callback')
 if __name__=='__main__':
     def stop(*_): raise TimeoutError('bounded trial')
     signal.signal(signal.SIGTERM,stop)
-    main()
+    supervise(base,Path(sys.argv[2]),exercise)
