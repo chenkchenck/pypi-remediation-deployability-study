@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   trial:
-    if: github.run_attempt == 1 && github.event.before == '0bd7ed2ac366c56a520b1bdaf40b5e3547b5d9f1'
+    if: github.run_attempt == 1 && github.event.before == '7df568e4d55560d1e0174fdaeddb827fc0a74778'
     strategy:
       fail-fast: false
       matrix:

@@ -77,7 +77,7 @@ def bridge(cmd,base,root,image,daemon,volume,plan,fixture):
     proof=volume['bridge']=dict(cell=uid,name=name,before=boundary(daemon.pid),removed=False)
     prepare(root,plan,fixture)
     proof['origin_sha256']=public_script(base/'joined_origin.py',root/'origin.py')
-    nid=cmd('network','create','--internal','--subnet=172.30.0.0/24','--label=stage2='+uid,name)
+    nid=cmd('network','create','--internal','--subnet=172.30.0.0/24','--gateway=172.30.0.1','--label=stage2='+uid,name)
     need(re.fullmatch('[0-9a-f]{64}',nid),'bridge id')
     proof['network_id']=nid
     try:
@@ -85,6 +85,7 @@ def bridge(cmd,base,root,image,daemon,volume,plan,fixture):
             net,=json.loads(cmd('network','inspect',nid))
             need(net['Name']==name and net['Id']==nid and net['Internal'] is True and net['Driver']=='bridge'
                  and net['Labels']['stage2']==uid and net['Containers']=={} and not net['EnableIPv6'],'empty bridge')
+            need(net['IPAM']['Config']==[dict(Subnet='172.30.0.0/24',Gateway='172.30.0.1')],'closed IPAM')
             return dict(inspection=net)
         proof['network_admitted']=inspect()
         mounts={'/src':'src','/origin':'origin','/cache':'proxy','/cache/files':'proxy/files',
