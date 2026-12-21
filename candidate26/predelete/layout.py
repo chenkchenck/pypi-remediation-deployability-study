@@ -1,0 +1,22 @@
+"""Fixed diagnostic layout. The operator selects it before launching a daemon."""
+import hashlib,re
+from pathlib import Path
+from snapshot import need
+
+def parent(base,driver):
+    need(re.fullmatch(r'stage2[A-Za-z0-9]{8}',base.name),'namespace')
+    if driver=='cgroupfs':return base.name
+    need(driver=='systemd','driver')
+    return 'study'+hashlib.sha256(base.name.encode()).hexdigest()[:32]+'.slice'
+
+def leaf(base,driver,cid):
+    need(re.fullmatch('[0-9a-f]{64}',cid),'container id')
+    name=parent(base,driver)
+    return Path('/sys/fs/cgroup')/name/(cid if driver=='cgroupfs' else 'docker-'+cid+'.scope')
+
+def target(base,cid):
+    # Root-owned, single-use path; absence never selects a fallback.
+    marker=base/'driver'
+    data=marker.lstat()
+    need(data.st_uid==0 and data.st_mode==0o100400 and data.st_nlink==1,'driver file')
+    return leaf(base,marker.read_text(),cid)

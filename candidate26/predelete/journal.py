@@ -35,10 +35,11 @@ def persist(path,obj):
     finally:os.close(fd)
 
 def record(base,root,args,binary,delegate,entered):
-    cid=root.name
+    cid=args[-1]
     directory=base/'out'/cid
     row=dict(id=cid,entered=entered,args=args)
     try:
+        need(root.name in (cid,'docker-'+cid+'.scope'),'callback target')
         need((base/'expected').read_text()==cid,'wrong id')
         directory.mkdir(mode=0o700,exist_ok=True)
         for slot in range(1,33):

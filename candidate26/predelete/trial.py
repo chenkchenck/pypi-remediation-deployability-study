@@ -5,9 +5,13 @@ base=Path(__file__).resolve().parent
 sys.path.insert(0,str(base))
 from journal import replay,digest,status
 from lineage import parent_of,live,relation
+import layout
 from private import supervise,observe_peer,cleanup_pin,bundle
 from snapshot import sample,validate,need,parse,admission_events,event_span,check_start
 out=base/'out'
+driver='systemd' if __name__=='__main__' and sys.argv[3:]==['--systemd'] else 'cgroupfs'
+def scope_name():return layout.parent(base,driver)
+def docker_parent():return scope_name() if driver=='systemd' else '/'+scope_name()
 sock='unix://'+str(base/'runtime/d.sock')
 docker=['/usr/bin/docker','--host',sock]
 def cmd(*args,timeout=8):
@@ -25,7 +29,7 @@ def host_pins(cid):
     root=Path(prefix[prefix.index('--root')+1])
     need(root.is_absolute() and '..' not in root.parts and root.name==base.name,'runtime namespace')
     need(prefix==['--root',str(base/'runtime/exec/runtime-runc'/base.name),'--log',
-                  str(bundle(base,cid)/'log.json'),'--log-format','json'],'private runtime paths')
+                  str(bundle(base,cid)/'log.json'),'--log-format','json']+(['--systemd-cgroup'] if driver=='systemd' else []),'private runtime paths')
     return dict(json.loads((out/'host-pins').read_bytes()),start_sha=hashlib.sha256(raw).hexdigest(),start_record=start,prefix=prefix,cleanup_sha=cleanup_pin(base,cid))
 
 def host_contract(host,user,scope):
@@ -35,7 +39,7 @@ def host_contract(host,user,scope):
                 Privileged=False,ReadonlyRootfs=True,PublishAllPorts=False,AutoRemove=False,
                 Runtime='evidence',CapDrop=['ALL'],SecurityOpt=['no-new-privileges'],
                 NanoCpus=2000000000,Memory=4294967296,MemorySwap=4294967296,PidsLimit=128,
-                CgroupParent='/'+scope,RestartPolicy={'Name':'no','MaximumRetryCount':0})
+                CgroupParent=scope if driver=='systemd' else '/'+scope,RestartPolicy={'Name':'no','MaximumRetryCount':0})
     for key,value in fields.items():
         need(type(host.get(key)) is type(value) and host[key]==value,'fixture '+key)
     for key in ('Binds','VolumesFrom','CapAdd','GroupAdd','Devices','DeviceRequests','DeviceCgroupRules',
@@ -46,18 +50,18 @@ def inspect_fixture(info,cid,image,env,running):
     state=info['State']
     need(info['Id']==cid and info['Image']==image and state['Running'] is running and
          state['Status']==('running' if running else 'created'),'fixture identity')
-    host_contract(info['HostConfig'],info['Config']['User'],base.name)
+    host_contract(info['HostConfig'],info['Config']['User'],scope_name() if driver=='systemd' else base.name)
     need(info['Mounts']==[],'fixture mounts')
     need(info['Config']['Env']==env,'fixture environment')
     return dict(state=state['Status'],mounts=info['Mounts'],
                 env_sha256=hashlib.sha256(json.dumps(env).encode()).hexdigest())
 
-def trial(name,script,image,child,expected,barrier,env,previous):
+def trial(name,script,image,child,expected,barrier,env,previous,anchor):
     if name=='oom':
         free=int(next(x for x in Path('/proc/meminfo').read_text().splitlines() if x.startswith('MemAvailable:')).split()[1])
         need(free>=7*1024**2,'host reserve')
     row=dict(stage=name,synthetic=True,production=False,image=image)
-    cid=cmd('create','--runtime=evidence','--cgroup-parent=/'+base.name,'--platform=linux/amd64',
+    cid=cmd('create','--runtime=evidence','--cgroup-parent='+docker_parent(),'--platform=linux/amd64',
         '--network=none','--read-only','--ipc=none','--user=65534:65534','--cap-drop=ALL',
         '--security-opt=no-new-privileges','--memory=4g','--memory-swap=4g','--pids-limit=128','--cpus=2',
         '-i',image,'python','-I','-B','-S','-c',"import os; assert os.read(0,1)==b'G';"+'exec('+repr(script)+')')
@@ -78,9 +82,9 @@ def trial(name,script,image,child,expected,barrier,env,previous):
             pid=info['State']['Pid']
             need(pid>1 and info['Id']==cid and info['Image']==image,'identity')
             row.update(pid=pid,host=info['HostConfig'],user=info['Config']['User'])
-            path=Path('/sys/fs/cgroup')/base.name/cid
+            path=layout.target(base,cid)
             row['membership']=Path('/proc',str(pid),'cgroup').read_text().strip()
-            need(row['membership']=='0::/'+base.name+'/'+cid,'membership')
+            need(row['membership']=='0::/'+scope_name()+'/'+path.name,'membership')
             row['limits']={k:(path/k).read_text().strip() for k in ['cpu.max','pids.max','memory.max','memory.swap.max']}
             need(list(row['limits'].values())==['200000 100000','128','4294967296','0'],'limits')
             row['baseline']=parent_counts(path.parent)
@@ -134,15 +138,30 @@ def trial(name,script,image,child,expected,barrier,env,previous):
             row['removed']=not cmd('ps','-aq','--filter','id='+cid)
             need(row['removed'],'residual')
             if 'verdict' in row:
-                row['closed']=close_scope(path,opening['parent'],row['end'])
+                row['closed']=close_scope(path,opening['parent'],row['end'],anchor,image)
         finally:save(name+'.json',row)
     return json.dumps(row).encode()
 
-def close_scope(path,parent,counts):
+def anchor_state(cid,image):
+    info=json.loads(cmd('inspect',cid))[0]
+    path=layout.target(base,cid)
+    pid=info['State']['Pid']
+    need(info['Id']==cid and info['Image']==image and info['State']['Running'] is True
+         and info['RestartCount']==0 and info['HostConfig']['CgroupParent']==docker_parent()
+         and pid>1 and (path/'cgroup.procs').read_text().split()==[str(pid)]
+         and (path/'cgroup.threads').read_text().split()==[str(pid)],'anchor identity')
+    need(not any(v for events in parent_counts(path).values() for v in events.values()),'anchor pressure')
+    return dict(id=cid,pid=pid,group=status(path),started=info['State']['StartedAt'])
+
+def close_scope(path,parent,counts,anchor=None,image=None):
     need(status(path)==[parent,None],'post-removal identity')
+    if anchor:
+        need(anchor_state(anchor,image)==json.loads((out/'anchor').read_bytes()),'anchor drift')
+        need([p.name for p in path.parent.iterdir() if p.is_dir()]==[layout.target(base,anchor).name],'residual leaf')
+    expected=str(int(bool(anchor)))
     need(not (path.parent/'cgroup.procs').read_text().strip() and
-         (path.parent/'pids.current').read_text().strip()=='0' and
-         parse('cgroup.events',(path.parent/'cgroup.events').read_text())['populated']==0,
+         (path.parent/'pids.current').read_text().strip()==expected and
+         parse('cgroup.events',(path.parent/'cgroup.events').read_text())['populated']==int(expected),
          'scope occupied')
     observed=parent_counts(path.parent)
     need(status(path)==[parent,None] and observed==counts,'post-removal event')
@@ -150,6 +169,8 @@ def close_scope(path,parent,counts):
 
 def exercise(backend_args,child,expected,barrier):
     image=sys.argv[1]
+    with (base/'driver').open('x') as marker:marker.write(driver)
+    (base/'driver').chmod(0o400)
     disk=Path(sys.argv[2])
     programs=next(ast.literal_eval(n.value) for n in ast.parse((base/'admission_probe.py').read_text()).body
                   if isinstance(n,ast.Assign) and n.targets[0].id=='programs')
@@ -165,12 +186,13 @@ def exercise(backend_args,child,expected,barrier):
     need(front.split()[3]=='/' and back.split()[0]=='cgroup2' and
          not {'memory_localevents','pids_localevents'} & set(back.split()[2].split(',')),'event propagation')
     save('hierarchy',mounts)
-    need(not (Path('/sys/fs/cgroup')/base.name).exists(),'scope collision')
+    need(not (Path('/sys/fs/cgroup')/scope_name()).exists(),'scope collision')
     retained={}
+    anchor=None
     daemon=sp.Popen(['/usr/bin/dockerd','--group=root',*backend_args,'--config-file='+str(base/'empty.json'),'--host='+sock,
         '--data-root='+str(disk/'data'),'--exec-root='+str(base/'runtime/exec'),'--pidfile='+str(base/'runtime/daemon.pid'),
         '--bridge=none','--iptables=false','--ip6tables=false','--ip-forward=false','--ip-masq=false',
-        '--exec-opt=native.cgroupdriver=cgroupfs','--add-runtime=evidence='+str(base/'observe')],
+        '--exec-opt=native.cgroupdriver='+driver,'--add-runtime=evidence='+str(base/'observe')],
         stdout=(out/'daemon.log').open('xb'),stderr=sp.STDOUT)
     try:
         for i in range(80):
@@ -182,7 +204,7 @@ def exercise(backend_args,child,expected,barrier):
                 except sp.CalledProcessError:pass
             time.sleep(.1)
         else:raise TimeoutError('private daemon')
-        need(info=='cgroupfs 2','driver')
+        need(info==driver+' 2','driver')
         from backend import verify_log
         verify_log((out/'daemon.log').read_text(),base/'containerd.sock')
         barrier('load')
@@ -195,17 +217,39 @@ def exercise(backend_args,child,expected,barrier):
              {'PATH','LANG','GPG_KEY','PYTHON_VERSION','PYTHON_SHA256','PYTHON_PIP_VERSION',
               'PYTHON_GET_PIP_URL','PYTHON_GET_PIP_SHA256','PYTHON_SETUPTOOLS_VERSION'} and
              any(v.startswith('PYTHON_VERSION=3.11.') for v in env),'fixture image environment')
+        if driver=='systemd':
+            anchor=cmd('create','--cgroup-parent='+docker_parent(),'--network=none','--read-only',
+                       '--ipc=none','--cap-drop=ALL','--security-opt=no-new-privileges','--user=65534:65534',
+                       '--memory=64m','--memory-swap=64m','--pids-limit=8','--cpus=0.1',image,
+                       'python','-ISB','-c',"import time;print('ready',flush=True);time.sleep(180)")
+            cmd('start',anchor)
+            for _ in range(30):
+                if cmd('logs',anchor)=='ready':break
+                time.sleep(.05)
+            else:raise TimeoutError('anchor ready')
+            save('anchor',anchor_state(anchor,image))
         previous=None
         for case in ('short','exit137','pids','oom','forced_stop'):
             barrier(case+':create')
-            retained[case]=trial(case,programs[case],image,child,expected,barrier,env,previous)
+            retained[case]=trial(case,programs[case],image,child,expected,barrier,env,previous,anchor)
             previous=json.loads(retained[case])['closed']
             barrier(case+':removed')
     finally:
-        daemon.terminate()
-        status=daemon.wait(timeout=12)
-        scope=Path('/sys/fs/cgroup')/base.name
-        if scope.exists():
+        try:
+            if anchor:
+                cmd('rm','-f',anchor)
+                need(not cmd('ps','-aq','--filter','id='+anchor),'anchor residual')
+                save('anchor-removed',anchor)
+        finally:
+            daemon.terminate()
+            status=daemon.wait(timeout=12)
+        scope=Path('/sys/fs/cgroup')/scope_name()
+        if driver=='systemd':
+            for _ in range(50):
+                if not scope.exists():break
+                time.sleep(.05)
+            need(not scope.exists(),'systemd scope residual')
+        elif scope.exists():
             if len(retained)==5:
                 last=json.loads(retained['forced_stop'])
                 save('scope-close',close_scope(scope/last['id'],last['closed']['parent'],last['end']))

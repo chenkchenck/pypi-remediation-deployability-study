@@ -10,16 +10,22 @@ if len(args)>=2 and args[-2]=='start' and re.fullmatch('[a-f0-9]{64}',args[-1]):
     try:
         from journal import persist
         from snapshot import before_start
-        try:opening=before_start(Path('/sys/fs/cgroup')/base.name,args[-1])
+        from layout import target
+        try:
+            path=target(base,args[-1])
+            opening=before_start(path.parent,path.name)
         except Exception as exc:opening={'error':repr(exc)}
         persist(base/'out'/(args[-1]+'.start'),dict(entered=entered,args=args,opening=opening))
     except Exception:pass  # missing start rejects release
 if 'delete' in args and re.fullmatch('[a-f0-9]{64}',args[-1]):
     sys.path.insert(0,str(base))
-    try:from journal import record
+    try:
+        from journal import record
+        from layout import target
+        path=target(base,args[-1])
     except Exception:pass
     else:
-        rc=record(base,Path('/sys/fs/cgroup')/base.name/args[-1],args,binary,
+        rc=record(base,path,args,binary,
                   lambda:subprocess.call([binary,*args]),entered)
         sys.exit(rc if rc>=0 else 128-rc)
 os.execv(binary,['runc',*args])
