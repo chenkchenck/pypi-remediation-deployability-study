@@ -96,9 +96,20 @@ def check_tail(first,result):
             fields=parse(name,raw)
             if name=='pids.current':need(fields==0,'tail tasks')
             if name=='cgroup.events':need(fields['populated']==fields['frozen']==0,'tail membership')
+    periods=0
     for old,new in zip(first['entries'],tail['entries']):
         need(old[1]==new[1],'tail identity')
-        need(old[2]==new[2],'tail drift '+old[0])
+        if old[0]=='cpu.stat':
+            # cpu.max 200000 100000: bandwidth timer ticks do not count CPU use.
+            before,after=(parse('cpu.stat',e[2]) for e in (old,new))
+            need('nr_periods' in before and 'nr_periods' in after,'period inventory')
+            periods=after.pop('nr_periods')-before.pop('nr_periods')
+            # Bracket both reads, including any preemption before their timestamps.
+            span=new[3]-first['entries'][4][3]
+            need(0<=periods<=1+span//100_000_000,'period range')
+            need(before==after,'tail drift cpu.stat')
+        else:need(old[2]==new[2],'tail drift '+old[0])
+    return periods
 
 def replay(out,cid,group,released,checked,pins):
     need(re.fullmatch('[0-9a-f]{64}',cid) and not list(out.parent.glob('lost-*')),'journal loss')
@@ -138,7 +149,7 @@ def replay(out,cid,group,released,checked,pins):
             need(a['args']==pins['args'][slot-1]+[cid],'invocation')
         if slot==1:
             first=a
-            check_tail(a["snapshot"],b)
+            periods=check_tail(a["snapshot"],b)
             parent=a['before'][0]
             need(a['before']==[parent,group] and a['snapshot']['group']==group and
                  a['entered']<a['snapshot']['begin']<a['snapshot']['end']<b['begin'],'leaf')
@@ -147,5 +158,5 @@ def replay(out,cid,group,released,checked,pins):
                  a['args'][-3:-1] in (['delete','--force'],['delete','-f']),'repeat')
         need(b['after']==[parent,None],'deletion not confirmed')
     audit=dict(callbacks=len(names),terminal='INCONCLUSIVE',production_eligible=False)
-    if 'peer' in pins:audit['callback_sha256']=receipts
+    if 'peer' in pins:audit.update(callback_sha256=receipts,tail_period_delta=periods)
     return first,audit

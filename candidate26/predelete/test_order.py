@@ -22,7 +22,7 @@ class Order(unittest.TestCase):
         self.start=time.monotonic_ns()
     def capture(self,root,row):
         from snapshot import ORDER
-        raw={'cgroup.events':'populated 0\nfrozen 0','cpu.stat':'usage_usec 4\nuser_usec 3\nsystem_usec 1',
+        raw={'cgroup.events':'populated 0\nfrozen 0','cpu.stat':'usage_usec 4\nuser_usec 3\nsystem_usec 1\nnr_periods 2\nnr_throttled 0',
              'memory.events':'oom 0\noom_kill 0\nmax 0\nlow 0\nhigh 0','pids.events':'max 0',
              'memory.peak':'4096','pids.current':'0'}
         row.update(group=self.group,begin=time.monotonic_ns())
@@ -60,6 +60,23 @@ class Order(unittest.TestCase):
                 self.group=j.status(self.root)[1]
                 self.calls=0
 
+    def test_period(self):
+        self.invoke(1)
+        f=self.d/'1/result'
+        raw=f.read_bytes()
+        for field,value,reason in [('nr_periods 2','nr_periods 3',None),
+            ('nr_periods 2','nr_periods 1','period range'),
+            ('nr_periods 2','nr_periods 900','period range'),
+            ('nr_periods 2','other 2','period inventory'),
+            ('nr_throttled 0','nr_throttled 1','tail drift cpu.stat')]:
+            doc=json.loads(raw)
+            cpu=doc['tail']['entries'][5]
+            cpu[2]=cpu[2].replace(field,value)
+            f.write_text(json.dumps(doc))
+            if reason:
+                with self.assertRaisesRegex(ValueError,reason):self.check()
+            else:self.check()
+
     def test_tail_mutations(self):
         self.invoke(1)
         self.check()
@@ -67,7 +84,7 @@ class Order(unittest.TestCase):
         raw=f.read_bytes()
         for alter,reason in [(lambda b:b.pop('tail'),'terminal read missing'),
               (lambda b:b['tail']['entries'][4].__setitem__(2,'8192'),'tail drift memory.peak'),
-              (lambda b:b['tail']['entries'][5].__setitem__(2,'usage_usec 5\nuser_usec 4\nsystem_usec 1'),'tail drift cpu.stat'),
+              (lambda b:b['tail']['entries'][5].__setitem__(2,'usage_usec 5\nuser_usec 4\nsystem_usec 1\nnr_periods 2\nnr_throttled 0'),'tail drift cpu.stat'),
               (lambda b:b['tail']['entries'][1].__setitem__(2,'1'),'tail tasks'),
               (lambda b:b['tail']['entries'][1].__setitem__(1,[1,123]),'tail identity'),
               (lambda b:b['tail'].update(end=b['begin']),'tail boundary')]:
