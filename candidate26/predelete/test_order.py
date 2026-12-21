@@ -20,14 +20,22 @@ class Order(unittest.TestCase):
         self.pins['parent']=dict(pid=2,start=1,exe='/shim',sha='a'*64,cid=self.cid)
         self.calls=0
         self.start=time.monotonic_ns()
+    def capture(self,root,row):
+        from snapshot import ORDER
+        raw={'cgroup.events':'populated 0\nfrozen 0','cpu.stat':'usage_usec 4\nuser_usec 3\nsystem_usec 1',
+             'memory.events':'oom 0\noom_kill 0\nmax 0\nlow 0\nhigh 0','pids.events':'max 0',
+             'memory.peak':'4096','pids.current':'0'}
+        row.update(group=self.group,begin=time.monotonic_ns())
+        row['entries']=[[k,[1,ORDER.index(k)+1],raw[k],time.monotonic_ns()] for k in ORDER]
+        row['end']=time.monotonic_ns()
+        if getattr(self,'fault',None) and (self.d/'1'/'entry').exists():
+            raise OSError(self.fault,'terminal fault')
     def invoke(self,slot,rc=0):
         def fake():
             self.calls+=1
             if self.root.exists():self.root.rmdir()
             return rc
-        def sample(root,row):
-            row.update(group=self.group,begin=time.monotonic_ns(),end=time.monotonic_ns())
-        with patch.object(j,'sample',sample),patch.object(j,'caller',return_value=self.pins['parent'].copy()):
+        with patch.object(j,'sample',self.capture),patch.object(j,'caller',return_value=self.pins['parent'].copy()):
             return j.record(self.base,self.root,self.args[slot-1]+[self.cid],sys.executable,fake,time.monotonic_ns())
     def check(self):
         return j.replay(self.out,self.cid,self.group,self.start,time.monotonic_ns(),self.pins)[1]
@@ -38,6 +46,36 @@ class Order(unittest.TestCase):
         self.invoke(2)
         self.assertEqual(self.calls,3)
         with self.assertRaisesRegex(ValueError,'count'):self.check()
+    def test_tail_fault(self):
+        for n in (19,2,3,5):
+            with self.subTest(errno=n):
+                self.fault=n
+                self.invoke(1)
+                self.assertEqual(self.calls,1)
+                self.assertFalse(self.root.exists())
+                self.assertEqual(json.loads((self.d/'1/result').read_bytes())['tail']['errno'],n)
+                with self.assertRaisesRegex(ValueError,'terminal read missing'):self.check()
+                shutil.rmtree(self.d)
+                self.root.mkdir()
+                self.group=j.status(self.root)[1]
+                self.calls=0
+
+    def test_tail_mutations(self):
+        self.invoke(1)
+        self.check()
+        f=self.d/'1/result'
+        raw=f.read_bytes()
+        for alter,reason in [(lambda b:b.pop('tail'),'terminal read missing'),
+              (lambda b:b['tail']['entries'][4].__setitem__(2,'8192'),'tail drift memory.peak'),
+              (lambda b:b['tail']['entries'][5].__setitem__(2,'usage_usec 5\nuser_usec 4\nsystem_usec 1'),'tail drift cpu.stat'),
+              (lambda b:b['tail']['entries'][1].__setitem__(2,'1'),'tail tasks'),
+              (lambda b:b['tail']['entries'][1].__setitem__(1,[1,123]),'tail identity'),
+              (lambda b:b['tail'].update(end=b['begin']),'tail boundary')]:
+            b=json.loads(raw)
+            alter(b)
+            f.write_text(json.dumps(b))
+            with self.assertRaisesRegex(ValueError,reason):self.check()
+
     def test_delegate_error(self):
         self.assertEqual(self.invoke(1,137),137)
         with self.assertRaisesRegex(ValueError,'delegate failed'):self.check()
@@ -80,8 +118,9 @@ class Order(unittest.TestCase):
         rendezvous=Barrier(2,timeout=3)
         samples=[]
         def sample(root,row):
-            samples.append(root)
-            row.update(group=self.group,begin=time.monotonic_ns(),end=time.monotonic_ns())
+            import threading
+            samples.append((root,threading.get_ident()))
+            self.capture(root,row)
         def delegate():
             rendezvous.wait()
             try:self.root.rmdir()
@@ -90,7 +129,9 @@ class Order(unittest.TestCase):
         with patch.object(j,'sample',sample),patch.object(j,'caller',return_value=self.pins['parent'].copy()),ThreadPoolExecutor(2) as pool:
             jobs=[pool.submit(j.record,self.base,self.root,self.args[1]+[self.cid],sys.executable,delegate,time.monotonic_ns()) for _ in range(2)]
             self.assertEqual([job.result() for job in jobs],[0,0])
-        self.assertEqual(samples,[self.root])
+        self.assertEqual([p for p,_ in samples],[self.root,self.root])
+        self.assertEqual(len({tid for _,tid in samples}),1)
+        self.assertNotIn('tail',json.loads((self.d/'2/result').read_bytes()))
         self.pins['args']=[self.args[1],self.args[1]]
         with self.assertRaisesRegex(ValueError,'overlap'):self.check()
     def test_wrong_target_cleanup(self):

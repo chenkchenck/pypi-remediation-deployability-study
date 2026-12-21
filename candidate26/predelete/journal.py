@@ -38,6 +38,7 @@ def record(base,root,args,binary,delegate,entered):
     cid=args[-1]
     directory=base/'out'/cid
     row=dict(id=cid,entered=entered,args=args)
+    slot=None
     try:
         need(root.name in (cid,'docker-'+cid+'.scope'),'callback target')
         need((base/'expected').read_text()==cid,'wrong id')
@@ -64,15 +65,40 @@ def record(base,root,args,binary,delegate,entered):
         # Even if the evidence volume fails, attempt the required cleanup.
         try:persist(base/('lost-'+cid+'-'+str(entered)),dict(error=repr(exc)))
         except Exception:pass
+    # Capture after the entry fsync. Never delay cleanup for a retry.
+    tail={}
+    if slot==1:
+        try:sample(root,tail)
+        except Exception as exc:
+            tail.update(error=repr(exc),errno=getattr(exc,'errno',None))
     begin=time.monotonic_ns()
     rc=delegate()
     done=dict(begin=begin,end=time.monotonic_ns(),rc=rc)
+    if slot==1:done['tail']=tail
     try:
         done['after']=status(root)
         done['checked']=time.monotonic_ns()
         persist(path/'result',done)
     except Exception:pass # absent result rejects the journal
     return rc
+
+def check_tail(first,result):
+    from snapshot import ORDER,parse
+    tail=result.get('tail')
+    need(isinstance(tail,dict) and 'error' not in tail,'terminal read missing')
+    need(tail['group']==first['group'] and first['end']<tail['begin']<tail['end']<result['begin'],'tail boundary')
+    for trace in (first,tail):
+        need(tuple(e[0] for e in trace['entries'])==ORDER,'tail inventory')
+        last=trace['begin']
+        for name,identity,raw,t in trace['entries']:
+            need(type(t) is int and last<=t<=trace['end'],'tail time')
+            last=t
+            fields=parse(name,raw)
+            if name=='pids.current':need(fields==0,'tail tasks')
+            if name=='cgroup.events':need(fields['populated']==fields['frozen']==0,'tail membership')
+    for old,new in zip(first['entries'],tail['entries']):
+        need(old[1]==new[1],'tail identity')
+        need(old[2]==new[2],'tail drift '+old[0])
 
 def replay(out,cid,group,released,checked,pins):
     need(re.fullmatch('[0-9a-f]{64}',cid) and not list(out.parent.glob('lost-*')),'journal loss')
@@ -112,11 +138,12 @@ def replay(out,cid,group,released,checked,pins):
             need(a['args']==pins['args'][slot-1]+[cid],'invocation')
         if slot==1:
             first=a
+            check_tail(a["snapshot"],b)
             parent=a['before'][0]
             need(a['before']==[parent,group] and a['snapshot']['group']==group and
                  a['entered']<a['snapshot']['begin']<a['snapshot']['end']<b['begin'],'leaf')
         else:
-            need(a['before']==[parent,None] and 'snapshot' not in a and
+            need('tail' not in b and a['before']==[parent,None] and 'snapshot' not in a and
                  a['args'][-3:-1] in (['delete','--force'],['delete','-f']),'repeat')
         need(b['after']==[parent,None],'deletion not confirmed')
     audit=dict(callbacks=len(names),terminal='INCONCLUSIVE',production_eligible=False)
