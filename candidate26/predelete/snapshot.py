@@ -110,21 +110,38 @@ def before_start(scope,cid):
     from journal import status
     root=scope/cid
     state=status(root)
+    from lineage import live,relation
+    def membership():
+        ids=[int(x) for x in (root/'cgroup.procs').read_text().split()]
+        need(len(ids)==1 and ids[0]>1,'init process count')
+        pid=ids[0]
+        with live(pid) as proc:
+            tasks=sorted(int(x) for x in (root/'cgroup.threads').read_text().split())
+            need(tasks==sorted(int(x.name) for x in (proc/'task').iterdir()) and pid in tasks,'init threads')
+            need((proc/'cgroup').read_text().strip()=='0::/'+scope.name+'/'+cid,'init cgroup')
+            return dict(pid=pid,threads=tasks,birth=relation(proc)[1])
+    init=membership()
     trace={}
     sample(root,trace)
+    need(init==membership(),'init changed')
     need(state==status(root) and state[1]==trace['group'],'prestart identity')
-    return dict(parent=state[0],snapshot=trace)
+    return dict(parent=state[0],snapshot=trace,init=init)
 
-def check_start(opening,start,entered,baseline,previous):
+def check_start(opening,start,entered,baseline,previous,pid,birth):
     early=opening['snapshot']
     need(entered<early['begin']<early['end']<start['begin'],'prestart clock')
     need(early['group']==start['group'] and
          [e[:2] for e in early['entries']]==[e[:2] for e in start['entries']],'prestart file')
     admission_events(early)
     admission_events(start)
+    init=opening['init']
+    tasks=init['threads']
+    need(init['pid']==pid and init['birth']==birth and pid>1 and birth>0 and pid in tasks
+         and tasks==sorted(set(tasks)) and all(type(x) is int and x>1 for x in tasks)
+         and 1<=len(tasks)<=128,'init identity')
     for trace in (early,start):
         for name,_,raw,_ in trace['entries']:
-            if name=='pids.current':need(parse(name,raw)==1,'prestart PID')
+            if name=='pids.current':need(parse(name,raw)==(len(tasks) if trace is early else 1),'prestart PID')
             if name=='cgroup.events':
                 state=parse(name,raw)
                 need(state['populated']==1 and state['frozen']==0,'prestart membership')

@@ -62,13 +62,23 @@ class Probe(unittest.TestCase):
         start=copy.deepcopy(self.a)
         start['begin']=early['end']+1
         parent=[7,90]
-        opening=dict(snapshot=early,parent=parent)
+        opening=dict(snapshot=early,parent=parent,init=dict(pid=44,birth=70,threads=[44]))
         counts=counters(early)
         prev=dict(parent=parent,counts=counts)
         def check(previous=None):
-            check_start(opening,start,early['begin']-1,counts,previous)
+            check_start(opening,start,early['begin']-1,counts,previous,44,70)
         check()
         check(prev)
+        opening['init']['threads']=[44,45,46]
+        for i in (1,8):early['entries'][i][2]='3'
+        check(prev)
+        opening['init']['birth']=71
+        with self.assertRaisesRegex(ValueError,'init identity'):check()
+        opening['init']['birth']=70
+        opening['init']['threads']=[44,45,45]
+        with self.assertRaisesRegex(ValueError,'init identity'):check()
+        opening['init']['threads']=[44]
+        for i in (1,8):early['entries'][i][2]='1'
         with self.assertRaisesRegex(ValueError,'between cases'):check(dict(prev,parent=[7,91]))
         with self.assertRaisesRegex(ValueError,'between cases'):check(dict(prev,counts={}))
         counts['pids.events']['max']=1

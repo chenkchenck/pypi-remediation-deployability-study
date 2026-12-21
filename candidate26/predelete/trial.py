@@ -4,7 +4,7 @@ from pathlib import Path
 base=Path(__file__).resolve().parent
 sys.path.insert(0,str(base))
 from journal import replay,digest,status
-from lineage import parent_of
+from lineage import parent_of,live,relation
 from private import supervise,observe_peer,cleanup_pin,bundle
 from snapshot import sample,validate,need,parse,admission_events,event_span,check_start
 out=base/'out'
@@ -90,7 +90,9 @@ def trial(name,script,image,child,expected,barrier,env,previous):
             row['start_sha']=pins['start_sha']
             first=pins['start_record']
             opening=first['opening']
-            check_start(opening,row['start'],first['entered'],row['baseline'],previous)
+            with live(pid) as proc:
+                row['birth']=relation(proc)[1]
+                check_start(opening,row['start'],first['entered'],row['baseline'],previous,pid,row['birth'])
             need(status(path)==[opening['parent'],row['start']['group']],'scope changed before release')
             parent=row['parent']=parent_of(pid,cid)
             need(all(parent[k]==pins[k] for k in ('exe','sha')),'unexpected shim')
