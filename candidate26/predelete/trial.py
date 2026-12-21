@@ -27,7 +27,7 @@ def host_pins(cid):
                   str(bundle(base,cid)/'log.json'),'--log-format','json'],'private runtime paths')
     return dict(json.loads((out/'host-pins').read_bytes()),prefix=prefix,cleanup_sha=cleanup_pin(base,cid))
 
-def trial(name,script,image,child,expected):
+def trial(name,script,image,child,expected,barrier):
     if name=='oom':
         free=int(next(x for x in Path('/proc/meminfo').read_text().splitlines() if x.startswith('MemAvailable:')).split()[1])
         need(free>=7*1024**2,'host reserve')
@@ -40,7 +40,7 @@ def trial(name,script,image,child,expected):
     attach=None
     try:
         pins_trace=row['peer']={}
-        with observe_peer(base,child,expected,0,0,pins_trace):
+        with observe_peer(base,child,expected,0,0,pins_trace) as local:
             (base/'expected').write_text(cid)
             attach=sp.Popen([*docker,'start','-ai',cid],stdin=sp.PIPE,stdout=sp.PIPE,stderr=sp.PIPE)
             for i in range(80):
@@ -63,6 +63,8 @@ def trial(name,script,image,child,expected):
             parent=row['parent']=parent_of(pid,cid)
             need(all(parent[k]==pins[k] for k in ('exe','sha')),'unexpected shim')
             pins['parent']=parent
+            barrier(name+':release')
+            local('release')
             row['released']=time.monotonic_ns()
             attach.stdin.write(b'G');attach.stdin.flush()
             if name=='forced_stop':
@@ -98,7 +100,7 @@ def trial(name,script,image,child,expected):
             need(row['removed'],'residual')
         finally:save(name+'.json',row)
 
-def exercise(backend_args,child,expected):
+def exercise(backend_args,child,expected,barrier):
     image=sys.argv[1]
     disk=Path(sys.argv[2])
     programs=next(ast.literal_eval(n.value) for n in ast.parse((base/'admission_probe.py').read_text()).body
@@ -126,10 +128,13 @@ def exercise(backend_args,child,expected):
         need(info=='cgroupfs 2','driver')
         from backend import verify_log
         verify_log((out/'daemon.log').read_text(),base/'containerd.sock')
+        barrier('load')
         cmd('load','-i',str(disk/'image.tar'),timeout=25)
         need(cmd('image','inspect',image,'--format','{{.Id}}')==image,'image')
         for case in ('short','exit137','pids','oom','forced_stop'):
-            trial(case,programs[case],image,child,expected)
+            barrier(case+':create')
+            trial(case,programs[case],image,child,expected,barrier)
+            barrier(case+':removed')
     finally:
         daemon.terminate()
         status=daemon.wait(timeout=12)

@@ -71,16 +71,27 @@ def observe_peer(base,child,expected,uid,gid,trace):
                 need(prior==(identity(base),identity(path)),'socket exchanged')
                 return dict(files=prior,identity=snap,credentials=cred)
         trace.update(begin=time.monotonic_ns(),production_eligible=False)
-        trace['before']=probe()
-        drain()
-        try:
-            yield
-        finally:
-            trace['after']=probe()
-            need(trace['before']==trace['after'],'binding changed')
-            end=time.monotonic_ns()
-            try:drain()
+        def barrier(stage):
+            need('watch_failure' not in trace and 'end' not in trace,'closed watch')
+            try:
+                current=probe()
+                need(current==trace['before'],'binding changed')
+                instant=time.monotonic_ns()
+                drain()
             except Exception as exc:
-                trace['watch_failure']=str(exc)
+                trace.update(watch_failure=str(exc),failed_stage=stage)
                 raise
-            trace['end']=end
+            trace.setdefault('checks',[]).append([stage,instant])
+            return current
+        trace['before']=probe()
+        try:
+            drain()
+        except Exception as exc:
+            trace.update(watch_failure=str(exc),failed_stage='open')
+            raise
+        try:
+            yield barrier
+        finally:
+            if 'watch_failure' not in trace:
+                trace['after']=barrier('close')
+                trace['end']=trace['checks'][-1][1]

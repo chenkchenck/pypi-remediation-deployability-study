@@ -21,6 +21,7 @@ def capture(cid):
 
 def correlate(trace,entry,result,expected):
     """Compare to an independently retained supervisor trace and an exact command pin."""
+    need('watch_failure' not in trace and 'failed_stage' not in trace and 'end' in trace,'watch incomplete')
     need(trace['before']==trace['after'] and trace['production_eligible'] is False,'unsettled peer')
     peer=trace['before']
     origin=entry['origin']
@@ -36,3 +37,31 @@ def correlate(trace,entry,result,expected):
     need(entry['before']==result['after']==[expected['parent'],None] and
          type(result['rc']) is int and result['rc']==0,'cleanup result')
     return dict(manager_linked=True,production_eligible=False,terminal='INCONCLUSIVE')
+
+CASES=('short','exit137','pids','oom','forced_stop')
+
+def check_window(trace,labels):
+    need('watch_failure' not in trace and 'failed_stage' not in trace and 'end' in trace,'watch incomplete')
+    need(trace['before']==trace['after'] and trace['production_eligible'] is False,'unsettled peer')
+    checks=trace.get('checks',[])
+    need([name for name,_ in checks]==labels+['close'],'checkpoint inventory')
+    times=[trace['begin']]+[t for _,t in checks]
+    need(all(type(t) is int and t>0 for t in times) and
+         all(a<b for a,b in zip(times,times[1:])) and times[-1]==trace['end'],'checkpoint order')
+    return dict(checks)
+
+def verify_windows(outer,rows):
+    """Additional necessary sequencing condition only, never grants authorization."""
+    expected=['load']+[case+':'+step for case in CASES for step in ('create','release','removed')]
+    times=check_window(outer,expected)
+    need([row['stage'] for row in rows]==list(CASES) and len({row['id'] for row in rows})==5,'case inventory')
+    for row in rows:
+        case=row['stage']
+        inner=row['peer']
+        local=check_window(inner,['release'])
+        need(inner['before']==outer['before'],'manager changed')
+        need(row['removed'] is True and row['synthetic'] is True and row['production'] is False,'case scope')
+        need(times[case+':create']<inner['begin']<row['start']['begin']<row['start']['end']
+             <times[case+':release']<local['release']<row['released']<row['checked']
+             <inner['end']<times[case+':removed'],'release window')
+    return dict(windows=len(rows),terminal='INCONCLUSIVE',production_eligible=False)

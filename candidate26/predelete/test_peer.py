@@ -81,3 +81,25 @@ class Peer(unittest.TestCase):
             with self.observe():
                 self.path.chmod(0o600)
         self.assertNotIn('end',self.trace)
+
+    def test_change_before_release_latches(self):
+        released=[]
+        with self.assertRaisesRegex(ValueError,'closed watch'):
+            with self.observe() as check:
+                old=self.path.stat().st_mode
+                self.path.chmod(0o600)
+                self.path.chmod(old)
+                with self.assertRaisesRegex(ValueError,'socket event'):check('load')
+                check('release')
+                released.append(True)
+        self.assertFalse(released)
+        self.assertEqual(self.trace['failed_stage'],'load')
+        self.assertNotIn('end',self.trace)
+
+    def test_checkpoints(self):
+        with self.observe() as check:
+            check('create')
+            check('release')
+            check('removed')
+        self.assertEqual([k for k,_ in self.trace['checks']],['create','release','removed','close'])
+        with self.assertRaisesRegex(ValueError,'closed watch'):check('late')

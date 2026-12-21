@@ -63,6 +63,9 @@ class Origin(unittest.TestCase):
             self.assertEqual(correlate(trace,a,b,expected),correlate(json.loads(json.dumps(trace)),a,b,expected))
             self.assertEqual(correlate(trace,a,b,expected),
                 dict(manager_linked=True,production_eligible=False,terminal='INCONCLUSIVE'))
+            for key in ('watch_failure','failed_stage'):
+                with self.assertRaisesRegex(ValueError,'watch incomplete'):
+                    correlate(dict(trace,**{key:'lost'}),a,b,expected)
             for key,bad,msg in [('manager_pid',child.pid+1,'wrong manager'),('manager',{},'wrong manager'),
                                  ('begin',0,'outside observation')]:
                 with self.assertRaisesRegex(ValueError,msg):

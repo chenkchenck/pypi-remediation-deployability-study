@@ -2,6 +2,7 @@
 import hashlib,json,os,re,shutil,stat,subprocess as sp,time,tomllib
 from pathlib import Path
 from backend import flags
+from ancestry import CASES,verify_windows
 from peer import observe_peer
 from journal import digest,persist
 from snapshot import need
@@ -125,9 +126,9 @@ def supervise(base,disk,exercise):
             if (base/'containerd.sock').exists() and (base/'containerd.sock.ttrpc').exists():break
             time.sleep(.05)
         else:raise TimeoutError('manager sockets')
-        with observe_peer(base,child,expected,0,0,trace):
+        with observe_peer(base,child,expected,0,0,trace) as barrier:
             imports()
-            exercise(flags(base),child,expected)
+            exercise(flags(base),child,expected,barrier)
     finally:
         child.terminate()
         try:rc=child.wait(timeout=10)

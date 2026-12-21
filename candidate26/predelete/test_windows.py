@@ -1,0 +1,43 @@
+from copy import deepcopy
+import unittest
+from ancestry import CASES,verify_windows
+
+def synthetic():
+    def trace(begin,checks):
+        return dict(before={'synthetic':True},after={'synthetic':True},begin=begin,
+                    checks=checks,end=checks[-1][1],production_eligible=False)
+    outer=[['load',2]]
+    rows=[]
+    for index,case in enumerate(CASES):
+        t=100*(index+1)
+        outer.extend([[case+':create',t],[case+':release',t+4],[case+':removed',t+9]])
+        rows.append(dict(stage=case,id=str(index),synthetic=True,production=False,removed=True,
+                         peer=trace(t+1,[['release',t+5],['close',t+8]]),
+                         start=dict(begin=t+2,end=t+3),released=t+6,checked=t+7))
+    outer.append(['close',600])
+    return trace(1,outer),rows
+
+class Windows(unittest.TestCase):
+    def test_control(self):
+        self.assertEqual(verify_windows(*synthetic()),dict(windows=5,terminal='INCONCLUSIVE',production_eligible=False))
+    def test_all_omissions(self):
+        outer,rows=synthetic()
+        for i in range(len(outer['checks'])):
+            bad=deepcopy(outer)
+            bad['checks'].pop(i)
+            with self.assertRaisesRegex(ValueError,'checkpoint inventory'):verify_windows(bad,rows)
+    def test_failed_release(self):
+        for i in range(5):
+            for key,value,msg in [('removed',False,'case scope'),('production',True,'case scope'),
+                                  ('released',100*(i+1)+4,'release window')]:
+                outer,rows=synthetic()
+                rows[i][key]=value
+                with self.assertRaisesRegex(ValueError,msg):verify_windows(outer,rows)
+            outer,rows=synthetic()
+            rows[i]['peer']['before']['synthetic']=False
+            rows[i]['peer']['after']['synthetic']=False
+            with self.assertRaisesRegex(ValueError,'manager changed'):verify_windows(outer,rows)
+    def test_incomplete(self):
+        outer,rows=synthetic()
+        del outer['end']
+        with self.assertRaisesRegex(ValueError,'watch incomplete'):verify_windows(outer,rows)
