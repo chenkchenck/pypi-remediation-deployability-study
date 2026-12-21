@@ -42,6 +42,27 @@ def member(info, name, nid, image):
                 'Links','ReadonlyRootfs','Privileged','IpcMode','CapDrop','CapAdd','SecurityOpt','Dns','ExtraHosts')})
 
 
+def address_plan(ipam, members):
+    configs=ipam['Config']
+    check(ipam['Driver']=='default' and len(configs)==1,'address plan')
+    subnet=ipaddress.IPv4Network(configs[0]['Subnet'])
+    gateway=ipaddress.IPv4Address(configs[0]['Gateway'])
+    reserved={subnet.network_address,subnet.broadcast_address}
+    check(any(subnet.subnet_of(ipaddress.IPv4Network(block))
+              for block in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16'))
+          and gateway in subnet and gateway not in reserved,'internal subnet')
+    reserved.add(gateway)
+    endpoints=set()
+    for m in members.values():
+        addr=ipaddress.IPv4Interface(m['IPv4Address'])
+        check(addr.network==subnet and addr.ip not in reserved and m['IPv6Address']=='','endpoint address')
+        eid=m['EndpointID']
+        check(re.fullmatch('[a-f0-9]{64}',eid) and eid not in endpoints,'endpoint identity')
+        reserved.add(addr.ip)
+        endpoints.add(eid)
+    return dict(subnet=str(subnet),gateway=str(gateway))
+
+
 def snapshot(r, root, net, proxy, target=None):
     name=network_name(r)
     nid=r['network_id']
@@ -70,8 +91,18 @@ def snapshot(r, root, net, proxy, target=None):
               and client['image_id']==peer['image_id'] and client['host']['Dns']==['127.0.0.1']
               and not client['host']['ExtraHosts'], 'client identity')
         result['target']=client
-    for m in [peer]+([client] if target is not None else []):
-        check(net['Containers'][m['id']]['IPv4Address'].split('/')[0]==m['address'], 'address binding')
+    result['plan']=address_plan(net['IPAM'],net['Containers'])
+    for info,m in [(proxy,peer)]+([(target,client)] if target is not None else []):
+        entry=net['Containers'][m['id']]
+        link=info['NetworkSettings']['Networks'][name]
+        check(entry['IPv4Address']==m['address']+'/'+str(link['IPPrefixLen']), 'address binding')
+        check(link['EndpointID']==entry['EndpointID'],'endpoint binding')
+        m['endpoint_id']=link['EndpointID']
+        m['prefix']=link['IPPrefixLen']
+    if 'proxy_before' in r:
+        prior=r['proxy_before']
+        check(prior['plan']==result['plan'] and prior['proxy']==peer
+              and prior['members'][peer['id']]==net['Containers'][peer['id']],'proxy endpoint changed')
     return result
 
 
@@ -109,3 +140,11 @@ with os.fdopen(fd,'rb') as stream:
     print(base64.b64encode(data).decode('ascii'))
 """
     return cmd('docker','exec','--user=65534:65534',proxy,'python','-I','-S','-B','-c',program)
+
+
+def pin_cell(cell, view):
+    admitted=cell['network_admitted']['inspection']
+    check(view['network_id']==admitted['Id'] and
+          view['plan']==address_plan(admitted['IPAM'],view['members']),'admitted bridge')
+    identity=dict(plan=view['plan'],peer=view['proxy'],member=view['members'][cell['proxy_id']])
+    check(cell.setdefault('proxy_attachment',identity)==identity,'cross-stage proxy drift')

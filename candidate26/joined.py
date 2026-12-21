@@ -89,6 +89,7 @@ def exercise(temp,root,cell,v,image,ip,net):
         extra=['--volume='+str(target_dir)+':/mnt/cache:ro','--env=PIP_DISABLE_PIP_VERSION_CHECK=1']
         if active:
             r['proxy_before']=proxy_contract.inspect(r,root)
+            proxy_contract.pin_cell(cell,r['proxy_before'])
             ctx=json.loads((cache/'context').read_bytes())
             check(ctx['active'] and ctx['execution_id']==r['execution_id'],'context')
             r['context']=ctx
