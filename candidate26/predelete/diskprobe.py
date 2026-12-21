@@ -38,8 +38,9 @@ def point(root,volume):
     need(host[0]>=policy['host_reserve'],'disk reserve')
     return dict(at=time.monotonic_ns(),paths=ids,free=space(root),host=host)
 
-def namespace(cmd,cid,root,volume):
+def namespace(cmd,cid,root,volume,row):
     snapshot=json.loads(cmd('exec','--user=65534:65534',cid,'/usr/local/bin/python','-I','-S','-B','-c',INSPECT))
+    row['namespace']=snapshot
     validate(snapshot,'synthetic_disk')
     mounts={line.split()[4]:line.split() for line in snapshot['lines']}
     for name,dest in DEST.items():

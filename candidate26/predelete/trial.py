@@ -32,6 +32,8 @@ def host_pins(cid):
                   str(bundle(base,cid)/'log.json'),'--log-format','json']+(['--systemd-cgroup'] if driver=='systemd' else []),'private runtime paths')
     return dict(json.loads((out/'host-pins').read_bytes()),start_sha=hashlib.sha256(raw).hexdigest(),start_record=start,prefix=prefix,cleanup_sha=cleanup_pin(base,cid))
 
+QUEUE={'/dev/mqueue':'ro,nosuid,nodev,noexec,size=4096'}
+
 def host_contract(host,user,scope,*,anchor=False,root=None):
     """Private no-network fixture only. Joined proxy cells use another policy."""
     need(user=='65534:65534','fixture user')
@@ -46,7 +48,9 @@ def host_contract(host,user,scope,*,anchor=False,root=None):
         need(type(host.get(key)) is type(value) and host[key]==value,'fixture '+key)
     for key in ('Binds','VolumesFrom','CapAdd','GroupAdd','Devices','DeviceRequests','DeviceCgroupRules',
                 'PortBindings','Dns','DnsOptions','DnsSearch','ExtraHosts','Links','Tmpfs','Mounts'):
-        if key=='Binds' and root is not None:
+        if key=='Tmpfs' and root is not None:
+            need(not anchor and host.get(key)==QUEUE,'fixture read-only queue')
+        elif key=='Binds' and root is not None:
             from diskprobe import bindings
             need(not anchor and sorted(host[key])==sorted(bindings(root)),'fixture Binds')
         else:need(host.get(key) in (None,[],{}),'fixture '+key)
@@ -83,7 +87,7 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
     cid=cmd('create','--runtime=evidence','--cgroup-parent='+docker_parent(),'--platform=linux/amd64',
         '--network=none','--read-only','--ipc=none','--user=65534:65534','--cap-drop=ALL',
         '--security-opt=no-new-privileges','--memory=4g','--memory-swap=4g','--pids-limit=128','--cpus=2',
-        '--env=HOME=/tmp','--env=TMPDIR=/tmp','--workdir=/tmp',
+        '--tmpfs=/dev/mqueue:'+QUEUE['/dev/mqueue'],'--env=HOME=/tmp','--env=TMPDIR=/tmp','--workdir=/tmp',
         *['--volume='+b for b in diskprobe.bindings(root)],'-i',image,'python','-I','-B','-S','-c',"import os; assert os.read(0,1)==b'G';"+'exec('+repr(script)+')')
     row['id']=receipt['container']=cid
     attach=None
@@ -110,7 +114,7 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
             need(row['membership']=='0::/'+scope_name()+'/'+path.name,'membership')
             row['limits']={k:(path/k).read_text().strip() for k in ['cpu.max','pids.max','memory.max','memory.swap.max']}
             need(list(row['limits'].values())==['200000 100000','128','4294967296','0'],'limits')
-            row['namespace']=diskprobe.namespace(cmd,cid,root,volume)
+            row['namespace']=diskprobe.namespace(cmd,cid,root,volume,row)
             row['disk_release']=diskprobe.point(root,volume)
             row['baseline']=parent_counts(path.parent)
             sample(path,row.setdefault('start',{}))
@@ -325,7 +329,10 @@ def exercise(backend_args,child,expected,barrier):
         if len(retained)==5:
             from diskprobe import journal
             journal(out,volume)
-        need({f.name for f in out.iterdir() if f.is_dir()}==expected_ids,'unbound callbacks')
+        actual_ids={f.name for f in out.iterdir() if f.is_dir()}
+        if actual_ids!=expected_ids:
+            save('callback-mismatch',dict(expected=sorted(expected_ids),observed=sorted(actual_ids)))
+            if sys.exc_info()[0] is None:raise ValueError('unbound callbacks')
         for case,expected_row in retained.items():
             need((out/(case+'.json')).read_bytes()==expected_row,'late case change')
             r=json.loads(expected_row)

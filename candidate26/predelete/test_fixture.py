@@ -41,3 +41,21 @@ class Fixture(unittest.TestCase):
             (a,dict(start,snapshot=dict(group=[1,3])),['a','b'],'scope collision'),
             (a,dict(start,init=dict(pid=4)),['a','b'],'process collision')]:
             with self.assertRaisesRegex(ValueError,reason):verify_pair(a,other,opening,'b',children)
+
+class Queue(unittest.TestCase):
+    def test_queue(self):
+        import sys
+        sys.path.append(str(base.parent))
+        from trial import QUEUE,host_contract
+        from diskprobe import bindings
+        host=dict(NetworkMode='none',IpcMode='none',CgroupnsMode='private',PidMode='',
+                  Privileged=False,ReadonlyRootfs=True,PublishAllPorts=False,AutoRemove=False,
+                  Runtime='evidence',CapDrop=['ALL'],SecurityOpt=['no-new-privileges'],
+                  NanoCpus=2000000000,Memory=4294967296,MemorySwap=4294967296,PidsLimit=128,
+                  CgroupParent='/'+base.name,RestartPolicy={'Name':'no','MaximumRetryCount':0},
+                  Binds=bindings(base),Tmpfs=QUEUE)
+        def check():host_contract(host,'65534:65534',base.name,root=base)
+        check()
+        for value in [None,{},dict(QUEUE,extra='rw'),{'/dev/mqueue':'rw'}]:
+            host['Tmpfs']=value
+            with self.assertRaisesRegex(ValueError,'read-only queue'):check()
