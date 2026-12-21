@@ -11,16 +11,16 @@ from volume_guard import loop_device
 
 DEST={'tmp':'/tmp','site':'/mnt/site','report':'/mnt/stage2_report'}
 
-def bindings(root,readonly=False):
+def bindings(root,readonly=False,network="none"):
     return [str(root/k)+':'+dest+(':ro' if k=='site' and readonly else ':rw') for k,dest in DEST.items()]+[
-        str(root/k)+':'+dest+':ro' for k,dest in CACHES.items()]
+        str(root/k)+':'+dest+':ro' for k,dest in CACHES.items() if network=="none" or k=="cache"]
 
-def check_mounts(info,root,readonly=False):
-    need(sorted(info['HostConfig']['Binds'])==sorted(bindings(root,readonly)),'bind list')
+def check_mounts(info,root,readonly=False,network="none"):
+    need(sorted(info['HostConfig']['Binds'])==sorted(bindings(root,readonly,network)),'bind list')
     runtime_contract(info,root,stage='import_smoke_test' if readonly else 'synthetic_disk',
-                     caches={dest:root/k for k,dest in CACHES.items()})
+                     network=network,caches={dest:root/k for k,dest in CACHES.items() if network=="none" or k=="cache"})
 
-def check_paths(root,loop,*,seeded=False,installed=False):
+def check_paths(root,loop,*,seeded=False,installed=False,extras=()):
     need(loop_device(root,root.parent/'disk')==loop,'volume changed')
     device=root.stat().st_dev
     ids={}
@@ -28,7 +28,7 @@ def check_paths(root,loop,*,seeded=False,installed=False):
         s=(root/name).lstat()
         need(stat.S_ISDIR(s.st_mode) and s.st_dev==device and s.st_uid==s.st_gid==(0 if name in CACHES else 65534)
              and not s.st_mode&0o022,'volume ownership')
-        if not ((seeded and name in CACHES) or (installed and name=='site')):
+        if name not in extras and not ((seeded and name in CACHES) or (installed and name=='site')):
             need(not any((root/name).iterdir()),'scratch residue')
         ids[name]=[s.st_dev,s.st_ino]
     need(len({v[1] for v in ids.values()})==len(ids),'directory alias')
@@ -37,18 +37,32 @@ def check_paths(root,loop,*,seeded=False,installed=False):
 def point(root,volume):
     from offline_plan import verify_inputs
     inputs=verify_inputs(root,volume.get('inputs',{}))
-    ids=check_paths(root,volume['loop'],seeded=bool(inputs),installed='installed' in volume)
+    extras=[]
+    if 'report_sha' in volume:
+        from offline_plan import read
+        from dependency_chain import sha
+        need({p.name:sha(read(p)) for p in (root/'report').iterdir()}=={'pip_report.json':volume['report_sha']},'report drift')
+        extras.append('report')
+    if 'downloads' in volume:
+        folder=root/'tmp/deps'
+        need(not folder.is_symlink() and list((root/'tmp').iterdir())==[folder] and
+             {p.name:sha(read(p)) for p in folder.iterdir()}==volume['downloads'],'downloads changed')
+        extras.append('tmp')
+    ids=check_paths(root,volume['loop'],extras=extras,seeded=bool(inputs),installed='installed' in volume)
     need(ids==volume['directories'],'directory replaced')
     host=space(root.parent)
     need(host[0]>=policy['host_reserve'],'disk reserve')
     return dict(inputs=inputs,at=time.monotonic_ns(),paths=ids,free=space(root),host=host)
 
-def namespace(cmd,cid,root,volume,row,readonly=False):
+def namespace(cmd,cid,root,volume,row,readonly=False,network="none"):
     snapshot=json.loads(cmd('exec','--user=65534:65534',cid,'/usr/local/bin/python','-I','-S','-B','-c',INSPECT))
     row['namespace']=snapshot
     validate(snapshot,'import_smoke_test' if readonly else 'synthetic_disk')
     mounts={line.split()[4]:line.split() for line in snapshot['lines']}
     for name,dest in (DEST|CACHES).items():
+        if network!='none' and name=='offline_cache':
+            need(dest not in mounts,'online cache exposure')
+            continue
         row=mounts[dest]
         if name in CACHES:
             need('ro' in row[5].split(',') and snapshot['writable'][dest] is False,'cache writable')

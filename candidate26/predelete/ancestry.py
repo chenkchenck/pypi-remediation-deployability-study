@@ -52,6 +52,7 @@ def check_window(trace,labels):
 
 def expected_cases(mode):
     if mode=='--anchored-disk':return CASES
+    if mode=='--closed-pair':return ('dependency_resolution','dependency_acquisition')
     need(mode=='--offline-seven','unknown case mode')
     return ('metadata_verification','artifact_acquisition','artifact_integrity_verification',
             'compatibility_inspection','build_and_installation','import_smoke_test','evidence_archival')

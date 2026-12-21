@@ -16,6 +16,7 @@ def load(data,version='3.11'):
 def provision(root,plan):
     expected={}
     for name,data in plan['files'].items():
+        if 'sources' in plan and not name.startswith('consumer-'):continue
         key=('cache' if name.startswith('consumer-') else 'offline_cache')+'/'+name
         raw=base64.b64decode(data,validate=True)
         with (root/key).open('xb') as f:f.write(raw)

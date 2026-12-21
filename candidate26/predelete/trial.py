@@ -1,5 +1,5 @@
 """One synthetic mechanism trial, private daemon only. No production API."""
-import hashlib,os,sys,time,subprocess as sp,json,signal,ast,shutil,tempfile
+import re,hashlib,os,sys,time,subprocess as sp,json,signal,ast,shutil,tempfile
 from pathlib import Path
 base=Path(__file__).resolve().parent
 sys.path.insert(0,str(base))
@@ -34,10 +34,11 @@ def host_pins(cid):
 
 QUEUE={'/dev/mqueue':'ro,nosuid,nodev,noexec,size=4096'}
 
-def host_contract(host,user,scope,*,anchor=False,root=None,readonly=False):
-    """Private no-network fixture only. Joined proxy cells use another policy."""
+def host_contract(host,user,scope,*,anchor=False,root=None,readonly=False,network="none"):
+    """Only the closed synthetic bridge or no network."""
     need(user=='65534:65534','fixture user')
-    fields=dict(NetworkMode='none',IpcMode='none',CgroupnsMode='private',PidMode='',
+    need(network=='none' or (not anchor and root is not None and re.fullmatch('fixture26-[a-f0-9]{32}',network)),'network scope')
+    fields=dict(NetworkMode=network,IpcMode='none',CgroupnsMode='private',PidMode='',
                 Privileged=False,ReadonlyRootfs=True,PublishAllPorts=False,AutoRemove=False,
                 Runtime='evidence',CapDrop=['ALL'],SecurityOpt=['no-new-privileges'],
                 NanoCpus=2000000000,Memory=4294967296,MemorySwap=4294967296,PidsLimit=128,
@@ -48,22 +49,24 @@ def host_contract(host,user,scope,*,anchor=False,root=None,readonly=False):
         need(type(host.get(key)) is type(value) and host[key]==value,'fixture '+key)
     for key in ('Binds','VolumesFrom','CapAdd','GroupAdd','Devices','DeviceRequests','DeviceCgroupRules',
                 'PortBindings','Dns','DnsOptions','DnsSearch','ExtraHosts','Links','Tmpfs','Mounts'):
-        if key=='Tmpfs' and root is not None:
+        if key=='Dns' and network!='none':
+            need(host[key]==['127.0.0.1'],'closed dns')
+        elif key=='Tmpfs' and root is not None:
             need(not anchor and host.get(key)==QUEUE,'fixture read-only queue')
         elif key=='Binds' and root is not None:
             from diskprobe import bindings
-            need(not anchor and sorted(host[key])==sorted(bindings(root,readonly)),'fixture Binds')
+            need(not anchor and sorted(host[key])==sorted(bindings(root,readonly,network)),'fixture Binds')
         else:need(host.get(key) in (None,[],{}),'fixture '+key)
 
-def inspect_fixture(info,cid,image,env,running,*,anchor=False,root=None,readonly=False):
+def inspect_fixture(info,cid,image,env,running,*,anchor=False,root=None,readonly=False,network="none"):
     state=info['State']
     need(info['Id']==cid and info['Image']==image and state['Running'] is running and
          state['Status']==('running' if running else 'created'),'fixture identity')
-    host_contract(info['HostConfig'],info['Config']['User'],scope_name() if driver=='systemd' else base.name,anchor=anchor,root=root,readonly=readonly)
+    host_contract(info['HostConfig'],info['Config']['User'],scope_name() if driver=='systemd' else base.name,anchor=anchor,root=root,readonly=readonly,network=network)
     if root is None:need(info['Mounts']==[],'fixture mounts')
     else:
         from diskprobe import check_mounts
-        check_mounts(info,root,readonly)
+        check_mounts(info,root,readonly,network)
         need(info['Config']['WorkingDir']=='/tmp','fixture workdir')
     actual=info['Config']['Env']
     # Docker merges explicit overrides with the inherited image environment.
@@ -79,18 +82,23 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
         need(free>=7*1024**2,'host reserve')
     import diskprobe
     readonly=name in ('short','import_smoke_test')
-    env=[*env,'HOME=/tmp','TMPDIR=/tmp',*diskprobe.OFFLINE]
+    import closed
+    online=name in closed.ONLINE
+    network=volume['bridge']['name'] if online else 'none'
+    extra=closed.ENV if online else diskprobe.OFFLINE
+    env=[*env,'HOME=/tmp','TMPDIR=/tmp',*extra]
     row=dict(stage=name,synthetic=True,production=False,image=image)
+    if online:closed.begin(cmd,root,row,volume['bridge'])
     row['disk_before']=diskprobe.point(root,volume)
     receipt=dict(stage=name,removed=False)
     volume['records'].append(receipt)
     receipt['container']='unconfirmed'
     cid=cmd('create','--runtime=evidence','--cgroup-parent='+docker_parent(),'--platform=linux/amd64',
-        '--network=none','--read-only','--ipc=none','--user=65534:65534','--cap-drop=ALL',
+        '--network='+network,*(['--dns=127.0.0.1'] if online else []),'--read-only','--ipc=none','--user=65534:65534','--cap-drop=ALL',
         '--security-opt=no-new-privileges','--memory=4g','--memory-swap=4g','--pids-limit=128','--cpus=2',
         '--env=HOME=/tmp','--env=TMPDIR=/tmp','--workdir=/tmp',
-        *['--env='+v for v in diskprobe.OFFLINE],
-        *['--volume='+b for b in diskprobe.bindings(root,readonly)],*diskprobe.launch(image,script))
+        *['--env='+v for v in extra],
+        *['--volume='+b for b in diskprobe.bindings(root,readonly,network)],*diskprobe.launch(image,script))
     row['id']=receipt['container']=cid
     attach=None
     try:
@@ -98,7 +106,7 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
         need(row['anchor_before']==json.loads((out/'anchor').read_bytes()),'anchor before')
         created=json.loads(cmd('inspect',cid))[0]
         row['command']=diskprobe.attest(created,image,script)
-        row['created']=inspect_fixture(created,cid,image,env,False,root=root,readonly=readonly)
+        row['created']=inspect_fixture(created,cid,image,env,False,root=root,readonly=readonly,network=network)
         pins_trace=row['peer']={}
         with observe_peer(base,child,expected,0,0,pins_trace) as local:
             (base/'expected').write_text(cid)
@@ -109,7 +117,7 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
                 need(attach.poll() is None,'attach failure')
                 time.sleep(.03)
             need(diskprobe.attest(info,image,script)==row['command'],'command changed')
-            row['running']=inspect_fixture(info,cid,image,env,True,root=root,readonly=readonly)
+            row['running']=inspect_fixture(info,cid,image,env,True,root=root,readonly=readonly,network=network)
             need(row['created']['env_sha256']==row['running']['env_sha256'],'fixture environment changed')
             pid=info['State']['Pid']
             need(pid>1 and info['Id']==cid and info['Image']==image,'identity')
@@ -119,7 +127,13 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
             need(row['membership']=='0::/'+scope_name()+'/'+path.name,'membership')
             row['limits']={k:(path/k).read_text().strip() for k in ['cpu.max','pids.max','memory.max','memory.swap.max']}
             need(list(row['limits'].values())==['200000 100000','128','4294967296','0'],'limits')
-            row['namespace']=diskprobe.namespace(cmd,cid,root,volume,row,readonly)
+            if online:
+                row['container']=cid
+                row['proxy_during']=closed.snap(cmd,row,root,info)
+                row['routes']=Path('/proc',str(pid),'net/route').read_text()
+                routes=[line.split() for line in row['routes'].splitlines()[1:]]
+                need(len(routes)==1 and routes[0][1:3]==['00001EAC','00000000'] and routes[0][7]=='00FFFFFF','target routes')
+            row['namespace']=diskprobe.namespace(cmd,cid,root,volume,row,readonly,network)
             row['disk_release']=diskprobe.point(root,volume)
             row['baseline']=parent_counts(path.parent)
             sample(path,row.setdefault('start',{}))
@@ -175,6 +189,8 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
             row['removed']=not cmd('ps','-aq','--filter','id='+cid)
             need(row['removed'],'residual')
             receipt['removed']=True
+            if online and 'verdict' in row:
+                closed.finish(cmd,root,row,volume['bridge'],plan,volume)
             if isinstance(script,list) and 'verdict' in row:
                 from offline_plan import site
                 if name=='build_and_installation':
@@ -241,7 +257,7 @@ def close_scope(path,parent,counts,anchor=None,image=None):
 
 def exercise(backend_args,child,expected,barrier):
     image=sys.argv[1]
-    need(sys.argv[3:] in (['--anchored-disk'],['--offline-seven']),'fixture mode')
+    need(sys.argv[3:] in (['--anchored-disk'],['--offline-seven'],['--closed-pair']),'fixture mode')
     layout.select(base,driver)
     disk=Path(sys.argv[2])
     programs=next(ast.literal_eval(n.value) for n in ast.parse((base/'admission_probe.py').read_text()).body
@@ -250,12 +266,19 @@ def exercise(backend_args,child,expected,barrier):
     version=os.environ.get('FIXTURE_PYTHON','3.11')
     plan=None
     cases=['short','exit137','pids','oom','forced_stop']
-    if sys.argv[3]=='--offline-seven':
+    if sys.argv[3] in ('--offline-seven','--closed-pair'):
         from offline_plan import load,STAGES
         plan=load((base/'plan.json').read_bytes(),version)
         programs=plan['commands']
         cases=STAGES
         save('plan',plan)
+    paired=sys.argv[3]=='--closed-pair'
+    if paired:
+        import closed
+        plan=closed.load((base/'closed.json').read_bytes(),plan['image'])|{'files':plan['files']}
+        cases=closed.ONLINE
+        programs=plan['commands']
+        save('online-commands',programs)
     (base/'runtime').mkdir(mode=0o700)
     (base/'empty.json').write_text('{}')
     shim=Path('/usr/bin/containerd-shim-runc-v2').resolve(strict=True)
@@ -312,12 +335,14 @@ def exercise(backend_args,child,expected,barrier):
         save('anchor',anchor_state(anchor,image))
         from diskprobe import allocate
         with allocate(out,disk,image,save,plan) as (root,volume):
-            previous=None
-            for case in cases:
-                barrier(case+':create')
-                retained[case]=trial(case,programs[case],image,child,expected,barrier,env,previous,anchor,root,volume,plan)
-                previous=json.loads(retained[case])['closed']
-                barrier(case+':removed')
+            from contextlib import nullcontext
+            with (closed.bridge(cmd,base,root,image,daemon,volume,plan,plan) if paired else nullcontext()):
+                previous=None
+                for case in cases:
+                    barrier(case+':create')
+                    retained[case]=trial(case,programs[case],image,child,expected,barrier,env,previous,anchor,root,volume,plan)
+                    previous=json.loads(retained[case])['closed']
+                    barrier(case+':removed')
     finally:
         try:
             if anchor:
@@ -364,4 +389,8 @@ def exercise(backend_args,child,expected,barrier):
 if __name__=='__main__':
     def stop(*_): raise TimeoutError('bounded trial')
     signal.signal(signal.SIGTERM,stop)
+    if sys.argv[3]=='--closed-pair':
+        from closed import boundary
+        save('initial-network',boundary(os.getpid()))
+        sp.run(['ip','link','set','lo','up'],check=True,timeout=5)
     supervise(base,Path(sys.argv[2]),exercise,sys.argv[3])

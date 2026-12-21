@@ -1,0 +1,150 @@
+"""Trusted TLS fixture in a separate network namespace with no external devices."""
+import base64,json,os,re,subprocess,time,uuid
+from datetime import datetime,timezone
+from pathlib import Path
+from contextlib import contextmanager
+from snapshot import need
+from offline_plan import read
+import dependency_chain as chain
+import proxy_contract,report_guard,request_window
+
+PIN='23d2598ff38b94a4669b3c411f6c7a620d978fce02a4c59a853234a98ed1c3b0'
+IP='172.30.0.2'
+URL='http://'+IP+':18080'
+ENV=['PIP_DISABLE_PIP_VERSION_CHECK=1','PIP_INDEX_URL='+URL+'/simple/','PIP_TRUSTED_HOST='+IP,
+     'HTTP_PROXY='+URL,'HTTPS_PROXY='+URL,'NO_PROXY='+IP+',127.0.0.1,localhost']
+ONLINE=('dependency_resolution','dependency_acquisition')
+
+def load(data,image):
+    need(chain.sha(data)==PIN,'proxy fixture digest')
+    obj=json.loads(data)
+    need(obj['image']==image and list(obj['commands'])==list(ONLINE),'proxy plan')
+    return obj
+
+def isolated(facts):
+    need(facts['net']!=facts['host'] and facts['net']==facts['daemon'],'outer namespace')
+    need(not facts['routes'] and not facts['routes6'],'outer default route')
+    need(facts['links']==['lo'],'unexpected interface')
+
+def boundary(pid):
+    def ns(p):return os.readlink('/proc/'+str(p)+'/ns/net')
+    def ip(*args):return json.loads(subprocess.check_output(['ip','-j',*args],timeout=5))
+    facts=dict(net=ns('self'),host=ns(1),daemon=ns(pid),routes=ip('route','show','default'),
+               routes6=ip('-6','route','show','default'),links=[x['ifname'] for x in ip('link')])
+    isolated(facts)
+    return facts
+
+def prepare(root,plan,fixture):
+    src=root/'src'
+    for name,data in fixture['sources'].items():
+        p=src/name
+        p.parent.mkdir(parents=True,exist_ok=True)
+        p.write_bytes(base64.b64decode(data,validate=True))
+    cache=root/'proxy'
+    origin=root/'origin'
+    cache.mkdir()
+    origin.mkdir()
+    for d in (cache/'simple',cache/'files',root/'audit'):
+        d.mkdir()
+        os.chown(d,65534,65534)
+    for name in chain.PINS:
+        (origin/name).write_bytes(base64.b64decode(plan['files'][name],validate=True))
+    subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','1',
+        '-subj','/CN=files.pythonhosted.org','-addext','subjectAltName=DNS:files.pythonhosted.org,DNS:pypi.org',
+        '-keyout',origin/'key','-out',origin/'cert'],check=True,timeout=10)
+    (origin/'key').chmod(0o644)
+
+def snap(cmd,r,root,target=None):
+    def inspect(*args):
+        one,=json.loads(cmd(*args))
+        return one
+    net=inspect('network','inspect',r['network_id'])
+    proxy=inspect('inspect',r['proxy_id'])
+    need(proxy['Image']==r['image'] and proxy['HostConfig']['Dns']==['127.0.0.1'],'proxy isolation')
+    return proxy_contract.snapshot(r,root,net,proxy,target)
+
+@contextmanager
+def bridge(cmd,base,root,image,daemon,volume,plan,fixture):
+    uid=uuid.uuid4().hex
+    name='fixture26-'+uid
+    proof=volume['bridge']=dict(cell=uid,name=name,before=boundary(daemon.pid),removed=False)
+    prepare(root,plan,fixture)
+    nid=cmd('network','create','--internal','--subnet=172.30.0.0/24','--label=stage2='+uid,name)
+    need(re.fullmatch('[0-9a-f]{64}',nid),'bridge id')
+    proof['network_id']=nid
+    try:
+        def inspect():
+            net,=json.loads(cmd('network','inspect',nid))
+            need(net['Name']==name and net['Id']==nid and net['Internal'] is True and net['Driver']=='bridge'
+                 and net['Labels']['stage2']==uid and net['Containers']=={} and not net['EnableIPv6'],'empty bridge')
+            return dict(inspection=net)
+        proof['network_admitted']=inspect()
+        mounts={'/src':'src','/origin':'origin','/cache':'proxy','/cache/files':'proxy/files',
+                '/cache/simple':'proxy/simple','/audit':'audit'}
+        binds=[str(root/k)+':'+dest+(':rw' if dest in ('/cache/files','/cache/simple','/audit') else ':ro')
+               for dest,k in mounts.items()]+[str(base/'joined_origin.py')+':/origin.py:ro']
+        volume['proxy_id']='unconfirmed'
+        peer=cmd('create','--network='+name,'--ip='+IP,'--dns=127.0.0.1','--user=65534:65534',
+            '--read-only','--ipc=none','--cap-drop=ALL','--security-opt=no-new-privileges',
+            '--pids-limit=32','--memory=256m','--memory-swap=256m','--cpus=1',
+            '--tmpfs=/dev/mqueue:ro,nosuid,nodev,noexec,size=4096',
+            '--add-host=files.pythonhosted.org:127.0.0.1','--add-host=pypi.org:127.0.0.1',
+            '--env=SSL_CERT_FILE=/origin/cert',*['--volume='+v for v in binds],'-w','/src',
+            image,'python','-B','/origin.py','--cache-dir','/cache','--audit-log','/audit/log','--context-file','/cache/context')
+        proof['proxy_id']=volume['proxy_id']=peer
+        try:
+            info,=json.loads(cmd('inspect',peer))
+            ref,=json.loads(cmd('image','inspect',image))
+            need(info['Image']==image and info['Id']==peer and sorted(info['HostConfig']['Binds'])==sorted(binds)
+                 and sorted(info['Config']['Env'])==sorted([*ref['Config']['Env'],'SSL_CERT_FILE=/origin/cert']),'proxy creation')
+            cmd('start',peer)
+            for _ in range(60):
+                if cmd('exec',peer,'python','-ISB','-c',"print(any(x.split()[1].endswith(':46A0') and x.split()[3]=='0A' for x in list(open('/proc/net/tcp'))[1:]))")=='True':break
+                time.sleep(.05)
+            else:raise TimeoutError('proxy readiness')
+            yield proof
+        finally:
+            try:proof['logs']=cmd('logs',peer)
+            finally:
+                cmd('rm','-f',peer)
+                need(not cmd('ps','-aq','--filter','id='+peer),'proxy residual')
+                volume['proxy_removed']=True
+    finally:
+        proof['network_retiring']=inspect()
+        cmd('network','rm',nid)
+        need(not cmd('network','ls','-q','--filter','id='+nid),'bridge residual')
+        proof.update(removed=True,after=boundary(daemon.pid))
+
+def begin(cmd,root,r,proof):
+    uid=proof['cell']
+    r.update(execution_id=uuid.uuid4().hex,python_version=os.environ['FIXTURE_PYTHON'],
+        run_id=os.environ['GITHUB_RUN_ID'],target_id='synthetic-'+uid,joined_cell=uid,
+        proxy_id=proof['proxy_id'],proxy_ip=IP,network_id=proof['network_id'],
+        isolated_tls_fixture=True,admission_probe=True)
+    r['proxy_before']=snap(cmd,r,root)
+    proxy_contract.pin_cell(proof,r['proxy_before'])
+    r['context']=dict({k:r[k] for k in request_window.FIELDS},active=True,window_start_utc=datetime.now(timezone.utc).isoformat())
+    ctx=root/'proxy/context'
+    with ctx.open('xb') as f:f.write(request_window.canonical(r['context']))
+    if r['stage']==ONLINE[0]:
+        report_guard.before(root/'report',r)
+        need(all(not any((root/'proxy'/k).iterdir()) for k in ('simple','files')),'cold cache')
+
+def finish(cmd,root,r,proof,fixture,volume):
+    r['proxy_after']=snap(cmd,r,root)
+    (root/'proxy/context').unlink()
+    raw=read(root/'audit/executions'/(r['execution_id']+'.jsonl'))
+    r['event_log_b64']=base64.b64encode(raw).decode()
+    r['events']=chain.events(raw,r)
+    first=r['stage']==ONLINE[0]
+    need(all(e['integrity']==('fresh_verified' if first else 'hit_verified') for e in r['events']),'integrity')
+    if first:
+        data=report_guard.collect(root/'report',r,fixture['target'],r['python_version'])
+        volume['report_sha']=chain.sha(data)
+    else:
+        files={p.name:chain.sha(read(p)) for p in (root/'tmp/deps').iterdir()}
+        need(files=={fixture['target']['artifact_filename']:chain.TARGET,**chain.PINS},'download inventory')
+        volume['downloads']=files
+    r['window_b64']=base64.b64encode(read(root/'audit/request_windows.jsonl')).decode()
+    proof.setdefault('events',[]).append({k:r[k] for k in ('events','execution_id','proxy_during','context','state')})
+    request_window.review(base64.b64decode(r['window_b64']),proof['events'])
