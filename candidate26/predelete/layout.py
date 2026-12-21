@@ -20,3 +20,11 @@ def target(base,cid):
     data=marker.lstat()
     need(data.st_uid==0 and data.st_mode==0o100400 and data.st_nlink==1,'driver file')
     return leaf(base,marker.read_text(),cid)
+
+def select(base,driver):
+    import os
+    parent(base,driver)
+    # Create with final permissions. No chmod during the active watch.
+    fd=os.open(base/'driver',os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o400)
+    with os.fdopen(fd,'w') as stream:
+        stream.write(driver)

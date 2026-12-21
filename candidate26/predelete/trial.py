@@ -169,8 +169,7 @@ def close_scope(path,parent,counts,anchor=None,image=None):
 
 def exercise(backend_args,child,expected,barrier):
     image=sys.argv[1]
-    with (base/'driver').open('x') as marker:marker.write(driver)
-    (base/'driver').chmod(0o400)
+    layout.select(base,driver)
     disk=Path(sys.argv[2])
     programs=next(ast.literal_eval(n.value) for n in ast.parse((base/'admission_probe.py').read_text()).body
                   if isinstance(n,ast.Assign) and n.targets[0].id=='programs')

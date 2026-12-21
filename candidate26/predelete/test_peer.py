@@ -112,3 +112,18 @@ class Peer(unittest.TestCase):
         self.assertEqual(self.trace,decoded)
         decoded['before']['credentials'][0]+=1
         self.assertNotEqual(self.trace['before'],decoded['before'])
+
+    def test_driver_initialization(self):
+        import layout
+        root=self.base/'stage2ABCDEFGH'
+        root.mkdir(mode=0o700)
+        path=root/'containerd.sock'
+        path.touch()
+        from peer import watch_socket
+        with watch_socket(root,path) as drain:
+            layout.select(root,'systemd')
+            drain()
+            self.assertEqual((root/'driver').stat().st_mode & 0o777,0o400)
+            with self.assertRaises(FileExistsError):layout.select(root,'cgroupfs')
+            (root/'driver').chmod(0o600)
+            with self.assertRaisesRegex(ValueError,'socket event'):drain()
