@@ -21,3 +21,15 @@ class Closed(unittest.TestCase):
             closed.load(raw,offline_plan.IMAGES['3.11'])
             with self.assertRaisesRegex(ValueError,'proxy plan'):closed.load(raw,offline_plan.IMAGES['3.13'])
             with self.assertRaisesRegex(ValueError,'digest'):closed.load(raw+b' ','bad')
+
+    def test_origin_copy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source=Path(tmp)/'private'
+            source.write_bytes(b'fixture')
+            source.chmod(0o500)
+            dest=Path(tmp)/'public'
+            closed.public_script(source,dest)
+            self.assertEqual(source.stat().st_mode & 0o777,0o500)
+            self.assertEqual(dest.stat().st_mode & 0o777,0o444)
+            self.assertEqual(dest.read_bytes(),source.read_bytes())
+            with self.assertRaises(FileExistsError):closed.public_script(source,dest)

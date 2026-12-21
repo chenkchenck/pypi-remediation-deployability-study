@@ -34,6 +34,13 @@ def boundary(pid):
     isolated(facts)
     return facts
 
+def public_script(source,dest):
+    raw=read(source)
+    with dest.open('xb') as f:f.write(raw)
+    dest.chmod(0o444)
+    need(read(dest)==raw and dest.stat().st_mode & 0o777==0o444,'origin copy')
+    return chain.sha(raw)
+
 def prepare(root,plan,fixture):
     src=root/'src'
     for name,data in fixture['sources'].items():
@@ -69,6 +76,7 @@ def bridge(cmd,base,root,image,daemon,volume,plan,fixture):
     name='fixture26-'+uid
     proof=volume['bridge']=dict(cell=uid,name=name,before=boundary(daemon.pid),removed=False)
     prepare(root,plan,fixture)
+    proof['origin_sha256']=public_script(base/'joined_origin.py',root/'origin.py')
     nid=cmd('network','create','--internal','--subnet=172.30.0.0/24','--label=stage2='+uid,name)
     need(re.fullmatch('[0-9a-f]{64}',nid),'bridge id')
     proof['network_id']=nid
@@ -82,7 +90,7 @@ def bridge(cmd,base,root,image,daemon,volume,plan,fixture):
         mounts={'/src':'src','/origin':'origin','/cache':'proxy','/cache/files':'proxy/files',
                 '/cache/simple':'proxy/simple','/audit':'audit'}
         binds=[str(root/k)+':'+dest+(':rw' if dest in ('/cache/files','/cache/simple','/audit') else ':ro')
-               for dest,k in mounts.items()]+[str(base/'joined_origin.py')+':/origin.py:ro']
+               for dest,k in mounts.items()]+[str(root/'origin.py')+':/origin.py:ro']
         volume['proxy_id']='unconfirmed'
         peer=cmd('create','--network='+name,'--ip='+IP,'--dns=127.0.0.1','--user=65534:65534',
             '--read-only','--ipc=none','--cap-drop=ALL','--security-opt=no-new-privileges',
