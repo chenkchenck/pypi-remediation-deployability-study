@@ -1,0 +1,79 @@
+"""Synthetic private runtime only. Reuse the cell provisioning and audit contracts."""
+import json,os,re,time,stat
+from contextlib import contextmanager
+from pathlib import Path
+from snapshot import need
+from cell26 import scratch
+from runtime26 import policy,space,fingerprint
+from scope26 import runtime_contract
+from mount_audit import INSPECT,validate
+from volume_guard import loop_device
+
+DEST={'tmp':'/tmp','site':'/mnt/site','report':'/mnt/stage2_report'}
+
+def bindings(root):
+    return [str(root/k)+':'+dest+':rw' for k,dest in DEST.items()]
+
+def check_mounts(info,root):
+    need(sorted(info['HostConfig']['Binds'])==sorted(bindings(root)),'bind list')
+    runtime_contract(info,root,stage='synthetic_disk')
+
+def check_paths(root,loop):
+    need(loop_device(root,root.parent/'disk')==loop,'volume changed')
+    device=root.stat().st_dev
+    ids={}
+    for name in DEST:
+        s=(root/name).lstat()
+        need(stat.S_ISDIR(s.st_mode) and s.st_dev==device and s.st_uid==s.st_gid==65534
+             and not s.st_mode&0o022,'volume ownership')
+        need(not any((root/name).iterdir()),'scratch residue')
+        ids[name]=[s.st_dev,s.st_ino]
+    need(len({v[1] for v in ids.values()})==len(ids),'directory alias')
+    return ids
+
+def point(root,volume):
+    ids=check_paths(root,volume['loop'])
+    need(ids==volume['directories'],'directory replaced')
+    host=space(root.parent)
+    need(host[0]>=policy['host_reserve'],'disk reserve')
+    return dict(at=time.monotonic_ns(),paths=ids,free=space(root),host=host)
+
+def namespace(cmd,cid,root,volume):
+    snapshot=json.loads(cmd('exec','--user=65534:65534',cid,'/usr/local/bin/python','-I','-S','-B','-c',INSPECT))
+    validate(snapshot,'synthetic_disk')
+    mounts={line.split()[4]:line.split() for line in snapshot['lines']}
+    for name,dest in DEST.items():
+        row=mounts[dest]
+        need(row[2]==volume['loop'] and row[3]=='/'+name and 'noexec' not in row[5].split(','),'namespace device')
+    return snapshot
+
+@contextmanager
+def allocate(out,disk,image,save):
+    need(re.fullmatch('[a-f0-9]{40}',os.environ['GITHUB_SHA']) and os.environ['GITHUB_RUN_ID'].isdigit()
+         and os.environ['GITHUB_RUN_ATTEMPT']=='1' and os.environ['GITHUB_JOB']=='trial','run')
+    need(not policy['production_enabled'] and os.getuid()==0 and Path(os.environ['RUNNER_TEMP'])==out,'fixture')
+    key=['synthetic-private',image,'linux/amd64']
+    volume=dict(synthetic=True,production_eligible=False,key=key,fingerprint=fingerprint,records=[])
+    try:
+        with scratch(volume) as root:
+            need(root.parent.parent==disk,'scratch destination')
+            volume['directories']=check_paths(root,volume['loop'])
+            volume['before']=point(root,volume)
+            yield root,volume
+            volume['after']=point(root,volume)
+    finally:
+        save('volume',volume)
+
+def journal(out,volume):
+    guard=volume['volume_guard']
+    folder=out/'stage2-volumes'
+    need(guard['status']=='released' and volume['cleanup'] is True and volume['detached'] is True,'volume not released')
+    key=guard['binding']['id']
+    need({p.name for p in folder.iterdir()}=={key+'.start.json',key+'.end.json'},'volume journal')
+    import hashlib
+    for suffix in ('start','end'):
+        raw=(folder/(key+'.'+suffix+'.json')).read_bytes()
+        need(hashlib.sha256(raw).hexdigest()==guard[suffix+'_sha256'],'journal hash')
+        record=json.loads(raw)
+        need(record['binding']==guard['binding'],'volume binding')
+    need(record['decision']=='clean' and record['start_sha256']==guard['start_sha256'],'volume decision')

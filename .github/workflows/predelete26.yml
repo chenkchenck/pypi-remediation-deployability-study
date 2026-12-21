@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   trial:
-    if: github.run_attempt == 1 && github.event.before == 'b920a008dd056a4281b69d1248544b146f4b0758'
+    if: github.run_attempt == 1 && github.event.before == '8716e3846330e6b02890419e5e541cc571624320'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -30,14 +30,14 @@ jobs:
           id=$(docker image inspect "$img" --format '{{.Id}}')
           docker image inspect "$img" --format '{{.Id}} {{.RepoDigests}} {{.Os}}/{{.Architecture}}' > "$out/image"
           grep -F "$img" "$out/image" | grep -F linux/amd64
-          sha256sum /usr/bin/containerd /usr/bin/containerd-shim-runc-v2 /usr/bin/runc /usr/bin/dockerd observe layout.py trial.py snapshot.py journal.py lineage.py private.py ancestry.py backend.py peer.py ../anchor_ready.py ../admission_probe.py > "$out/pins"
+          sha256sum /usr/bin/containerd /usr/bin/containerd-shim-runc-v2 /usr/bin/runc /usr/bin/dockerd observe diskprobe.py ../cell26.py ../volume_guard.py ../scope26.py ../runtime26.py ../resources.json ../resource_contract.py ../mount_audit.py layout.py trial.py snapshot.py journal.py lineage.py private.py ancestry.py backend.py peer.py ../anchor_ready.py ../admission_probe.py > "$out/pins"
           root=$(sudo mktemp -d /var/tmp/stage2XXXXXXXX)
           disk=$(sudo mktemp -d /var/tmp/stage2XXXXXXXX)
           sudo mkdir -m700 "$root/out"
           collect() {
             sudo cp -r "$root/out/." "$out/"
             sudo chown -R "$(id -u):$(id -g)" "$out"
-            if grep -q '"clean": true' "$out/manager-shutdown" && grep -q '"status": 0' "$out/shutdown.json" && ! grep -F "$disk" /proc/self/mountinfo && ! grep -F "$root" /proc/self/mountinfo; then
+            if python3 -IS -c 'import sys,json; v=json.load(open(sys.argv[1])); sys.exit(0 if v["volume_guard"]["status"]=="released" and v["cleanup"] is True and v["detached"] is True else 1)' "$out/volume" && grep -q '"clean": true' "$out/manager-shutdown" && grep -q '"status": 0' "$out/shutdown.json" && ! grep -F "$disk" /proc/self/mountinfo && ! grep -F "$root" /proc/self/mountinfo; then
               sudo python3 -I -S -c 'import shutil,sys,re
           for d in sys.argv[1:]:
               if not re.fullmatch(r"/(?:run|var/tmp)/stage2[A-Za-z0-9]{8}",d): raise ValueError("scope")
@@ -49,9 +49,9 @@ jobs:
             fi
           }
           trap collect EXIT
-          sudo install -m500 observe layout.py trial.py snapshot.py journal.py lineage.py private.py ancestry.py backend.py peer.py ../anchor_ready.py ../admission_probe.py "$root/"
+          sudo install -m500 observe diskprobe.py ../cell26.py ../volume_guard.py ../scope26.py ../runtime26.py ../resources.json ../resource_contract.py ../mount_audit.py layout.py trial.py snapshot.py journal.py lineage.py private.py ancestry.py backend.py peer.py ../anchor_ready.py ../admission_probe.py "$root/"
           docker save "$id" | sudo tee "$disk/image.tar" >/dev/null
-          sudo timeout -k 15s 150s env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME="$root" /usr/bin/python3 -IS "$root/trial.py" "$id" "$disk" --anchored-cgroupfs
+          sudo timeout -k 15s 150s env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME="$root" TMPDIR="$disk" RUNNER_TEMP="$root/out" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_JOB="$GITHUB_JOB" GITHUB_SHA="$GITHUB_SHA" /usr/bin/python3 -IS "$root/trial.py" "$id" "$disk" --anchored-disk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
