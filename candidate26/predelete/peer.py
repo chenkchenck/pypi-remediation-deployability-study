@@ -69,7 +69,7 @@ def observe_peer(base,child,expected,uid,gid,trace):
                 need(snap['parent_start'][0]==os.getpid(),'supervisor mismatch')
                 need(all(snap[k]==expected[k] for k in ('sha','exe','argv_sha')),'process pin')
                 need(prior==(identity(base),identity(path)),'socket exchanged')
-                return dict(files=prior,identity=snap,credentials=cred)
+                return dict(files=[list(item) for item in prior],identity=snap,credentials=list(cred))
         trace.update(begin=time.monotonic_ns(),production_eligible=False)
         def barrier(stage):
             need('watch_failure' not in trace and 'end' not in trace,'closed watch')

@@ -103,3 +103,12 @@ class Peer(unittest.TestCase):
             check('removed')
         self.assertEqual([k for k,_ in self.trace['checks']],['create','release','removed','close'])
         with self.assertRaisesRegex(ValueError,'closed watch'):check('late')
+
+    def test_live_and_serialized_evidence(self):
+        import json
+        with self.observe() as check:
+            check('load')
+        decoded=json.loads(json.dumps(self.trace))
+        self.assertEqual(self.trace,decoded)
+        decoded['before']['credentials'][0]+=1
+        self.assertNotEqual(self.trace['before'],decoded['before'])
