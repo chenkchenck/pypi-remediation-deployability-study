@@ -1,0 +1,194 @@
+{
+  "scope": "exploratory timing sensitivity",
+  "spent": 497,
+  "remaining": 703,
+  "historical_run": "49157124968",
+  "historical_only": {
+    "pilot": 9,
+    "full": {
+      "3.11-0": 93,
+      "3.11-1": 95,
+      "3.12-0": 81,
+      "3.12-1": 83,
+      "3.13-0": 78,
+      "3.13-1": 79
+    },
+    "scenario_minutes": 522,
+    "headroom": 181,
+    "within_arithmetic_limit": true
+  },
+  "synthetic_run": "50199133811",
+  "synthetic_volume_spans_seconds": {
+    "3.12": 17.917805688,
+    "3.11": 17.214946004000005,
+    "3.13": 17.154205164999993
+  },
+  "sensitivity_by_hypothetical_overhead_minutes": {
+    "0": {
+      "uniform_additional_us_per_key": 9175512,
+      "last_fitting": {
+        "pilot": 15,
+        "full": {
+          "3.11-0": 122,
+          "3.11-1": 124,
+          "3.12-0": 110,
+          "3.12-1": 112,
+          "3.13-0": 108,
+          "3.13-1": 108
+        },
+        "scenario_minutes": 703,
+        "headroom": 0,
+        "within_arithmetic_limit": true
+      },
+      "first_exceeding": {
+        "pilot": 15,
+        "full": {
+          "3.11-0": 122,
+          "3.11-1": 124,
+          "3.12-0": 110,
+          "3.12-1": 113,
+          "3.13-0": 108,
+          "3.13-1": 108
+        },
+        "scenario_minutes": 704,
+        "headroom": -1,
+        "within_arithmetic_limit": false
+      }
+    },
+    "30": {
+      "uniform_additional_us_per_key": 7684941,
+      "last_fitting": {
+        "pilot": 14,
+        "full": {
+          "3.11-0": 117,
+          "3.11-1": 119,
+          "3.12-0": 105,
+          "3.12-1": 108,
+          "3.13-0": 103,
+          "3.13-1": 103
+        },
+        "scenario_minutes": 703,
+        "headroom": 0,
+        "within_arithmetic_limit": true
+      },
+      "first_exceeding": {
+        "pilot": 14,
+        "full": {
+          "3.11-0": 117,
+          "3.11-1": 119,
+          "3.12-0": 106,
+          "3.12-1": 108,
+          "3.13-0": 103,
+          "3.13-1": 103
+        },
+        "scenario_minutes": 704,
+        "headroom": -1,
+        "within_arithmetic_limit": false
+      }
+    },
+    "60": {
+      "uniform_additional_us_per_key": 6130537,
+      "last_fitting": {
+        "pilot": 13,
+        "full": {
+          "3.11-0": 112,
+          "3.11-1": 115,
+          "3.12-0": 100,
+          "3.12-1": 103,
+          "3.13-0": 98,
+          "3.13-1": 98
+        },
+        "scenario_minutes": 703,
+        "headroom": 0,
+        "within_arithmetic_limit": true
+      },
+      "first_exceeding": {
+        "pilot": 13,
+        "full": {
+          "3.11-0": 112,
+          "3.11-1": 115,
+          "3.12-0": 101,
+          "3.12-1": 103,
+          "3.13-0": 98,
+          "3.13-1": 98
+        },
+        "scenario_minutes": 704,
+        "headroom": -1,
+        "within_arithmetic_limit": false
+      }
+    },
+    "120": {
+      "uniform_additional_us_per_key": 3053746,
+      "last_fitting": {
+        "pilot": 11,
+        "full": {
+          "3.11-0": 103,
+          "3.11-1": 105,
+          "3.12-0": 91,
+          "3.12-1": 93,
+          "3.13-0": 88,
+          "3.13-1": 88
+        },
+        "scenario_minutes": 703,
+        "headroom": 0,
+        "within_arithmetic_limit": true
+      },
+      "first_exceeding": {
+        "pilot": 11,
+        "full": {
+          "3.11-0": 103,
+          "3.11-1": 105,
+          "3.12-0": 91,
+          "3.12-1": 93,
+          "3.13-0": 88,
+          "3.13-1": 89
+        },
+        "scenario_minutes": 704,
+        "headroom": -1,
+        "within_arithmetic_limit": false
+      }
+    },
+    "181": {
+      "uniform_additional_us_per_key": 0,
+      "last_fitting": {
+        "pilot": 9,
+        "full": {
+          "3.11-0": 93,
+          "3.11-1": 95,
+          "3.12-0": 81,
+          "3.12-1": 83,
+          "3.13-0": 78,
+          "3.13-1": 79
+        },
+        "scenario_minutes": 703,
+        "headroom": 0,
+        "within_arithmetic_limit": true
+      },
+      "first_exceeding": {
+        "pilot": 10,
+        "full": {
+          "3.11-0": 93,
+          "3.11-1": 95,
+          "3.12-0": 81,
+          "3.12-1": 83,
+          "3.13-0": 78,
+          "3.13-1": 79
+        },
+        "scenario_minutes": 704,
+        "headroom": -1,
+        "within_arithmetic_limit": false
+      }
+    },
+    "182": null
+  },
+  "approved_new_pilot_keys": 0,
+  "billing_confirmation": false,
+  "dispatch": false,
+  "decision": "HOLD",
+  "limitations": [
+    "New cell cost is unknown. Isolated wheel timings are not an increment or a forecast.",
+    "The old pre-Full jobs include one 36-key Pilot. Each new shard carries its full old version residual.",
+    "Engineering, analysis, approval service, cancellation and archival reserves are not approved cost values.",
+    "Old failed runs used different conditions. No research results or denominators are combined."
+  ]
+}

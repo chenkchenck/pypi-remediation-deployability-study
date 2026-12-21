@@ -1,0 +1,58 @@
+name: Review sealed nine-stage synthetic evidence
+on:
+  push:
+    branches: [stage2-terminal-evidence-rc6]
+    paths: ['.github/workflows/nine-review.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    if: github.run_attempt == 1 && github.event.before == 'eb6456538c5f693826e94cd0f28837800f6fef68'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 6
+          persist-credentials: false
+      - name: Fetch fixed GitHub receipts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir engineering/nine-review/raw
+          cd engineering/nine-review/raw
+          api="repos/$GITHUB_REPOSITORY/actions"
+          for id in 50802038287 50802038314; do
+            gh api "$api/runs/$id" > "$id.run.json"
+            gh api "$api/runs/$id/jobs?filter=all" > "$id.jobs.json"
+          done
+          gh api "$api/runs/50802038287/artifacts" > 50802038287.artifacts.json
+          for id in 17438675504 17437847486 17436604061; do
+            gh api "$api/artifacts/$id/zip" > "$id.zip"
+          done
+      - name: Rebuild fixed inputs and verify raw observations
+        run: |
+          set -euo pipefail
+          candidate=eb6456538c5f693826e94cd0f28837800f6fef68
+          test "$(git rev-parse HEAD^)" = "$candidate"
+          git diff --exit-code "$candidate" HEAD -- candidate26 audit25
+          out="$PWD/engineering/nine-review"
+          git archive --format=zip "$candidate" > "$out/source.zip"
+          git diff e8bc7ebfa6053d8e63a4eb072c77b754c9919dc5 "$candidate" > "$out/change.diff"
+          for version in 3.11 3.12 3.13; do
+            python3 -B candidate26/predelete/make_plan.py "$out/plan-$version.json" "$version"
+            python3 -B candidate26/predelete/make_closed.py "$out/closed-$version.json" "$version"
+          done
+          cd "$out"
+          printf '%s %s %s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > reviewer.txt
+          bash review.sh
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum >SHA256SUMS
+          sha256sum --quiet -c SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Stage2-nine-stage-engineering-review
+          retention-days: 7
+          path: engineering/nine-review
+          if-no-files-found: error
