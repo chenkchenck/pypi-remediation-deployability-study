@@ -11,7 +11,7 @@ meta,=raw.glob('*.artifacts.json')
 a,=[a for a in json.loads(meta.read_bytes())['artifacts'] if a['name']=='synthetic-predelete-'+version]
 run=a['workflow_run']['id']
 commit=a['workflow_run']['head_sha']
-require(commit=='eb6456538c5f693826e94cd0f28837800f6fef68','commit')
+require(commit=='df6efe8fbb6c3160f041a433523adfc4968ef537','commit')
 with zipfile.ZipFile('source.zip') as s, zipfile.ZipFile(raw/(str(a['id'])+'.zip')) as z:
     require(s.comment.decode()==commit and s.testzip() is None,'source')
     files={}

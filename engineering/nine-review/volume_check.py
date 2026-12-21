@@ -49,7 +49,7 @@ assert len(v['records'])==9
 for case,rec in zip(stages,v['records']):
     row=get(case+'.json')
     assert row['command']==prefix+[boot]+programs[case]
-    assert rec==dict(stage=case,container=row['id'],removed=True)
+    assert rec==dict(stage=case,execution_id=row['execution_id'],container=row['id'],removed=True)
     assert last<point(row['disk_before'])<point(row['disk_release'])<point(row['disk_after'])
     last=point(row['disk_after'])
     ns=row['namespace']

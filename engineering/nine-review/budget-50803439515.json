@@ -1,0 +1,2166 @@
+{
+  "catalog": 299,
+  "runs": 224,
+  "count": 239,
+  "seconds": 22526,
+  "rounded": 503,
+  "remaining": 697,
+  "results": {
+    "success": 208,
+    "failure": 26,
+    "cancelled": 5
+  },
+  "jobs": {
+    "156783099090": {
+      "run": 50803439515,
+      "attempt": 1,
+      "commit": "df6efe8fbb6c3160f041a433523adfc4968ef537",
+      "seconds": 22,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50803439515/job/156783099090"
+    },
+    "156783099338": {
+      "run": 50803439506,
+      "attempt": 1,
+      "commit": "df6efe8fbb6c3160f041a433523adfc4968ef537",
+      "seconds": 37,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50803439506/job/156783099338"
+    },
+    "156783099800": {
+      "run": 50803439506,
+      "attempt": 1,
+      "commit": "df6efe8fbb6c3160f041a433523adfc4968ef537",
+      "seconds": 33,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50803439506/job/156783099800"
+    },
+    "156783099946": {
+      "run": 50803439506,
+      "attempt": 1,
+      "commit": "df6efe8fbb6c3160f041a433523adfc4968ef537",
+      "seconds": 32,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50803439506/job/156783099946"
+    },
+    "156779880241": {
+      "run": 50802491523,
+      "attempt": 1,
+      "commit": "15740db7c31c03f1ed9dc561c43e21e713b2d501",
+      "seconds": 11,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50802491523/job/156779880241"
+    },
+    "156779878883": {
+      "run": 50802491160,
+      "attempt": 1,
+      "commit": "15740db7c31c03f1ed9dc561c43e21e713b2d501",
+      "seconds": 24,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50802491160/job/156779878883"
+    },
+    "156778320553": {
+      "run": 50802038314,
+      "attempt": 1,
+      "commit": "eb6456538c5f693826e94cd0f28837800f6fef68",
+      "seconds": 25,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50802038314/job/156778320553"
+    },
+    "156778320232": {
+      "run": 50802038287,
+      "attempt": 1,
+      "commit": "eb6456538c5f693826e94cd0f28837800f6fef68",
+      "seconds": 32,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50802038287/job/156778320232"
+    },
+    "156778320655": {
+      "run": 50802038287,
+      "attempt": 1,
+      "commit": "eb6456538c5f693826e94cd0f28837800f6fef68",
+      "seconds": 44,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50802038287/job/156778320655"
+    },
+    "156778320739": {
+      "run": 50802038287,
+      "attempt": 1,
+      "commit": "eb6456538c5f693826e94cd0f28837800f6fef68",
+      "seconds": 37,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50802038287/job/156778320739"
+    },
+    "156777174602": {
+      "run": 50801697940,
+      "attempt": 1,
+      "commit": "9b83c1a350e37af07692e33886be3b5e937e246f",
+      "seconds": 24,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50801697940/job/156777174602"
+    },
+    "156777174464": {
+      "run": 50801697924,
+      "attempt": 1,
+      "commit": "9b83c1a350e37af07692e33886be3b5e937e246f",
+      "seconds": 23,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50801697924/job/156777174464"
+    },
+    "156776347669": {
+      "run": 50801454888,
+      "attempt": 1,
+      "commit": "7df568e4d55560d1e0174fdaeddb827fc0a74778",
+      "seconds": 20,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50801454888/job/156776347669"
+    },
+    "156776346786": {
+      "run": 50801454754,
+      "attempt": 1,
+      "commit": "7df568e4d55560d1e0174fdaeddb827fc0a74778",
+      "seconds": 28,
+      "minutes": 1,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50801454754/job/156776346786"
+    },
+    "156775363306": {
+      "run": 50801168552,
+      "attempt": 1,
+      "commit": "0bd7ed2ac366c56a520b1bdaf40b5e3547b5d9f1",
+      "seconds": 23,
+      "minutes": 1,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50801168552/job/156775363306"
+    },
+    "156775365579": {
+      "run": 50801168521,
+      "attempt": 1,
+      "commit": "0bd7ed2ac366c56a520b1bdaf40b5e3547b5d9f1",
+      "seconds": 21,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50801168521/job/156775365579"
+    },
+    "156772465806": {
+      "run": 50800311197,
+      "attempt": 1,
+      "commit": "e8bc7ebfa6053d8e63a4eb072c77b754c9919dc5",
+      "seconds": 25,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50800311197/job/156772465806"
+    },
+    "156772465959": {
+      "run": 50800311135,
+      "attempt": 1,
+      "commit": "e8bc7ebfa6053d8e63a4eb072c77b754c9919dc5",
+      "seconds": 34,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50800311135/job/156772465959"
+    },
+    "156772466423": {
+      "run": 50800311135,
+      "attempt": 1,
+      "commit": "e8bc7ebfa6053d8e63a4eb072c77b754c9919dc5",
+      "seconds": 28,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50800311135/job/156772466423"
+    },
+    "156772466595": {
+      "run": 50800311135,
+      "attempt": 1,
+      "commit": "e8bc7ebfa6053d8e63a4eb072c77b754c9919dc5",
+      "seconds": 25,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50800311135/job/156772466595"
+    },
+    "156622297773": {
+      "run": 50755591766,
+      "attempt": 1,
+      "commit": "8391965b1d5e63f5cfb6b884e8417eff45d1bae6",
+      "seconds": 26,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50755591766/job/156622297773"
+    },
+    "156622297036": {
+      "run": 50755591713,
+      "attempt": 1,
+      "commit": "8391965b1d5e63f5cfb6b884e8417eff45d1bae6",
+      "seconds": 19,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50755591713/job/156622297036"
+    },
+    "156621547798": {
+      "run": 50755360142,
+      "attempt": 1,
+      "commit": "4dad9774b76602c4bff22f7a13df8cae39b6b8e4",
+      "seconds": 20,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50755360142/job/156621547798"
+    },
+    "156621547473": {
+      "run": 50755360095,
+      "attempt": 1,
+      "commit": "4dad9774b76602c4bff22f7a13df8cae39b6b8e4",
+      "seconds": 26,
+      "minutes": 1,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50755360095/job/156621547473"
+    },
+    "156619680376": {
+      "run": 50754779593,
+      "attempt": 1,
+      "commit": "731770ae4a6506667365c1424e403178c5da3f37",
+      "seconds": 16,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50754779593/job/156619680376"
+    },
+    "156619680896": {
+      "run": 50754779544,
+      "attempt": 1,
+      "commit": "731770ae4a6506667365c1424e403178c5da3f37",
+      "seconds": 26,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50754779544/job/156619680896"
+    },
+    "156617710119": {
+      "run": 50754165081,
+      "attempt": 1,
+      "commit": "daf3863186cb0d890a5ab16414212c54c53fb871",
+      "seconds": 34,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50754165081/job/156617710119"
+    },
+    "156617709821": {
+      "run": 50754165060,
+      "attempt": 1,
+      "commit": "daf3863186cb0d890a5ab16414212c54c53fb871",
+      "seconds": 21,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50754165060/job/156617709821"
+    },
+    "156617709279": {
+      "run": 50754164972,
+      "attempt": 1,
+      "commit": "daf3863186cb0d890a5ab16414212c54c53fb871",
+      "seconds": 72,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50754164972/job/156617709279"
+    },
+    "156616006251": {
+      "run": 50753628949,
+      "attempt": 1,
+      "commit": "8c225f765631074fc8613cc3ce6fb79ae4c5e205",
+      "seconds": 26,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50753628949/job/156616006251"
+    },
+    "156616006132": {
+      "run": 50753628906,
+      "attempt": 1,
+      "commit": "8c225f765631074fc8613cc3ce6fb79ae4c5e205",
+      "seconds": 20,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50753628906/job/156616006132"
+    },
+    "156615299245": {
+      "run": 50753411682,
+      "attempt": 1,
+      "commit": "9a9342d67645ef0d95b1e7f791e630964db01ef9",
+      "seconds": 25,
+      "minutes": 1,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50753411682/job/156615299245"
+    },
+    "156615298818": {
+      "run": 50753411620,
+      "attempt": 1,
+      "commit": "9a9342d67645ef0d95b1e7f791e630964db01ef9",
+      "seconds": 15,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50753411620/job/156615298818"
+    },
+    "156614440631": {
+      "run": 50753139217,
+      "attempt": 1,
+      "commit": "78a6921b7706db854a265d4aa2c761fab4c52103",
+      "seconds": 16,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50753139217/job/156614440631"
+    },
+    "156614440947": {
+      "run": 50753139211,
+      "attempt": 1,
+      "commit": "78a6921b7706db854a265d4aa2c761fab4c52103",
+      "seconds": 24,
+      "minutes": 1,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50753139211/job/156614440947"
+    },
+    "156611731465": {
+      "run": 50752289414,
+      "attempt": 1,
+      "commit": "8716e3846330e6b02890419e5e541cc571624320",
+      "seconds": 17,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50752289414/job/156611731465"
+    },
+    "156611731294": {
+      "run": 50752289387,
+      "attempt": 1,
+      "commit": "8716e3846330e6b02890419e5e541cc571624320",
+      "seconds": 25,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50752289387/job/156611731294"
+    },
+    "156610103873": {
+      "run": 50751767471,
+      "attempt": 1,
+      "commit": "b920a008dd056a4281b69d1248544b146f4b0758",
+      "seconds": 24,
+      "minutes": 1,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50751767471/job/156610103873"
+    },
+    "156610102672": {
+      "run": 50751767418,
+      "attempt": 1,
+      "commit": "b920a008dd056a4281b69d1248544b146f4b0758",
+      "seconds": 21,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50751767418/job/156610102672"
+    },
+    "156609211130": {
+      "run": 50751486062,
+      "attempt": 1,
+      "commit": "aa9ddc45afd068624400ef1d587dd7518241e84b",
+      "seconds": 21,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50751486062/job/156609211130"
+    },
+    "156609210985": {
+      "run": 50751486026,
+      "attempt": 1,
+      "commit": "aa9ddc45afd068624400ef1d587dd7518241e84b",
+      "seconds": 16,
+      "minutes": 1,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50751486026/job/156609210985"
+    },
+    "156609210730": {
+      "run": 50751486020,
+      "attempt": 1,
+      "commit": "aa9ddc45afd068624400ef1d587dd7518241e84b",
+      "seconds": 65,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50751486020/job/156609210730"
+    },
+    "156606302784": {
+      "run": 50750564635,
+      "attempt": 1,
+      "commit": "6e32113943a1c61bd7f932168228aef9d37a41fa",
+      "seconds": 58,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50750564635/job/156606302784"
+    },
+    "156606302793": {
+      "run": 50750564627,
+      "attempt": 1,
+      "commit": "6e32113943a1c61bd7f932168228aef9d37a41fa",
+      "seconds": 22,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50750564627/job/156606302793"
+    },
+    "156606303697": {
+      "run": 50750564606,
+      "attempt": 1,
+      "commit": "6e32113943a1c61bd7f932168228aef9d37a41fa",
+      "seconds": 69,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50750564606/job/156606303697"
+    },
+    "156505381260": {
+      "run": 50718594389,
+      "attempt": 1,
+      "commit": "19402e9970e04daf87258e095e20361664bb1617",
+      "seconds": 24,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50718594389/job/156505381260"
+    },
+    "156505380639": {
+      "run": 50718594312,
+      "attempt": 1,
+      "commit": "19402e9970e04daf87258e095e20361664bb1617",
+      "seconds": 30,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50718594312/job/156505380639"
+    },
+    "156504699935": {
+      "run": 50718380423,
+      "attempt": 1,
+      "commit": "849214c54d383964c56de2f95208ec63a2540092",
+      "seconds": 17,
+      "minutes": 1,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50718380423/job/156504699935"
+    },
+    "156504699365": {
+      "run": 50718380386,
+      "attempt": 1,
+      "commit": "849214c54d383964c56de2f95208ec63a2540092",
+      "seconds": 22,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50718380386/job/156504699365"
+    },
+    "156503384658": {
+      "run": 50717961897,
+      "attempt": 1,
+      "commit": "e65d3a78147eccaceafe999bf2006b2efc5f8bf8",
+      "seconds": 27,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50717961897/job/156503384658"
+    },
+    "156503384715": {
+      "run": 50717961886,
+      "attempt": 1,
+      "commit": "e65d3a78147eccaceafe999bf2006b2efc5f8bf8",
+      "seconds": 23,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50717961886/job/156503384715"
+    },
+    "156502720042": {
+      "run": 50717758703,
+      "attempt": 1,
+      "commit": "b827c160e240ef0264a7c862e96bd2657daaa429",
+      "seconds": 23,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50717758703/job/156502720042"
+    },
+    "156502719555": {
+      "run": 50717758685,
+      "attempt": 1,
+      "commit": "b827c160e240ef0264a7c862e96bd2657daaa429",
+      "seconds": 21,
+      "minutes": 1,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50717758685/job/156502719555"
+    },
+    "156499352371": {
+      "run": 50716691037,
+      "attempt": 1,
+      "commit": "3705b0be2185df12bef4a74e355247174dbe4b0a",
+      "seconds": 20,
+      "minutes": 1,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50716691037/job/156499352371"
+    },
+    "156499351910": {
+      "run": 50716691015,
+      "attempt": 1,
+      "commit": "3705b0be2185df12bef4a74e355247174dbe4b0a",
+      "seconds": 18,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50716691015/job/156499351910"
+    },
+    "156494586220": {
+      "run": 50715181293,
+      "attempt": 1,
+      "commit": "76f3cba77ef3cff35ab09d433ca809cd15cb900f",
+      "seconds": 74,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50715181293/job/156494586220"
+    },
+    "156494586142": {
+      "run": 50715181191,
+      "attempt": 1,
+      "commit": "76f3cba77ef3cff35ab09d433ca809cd15cb900f",
+      "seconds": 23,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50715181191/job/156494586142"
+    },
+    "156245161815": {
+      "run": 50635967928,
+      "attempt": 1,
+      "commit": "1f02c7c431239f31dc08d777b1054a55907ae6c2",
+      "seconds": 21,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50635967928/job/156245161815"
+    },
+    "156245161817": {
+      "run": 50635967921,
+      "attempt": 1,
+      "commit": "1f02c7c431239f31dc08d777b1054a55907ae6c2",
+      "seconds": 88,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50635967921/job/156245161817"
+    },
+    "156245161723": {
+      "run": 50635967860,
+      "attempt": 1,
+      "commit": "1f02c7c431239f31dc08d777b1054a55907ae6c2",
+      "seconds": 14,
+      "minutes": 1,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50635967860/job/156245161723"
+    },
+    "156240914542": {
+      "run": 50634616275,
+      "attempt": 1,
+      "commit": "e94b5eb80eaf390b73daad0e3651cacf69b7d9d4",
+      "seconds": 16,
+      "minutes": 1,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50634616275/job/156240914542"
+    },
+    "156240914176": {
+      "run": 50634616147,
+      "attempt": 1,
+      "commit": "e94b5eb80eaf390b73daad0e3651cacf69b7d9d4",
+      "seconds": 20,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50634616147/job/156240914176"
+    },
+    "156237592329": {
+      "run": 50633555050,
+      "attempt": 1,
+      "commit": "6a7084ab5bfd9963af35b1d5ceb7fdfaafc38af8",
+      "seconds": 91,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50633555050/job/156237592329"
+    },
+    "156237592303": {
+      "run": 50633554991,
+      "attempt": 1,
+      "commit": "6a7084ab5bfd9963af35b1d5ceb7fdfaafc38af8",
+      "seconds": 19,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50633554991/job/156237592303"
+    },
+    "156137647910": {
+      "run": 50601619633,
+      "attempt": 1,
+      "commit": "f24b873d5c84bca44cb4e2d1fba6ce4d6a5b88d7",
+      "seconds": 80,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50601619633/job/156137647910"
+    },
+    "156137647866": {
+      "run": 50601619628,
+      "attempt": 1,
+      "commit": "f24b873d5c84bca44cb4e2d1fba6ce4d6a5b88d7",
+      "seconds": 21,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50601619628/job/156137647866"
+    },
+    "156133356106": {
+      "run": 50600259828,
+      "attempt": 1,
+      "commit": "41bb7d4a8003c35dee0158c024adc1b7008023b5",
+      "seconds": 21,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50600259828/job/156133356106"
+    },
+    "156133355762": {
+      "run": 50600259814,
+      "attempt": 1,
+      "commit": "41bb7d4a8003c35dee0158c024adc1b7008023b5",
+      "seconds": 82,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50600259814/job/156133355762"
+    },
+    "156130898681": {
+      "run": 50599483218,
+      "attempt": 1,
+      "commit": "9640ee38da3c34caef7ae4b6f95fe540d5f1cd60",
+      "seconds": 23,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50599483218/job/156130898681"
+    },
+    "156130898396": {
+      "run": 50599483201,
+      "attempt": 1,
+      "commit": "9640ee38da3c34caef7ae4b6f95fe540d5f1cd60",
+      "seconds": 83,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50599483201/job/156130898396"
+    },
+    "156130898185": {
+      "run": 50599483150,
+      "attempt": 1,
+      "commit": "9640ee38da3c34caef7ae4b6f95fe540d5f1cd60",
+      "seconds": 55,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50599483150/job/156130898185"
+    },
+    "156052476229": {
+      "run": 50574103721,
+      "attempt": 1,
+      "commit": "301529e992ada9398a78d14f5d88bfdc5203d6aa",
+      "seconds": 20,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50574103721/job/156052476229"
+    },
+    "156052476414": {
+      "run": 50574103696,
+      "attempt": 1,
+      "commit": "301529e992ada9398a78d14f5d88bfdc5203d6aa",
+      "seconds": 26,
+      "minutes": 1,
+      "result": "cancelled",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50574103696/job/156052476414"
+    },
+    "156051122342": {
+      "run": 50573679628,
+      "attempt": 1,
+      "commit": "a2f8cdc428149e69f29fa74a5733a45639ae16ce",
+      "seconds": 22,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50573679628/job/156051122342"
+    },
+    "156051122481": {
+      "run": 50573679620,
+      "attempt": 1,
+      "commit": "a2f8cdc428149e69f29fa74a5733a45639ae16ce",
+      "seconds": 32,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50573679620/job/156051122481"
+    },
+    "156051122425": {
+      "run": 50573679561,
+      "attempt": 1,
+      "commit": "a2f8cdc428149e69f29fa74a5733a45639ae16ce",
+      "seconds": 62,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50573679561/job/156051122425"
+    },
+    "156049677125": {
+      "run": 50573203143,
+      "attempt": 1,
+      "commit": "bcca74742bf8abf65f041f689493107ef4b79e9e",
+      "seconds": 20,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50573203143/job/156049677125"
+    },
+    "156048536080": {
+      "run": 50572849594,
+      "attempt": 1,
+      "commit": "05e9b6d12077fd2239a7c1bf19f6be29cf5a77b3",
+      "seconds": 20,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50572849594/job/156048536080"
+    },
+    "156048536262": {
+      "run": 50572849593,
+      "attempt": 1,
+      "commit": "05e9b6d12077fd2239a7c1bf19f6be29cf5a77b3",
+      "seconds": 29,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50572849593/job/156048536262"
+    },
+    "156047823832": {
+      "run": 50572623951,
+      "attempt": 1,
+      "commit": "d549d256958d8b5ef5084dd2fbd02163a6701231",
+      "seconds": 21,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50572623951/job/156047823832"
+    },
+    "156047823749": {
+      "run": 50572623928,
+      "attempt": 1,
+      "commit": "d549d256958d8b5ef5084dd2fbd02163a6701231",
+      "seconds": 14,
+      "minutes": 1,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50572623928/job/156047823749"
+    },
+    "156047375914": {
+      "run": 50572481954,
+      "attempt": 1,
+      "commit": "c8a188f373cccd6ba1f222931210a8d9ec1f42a7",
+      "seconds": 24,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50572481954/job/156047375914"
+    },
+    "156047375791": {
+      "run": 50572481804,
+      "attempt": 1,
+      "commit": "c8a188f373cccd6ba1f222931210a8d9ec1f42a7",
+      "seconds": 17,
+      "minutes": 1,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50572481804/job/156047375791"
+    },
+    "154815711296": {
+      "run": 50199133940,
+      "attempt": 1,
+      "commit": "13ec2bc79a110976625a641cbb6a9e3bf974a31e",
+      "seconds": 133,
+      "minutes": 3,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50199133940/job/154815711296"
+    },
+    "154815711381": {
+      "run": 50199133916,
+      "attempt": 1,
+      "commit": "13ec2bc79a110976625a641cbb6a9e3bf974a31e",
+      "seconds": 54,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50199133916/job/154815711381"
+    },
+    "154815711208": {
+      "run": 50199133892,
+      "attempt": 1,
+      "commit": "13ec2bc79a110976625a641cbb6a9e3bf974a31e",
+      "seconds": 22,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50199133892/job/154815711208"
+    },
+    "154815710748": {
+      "run": 50199133811,
+      "attempt": 1,
+      "commit": "13ec2bc79a110976625a641cbb6a9e3bf974a31e",
+      "seconds": 73,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50199133811/job/154815710748"
+    },
+    "154336843811": {
+      "run": 50062554882,
+      "attempt": 1,
+      "commit": "891eee13d4f06292b722393b87c5a00c6aca424c",
+      "seconds": 106,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50062554882/job/154336843811"
+    },
+    "154336843857": {
+      "run": 50062554874,
+      "attempt": 1,
+      "commit": "891eee13d4f06292b722393b87c5a00c6aca424c",
+      "seconds": 21,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50062554874/job/154336843857"
+    },
+    "154328461667": {
+      "run": 50060134266,
+      "attempt": 1,
+      "commit": "bbdff5a2cee8183644409e7782bdfa57d7086d8b",
+      "seconds": 21,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50060134266/job/154328461667"
+    },
+    "154328462080": {
+      "run": 50060134243,
+      "attempt": 1,
+      "commit": "bbdff5a2cee8183644409e7782bdfa57d7086d8b",
+      "seconds": 60,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50060134243/job/154328462080"
+    },
+    "154328461824": {
+      "run": 50060134226,
+      "attempt": 1,
+      "commit": "bbdff5a2cee8183644409e7782bdfa57d7086d8b",
+      "seconds": 141,
+      "minutes": 3,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50060134226/job/154328461824"
+    },
+    "154326037058": {
+      "run": 50059425588,
+      "attempt": 1,
+      "commit": "49ac56722faf49967ec636742c96dccef0e03622",
+      "seconds": 22,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50059425588/job/154326037058"
+    },
+    "154180767586": {
+      "run": 50017064271,
+      "attempt": 1,
+      "commit": "fb2eb2c910ec621971e9ff07e83f5feb0c1821a4",
+      "seconds": 17,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50017064271/job/154180767586"
+    },
+    "154180768042": {
+      "run": 50017064190,
+      "attempt": 1,
+      "commit": "fb2eb2c910ec621971e9ff07e83f5feb0c1821a4",
+      "seconds": 49,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50017064190/job/154180768042"
+    },
+    "154180767559": {
+      "run": 50017064181,
+      "attempt": 1,
+      "commit": "fb2eb2c910ec621971e9ff07e83f5feb0c1821a4",
+      "seconds": 87,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50017064181/job/154180767559"
+    },
+    "154178012156": {
+      "run": 50016252872,
+      "attempt": 1,
+      "commit": "b0cc49f54a4bc9584fbb42668ec269812fb9b2c7",
+      "seconds": 58,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50016252872/job/154178012156"
+    },
+    "154178011697": {
+      "run": 50016252822,
+      "attempt": 1,
+      "commit": "b0cc49f54a4bc9584fbb42668ec269812fb9b2c7",
+      "seconds": 55,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50016252822/job/154178011697"
+    },
+    "154178011744": {
+      "run": 50016252745,
+      "attempt": 1,
+      "commit": "b0cc49f54a4bc9584fbb42668ec269812fb9b2c7",
+      "seconds": 70,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50016252745/job/154178011744"
+    },
+    "154178011928": {
+      "run": 50016252732,
+      "attempt": 1,
+      "commit": "b0cc49f54a4bc9584fbb42668ec269812fb9b2c7",
+      "seconds": 21,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50016252732/job/154178011928"
+    },
+    "154173844950": {
+      "run": 50015014478,
+      "attempt": 1,
+      "commit": "7cd50228f1e7881912f5531cbc2c52dd718a8524",
+      "seconds": 15,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50015014478/job/154173844950"
+    },
+    "154173845267": {
+      "run": 50015014362,
+      "attempt": 1,
+      "commit": "7cd50228f1e7881912f5531cbc2c52dd718a8524",
+      "seconds": 65,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50015014362/job/154173845267"
+    },
+    "154170548110": {
+      "run": 50014029512,
+      "attempt": 1,
+      "commit": "7529c12b858165bc8ca88d9c509c848a5f5d7612",
+      "seconds": 19,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50014029512/job/154170548110"
+    },
+    "154170543573": {
+      "run": 50014028320,
+      "attempt": 1,
+      "commit": "7529c12b858165bc8ca88d9c509c848a5f5d7612",
+      "seconds": 48,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50014028320/job/154170543573"
+    },
+    "154166815826": {
+      "run": 50012930805,
+      "attempt": 1,
+      "commit": "2f53d73ce162480baa6f0c471ce82f35c2db4001",
+      "seconds": 23,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50012930805/job/154166815826"
+    },
+    "154166814124": {
+      "run": 50012930718,
+      "attempt": 1,
+      "commit": "2f53d73ce162480baa6f0c471ce82f35c2db4001",
+      "seconds": 55,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/50012930718/job/154166814124"
+    },
+    "153987193664": {
+      "run": 49958376514,
+      "attempt": 1,
+      "commit": "e74d0d61948cb0e3f148971f2ddaf171413ea06b",
+      "seconds": 19,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49958376514/job/153987193664"
+    },
+    "153982018179": {
+      "run": 49956833057,
+      "attempt": 1,
+      "commit": "2dbdebb5b9f9a087f87b2effb6a4648137bd9615",
+      "seconds": 23,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49956833057/job/153982018179"
+    },
+    "153982018270": {
+      "run": 49956833002,
+      "attempt": 1,
+      "commit": "2dbdebb5b9f9a087f87b2effb6a4648137bd9615",
+      "seconds": 48,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49956833002/job/153982018270"
+    },
+    "153982018173": {
+      "run": 49956832996,
+      "attempt": 1,
+      "commit": "2dbdebb5b9f9a087f87b2effb6a4648137bd9615",
+      "seconds": 104,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49956832996/job/153982018173"
+    },
+    "153972062506": {
+      "run": 49953846575,
+      "attempt": 1,
+      "commit": "13bb6a6c40edda2eaf27ed706afc613654b23986",
+      "seconds": 22,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49953846575/job/153972062506"
+    },
+    "153972062423": {
+      "run": 49953846521,
+      "attempt": 1,
+      "commit": "13bb6a6c40edda2eaf27ed706afc613654b23986",
+      "seconds": 60,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49953846521/job/153972062423"
+    },
+    "153972062001": {
+      "run": 49953846459,
+      "attempt": 1,
+      "commit": "13bb6a6c40edda2eaf27ed706afc613654b23986",
+      "seconds": 48,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49953846459/job/153972062001"
+    },
+    "153496765454": {
+      "run": 49819235642,
+      "attempt": 1,
+      "commit": "e59b721714d78710f1046421ab0e2d9a586a52d4",
+      "seconds": 27,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49819235642/job/153496765454"
+    },
+    "153496765791": {
+      "run": 49819235580,
+      "attempt": 1,
+      "commit": "e59b721714d78710f1046421ab0e2d9a586a52d4",
+      "seconds": 16,
+      "minutes": 1,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49819235580/job/153496765791"
+    },
+    "153473120949": {
+      "run": 49812542763,
+      "attempt": 1,
+      "commit": "885b2a2ef098ebb7a3e68941abfe45cea8756e14",
+      "seconds": 27,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49812542763/job/153473120949"
+    },
+    "153473120235": {
+      "run": 49812542400,
+      "attempt": 1,
+      "commit": "885b2a2ef098ebb7a3e68941abfe45cea8756e14",
+      "seconds": 66,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49812542400/job/153473120235"
+    },
+    "153473119966": {
+      "run": 49812542348,
+      "attempt": 1,
+      "commit": "885b2a2ef098ebb7a3e68941abfe45cea8756e14",
+      "seconds": 22,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49812542348/job/153473119966"
+    },
+    "153473119297": {
+      "run": 49812542318,
+      "attempt": 1,
+      "commit": "885b2a2ef098ebb7a3e68941abfe45cea8756e14",
+      "seconds": 66,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49812542318/job/153473119297"
+    },
+    "153305951759": {
+      "run": 49764073264,
+      "attempt": 1,
+      "commit": "477da6005dc228c619eb93f1df332015f9308f08",
+      "seconds": 33,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49764073264/job/153305951759"
+    },
+    "153305951802": {
+      "run": 49764073249,
+      "attempt": 1,
+      "commit": "477da6005dc228c619eb93f1df332015f9308f08",
+      "seconds": 11,
+      "minutes": 1,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49764073249/job/153305951802"
+    },
+    "153305951214": {
+      "run": 49764073161,
+      "attempt": 1,
+      "commit": "477da6005dc228c619eb93f1df332015f9308f08",
+      "seconds": 22,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49764073161/job/153305951214"
+    },
+    "153300835215": {
+      "run": 49762553987,
+      "attempt": 1,
+      "commit": "50e32b1d6607aa220ca9c82a9a35b73bae96dfdb",
+      "seconds": 26,
+      "minutes": 1,
+      "result": "cancelled",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49762553987/job/153300835215"
+    },
+    "153300835347": {
+      "run": 49762553966,
+      "attempt": 1,
+      "commit": "50e32b1d6607aa220ca9c82a9a35b73bae96dfdb",
+      "seconds": 60,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49762553966/job/153300835347"
+    },
+    "153300835202": {
+      "run": 49762553965,
+      "attempt": 1,
+      "commit": "50e32b1d6607aa220ca9c82a9a35b73bae96dfdb",
+      "seconds": 23,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49762553965/job/153300835202"
+    },
+    "153296828239": {
+      "run": 49761366621,
+      "attempt": 1,
+      "commit": "2810410a6aae5ef39d95aac9fae4e8b61597badb",
+      "seconds": 62,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49761366621/job/153296828239"
+    },
+    "153296827586": {
+      "run": 49761366438,
+      "attempt": 1,
+      "commit": "2810410a6aae5ef39d95aac9fae4e8b61597badb",
+      "seconds": 23,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49761366438/job/153296827586"
+    },
+    "153286591806": {
+      "run": 49758313766,
+      "attempt": 1,
+      "commit": "4b0635aeb51d77bb0bcd520f2ff3e7ffb548844b",
+      "seconds": 94,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49758313766/job/153286591806"
+    },
+    "153286580632": {
+      "run": 49758309824,
+      "attempt": 1,
+      "commit": "4b0635aeb51d77bb0bcd520f2ff3e7ffb548844b",
+      "seconds": 19,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49758309824/job/153286580632"
+    },
+    "153283208287": {
+      "run": 49757304121,
+      "attempt": 1,
+      "commit": "90efa70ad18ee5852bdd7dc48409e7703c3d1246",
+      "seconds": 45,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49757304121/job/153283208287"
+    },
+    "153283207843": {
+      "run": 49757303993,
+      "attempt": 1,
+      "commit": "90efa70ad18ee5852bdd7dc48409e7703c3d1246",
+      "seconds": 25,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49757303993/job/153283207843"
+    },
+    "153282189976": {
+      "run": 49757001004,
+      "attempt": 1,
+      "commit": "8d8a1c91bb6876a1a8f3a4ed5ea08e6fcf741ff4",
+      "seconds": 17,
+      "minutes": 1,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49757001004/job/153282189976"
+    },
+    "153282190144": {
+      "run": 49757000972,
+      "attempt": 1,
+      "commit": "8d8a1c91bb6876a1a8f3a4ed5ea08e6fcf741ff4",
+      "seconds": 27,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49757000972/job/153282190144"
+    },
+    "153109312708": {
+      "run": 49704394411,
+      "attempt": 1,
+      "commit": "86d96735fbd55d795c0eeed1ec20d4eabe3df399",
+      "seconds": 24,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49704394411/job/153109312708"
+    },
+    "153109310959": {
+      "run": 49704394329,
+      "attempt": 1,
+      "commit": "86d96735fbd55d795c0eeed1ec20d4eabe3df399",
+      "seconds": 28,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49704394329/job/153109310959"
+    },
+    "153108135389": {
+      "run": 49704038890,
+      "attempt": 1,
+      "commit": "5703bac73bbf9eea90593e8c69768523a44a4c64",
+      "seconds": 19,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49704038890/job/153108135389"
+    },
+    "153108135337": {
+      "run": 49704038832,
+      "attempt": 1,
+      "commit": "5703bac73bbf9eea90593e8c69768523a44a4c64",
+      "seconds": 71,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49704038832/job/153108135337"
+    },
+    "153106180110": {
+      "run": 49703451392,
+      "attempt": 1,
+      "commit": "6d1abdfaae6d7621448851a3f1f59ee861ef02f8",
+      "seconds": 51,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49703451392/job/153106180110"
+    },
+    "153106180012": {
+      "run": 49703451339,
+      "attempt": 1,
+      "commit": "6d1abdfaae6d7621448851a3f1f59ee861ef02f8",
+      "seconds": 27,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49703451339/job/153106180012"
+    },
+    "153101449446": {
+      "run": 49702023912,
+      "attempt": 1,
+      "commit": "1097afb03685b553a7ce6d00ca2f23961c8d3175",
+      "seconds": 21,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49702023912/job/153101449446"
+    },
+    "153101449199": {
+      "run": 49702023854,
+      "attempt": 1,
+      "commit": "1097afb03685b553a7ce6d00ca2f23961c8d3175",
+      "seconds": 85,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49702023854/job/153101449199"
+    },
+    "153097360516": {
+      "run": 49700797448,
+      "attempt": 1,
+      "commit": "e8c05153ab5aa8c13622c487324dbce769b4a15b",
+      "seconds": 20,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49700797448/job/153097360516"
+    },
+    "153097360218": {
+      "run": 49700797446,
+      "attempt": 1,
+      "commit": "e8c05153ab5aa8c13622c487324dbce769b4a15b",
+      "seconds": 62,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49700797446/job/153097360218"
+    },
+    "153097360407": {
+      "run": 49700797423,
+      "attempt": 1,
+      "commit": "e8c05153ab5aa8c13622c487324dbce769b4a15b",
+      "seconds": 114,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49700797423/job/153097360407"
+    },
+    "153095521286": {
+      "run": 49700246725,
+      "attempt": 1,
+      "commit": "c4a198cf4427e9c3faaf05eeef953d9da5ad3847",
+      "seconds": 83,
+      "minutes": 2,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49700246725/job/153095521286"
+    },
+    "153095521192": {
+      "run": 49700246511,
+      "attempt": 1,
+      "commit": "c4a198cf4427e9c3faaf05eeef953d9da5ad3847",
+      "seconds": 29,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49700246511/job/153095521192"
+    },
+    "152556591542": {
+      "run": 49548647701,
+      "attempt": 1,
+      "commit": "90de30b17033455e62e48ebf3a722692c2e1009c",
+      "seconds": 24,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49548647701/job/152556591542"
+    },
+    "152556590740": {
+      "run": 49548647460,
+      "attempt": 1,
+      "commit": "90de30b17033455e62e48ebf3a722692c2e1009c",
+      "seconds": 75,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49548647460/job/152556590740"
+    },
+    "152551486503": {
+      "run": 49547201607,
+      "attempt": 1,
+      "commit": "a777bc4c7179ececcb2c6e116528a869e11d013a",
+      "seconds": 49,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49547201607/job/152551486503"
+    },
+    "152551485774": {
+      "run": 49547201456,
+      "attempt": 1,
+      "commit": "a777bc4c7179ececcb2c6e116528a869e11d013a",
+      "seconds": 55,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49547201456/job/152551485774"
+    },
+    "152551487926": {
+      "run": 49547201419,
+      "attempt": 1,
+      "commit": "a777bc4c7179ececcb2c6e116528a869e11d013a",
+      "seconds": 49,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49547201419/job/152551487926"
+    },
+    "152551485829": {
+      "run": 49547201365,
+      "attempt": 1,
+      "commit": "a777bc4c7179ececcb2c6e116528a869e11d013a",
+      "seconds": 22,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49547201365/job/152551485829"
+    },
+    "152368071782": {
+      "run": 49494225813,
+      "attempt": 1,
+      "commit": "fd2b2cd61ee4fbed979e0cf39f22f4d43416b1f0",
+      "seconds": 51,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49494225813/job/152368071782"
+    },
+    "152368072132": {
+      "run": 49494225603,
+      "attempt": 1,
+      "commit": "fd2b2cd61ee4fbed979e0cf39f22f4d43416b1f0",
+      "seconds": 23,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49494225603/job/152368072132"
+    },
+    "152368071531": {
+      "run": 49494225502,
+      "attempt": 1,
+      "commit": "fd2b2cd61ee4fbed979e0cf39f22f4d43416b1f0",
+      "seconds": 23,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49494225502/job/152368071531"
+    },
+    "152365557126": {
+      "run": 49493473340,
+      "attempt": 1,
+      "commit": "d1cb06846b18398e0692f9855abea223e9ebfedd",
+      "seconds": 60,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49493473340/job/152365557126"
+    },
+    "152365557197": {
+      "run": 49493473333,
+      "attempt": 1,
+      "commit": "d1cb06846b18398e0692f9855abea223e9ebfedd",
+      "seconds": 23,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49493473333/job/152365557197"
+    },
+    "152362463688": {
+      "run": 49492535308,
+      "attempt": 1,
+      "commit": "749830e290aa4786d832f2831bb96fb5cdae803f",
+      "seconds": 47,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49492535308/job/152362463688"
+    },
+    "152362463423": {
+      "run": 49492535268,
+      "attempt": 1,
+      "commit": "749830e290aa4786d832f2831bb96fb5cdae803f",
+      "seconds": 58,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49492535268/job/152362463423"
+    },
+    "152362463446": {
+      "run": 49492535238,
+      "attempt": 1,
+      "commit": "749830e290aa4786d832f2831bb96fb5cdae803f",
+      "seconds": 22,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49492535238/job/152362463446"
+    },
+    "152360839672": {
+      "run": 49492045690,
+      "attempt": 1,
+      "commit": "b26520ade87ab52dad028a93d050a7b7b2dca645",
+      "seconds": 44,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49492045690/job/152360839672"
+    },
+    "152360840066": {
+      "run": 49492045683,
+      "attempt": 1,
+      "commit": "b26520ade87ab52dad028a93d050a7b7b2dca645",
+      "seconds": 21,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49492045683/job/152360840066"
+    },
+    "152359469475": {
+      "run": 49491632646,
+      "attempt": 1,
+      "commit": "04393a419afa03c4474a17d6aa863f50f19bfc91",
+      "seconds": 21,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49491632646/job/152359469475"
+    },
+    "152359468651": {
+      "run": 49491632506,
+      "attempt": 1,
+      "commit": "04393a419afa03c4474a17d6aa863f50f19bfc91",
+      "seconds": 13,
+      "minutes": 1,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49491632506/job/152359468651"
+    },
+    "152357225561": {
+      "run": 49490956374,
+      "attempt": 1,
+      "commit": "bc288bdabadab8e62761d472f03ad498f79cf2e3",
+      "seconds": 24,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49490956374/job/152357225561"
+    },
+    "152152750980": {
+      "run": 49430121301,
+      "attempt": 1,
+      "commit": "86b9f034bfd354ede9b2b9692f0a8a536b9a398f",
+      "seconds": 19,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49430121301/job/152152750980"
+    },
+    "152152751528": {
+      "run": 49430121123,
+      "attempt": 1,
+      "commit": "86b9f034bfd354ede9b2b9692f0a8a536b9a398f",
+      "seconds": 45,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49430121123/job/152152751528"
+    },
+    "152152751540": {
+      "run": 49430121015,
+      "attempt": 1,
+      "commit": "86b9f034bfd354ede9b2b9692f0a8a536b9a398f",
+      "seconds": 46,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49430121015/job/152152751540"
+    },
+    "152152753082": {
+      "run": 49430121013,
+      "attempt": 1,
+      "commit": "86b9f034bfd354ede9b2b9692f0a8a536b9a398f",
+      "seconds": 25,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49430121013/job/152152753082"
+    },
+    "152150296074": {
+      "run": 49429403479,
+      "attempt": 1,
+      "commit": "d85f65fd46df0aed905d86df069b285c7cb804cf",
+      "seconds": 28,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49429403479/job/152150296074"
+    },
+    "152150296540": {
+      "run": 49429403477,
+      "attempt": 1,
+      "commit": "d85f65fd46df0aed905d86df069b285c7cb804cf",
+      "seconds": 23,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49429403477/job/152150296540"
+    },
+    "152149167028": {
+      "run": 49429080927,
+      "attempt": 1,
+      "commit": "05c9e750459350375d4739e4f310c1c1dd83b9f4",
+      "seconds": 18,
+      "minutes": 1,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49429080927/job/152149167028"
+    },
+    "152149166481": {
+      "run": 49429080696,
+      "attempt": 1,
+      "commit": "05c9e750459350375d4739e4f310c1c1dd83b9f4",
+      "seconds": 24,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49429080696/job/152149166481"
+    },
+    "152149166475": {
+      "run": 49429080630,
+      "attempt": 1,
+      "commit": "05c9e750459350375d4739e4f310c1c1dd83b9f4",
+      "seconds": 52,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49429080630/job/152149166475"
+    },
+    "152149166051": {
+      "run": 49429080617,
+      "attempt": 1,
+      "commit": "05c9e750459350375d4739e4f310c1c1dd83b9f4",
+      "seconds": 49,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49429080617/job/152149166051"
+    },
+    "152146715657": {
+      "run": 49428380162,
+      "attempt": 1,
+      "commit": "321d35137715305f2f43bb4422407965dc05cc6f",
+      "seconds": 45,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49428380162/job/152146715657"
+    },
+    "152146714460": {
+      "run": 49428379812,
+      "attempt": 1,
+      "commit": "321d35137715305f2f43bb4422407965dc05cc6f",
+      "seconds": 25,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49428379812/job/152146714460"
+    },
+    "151687372277": {
+      "run": 49299397430,
+      "attempt": 1,
+      "commit": "dd12448c61bb51ca39e8d6e478c2f73a95424b61",
+      "seconds": 40,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49299397430/job/151687372277"
+    },
+    "151687370230": {
+      "run": 49299397429,
+      "attempt": 1,
+      "commit": "dd12448c61bb51ca39e8d6e478c2f73a95424b61",
+      "seconds": 25,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49299397429/job/151687370230"
+    },
+    "151687369587": {
+      "run": 49299397422,
+      "attempt": 1,
+      "commit": "dd12448c61bb51ca39e8d6e478c2f73a95424b61",
+      "seconds": 51,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49299397422/job/151687369587"
+    },
+    "151676834413": {
+      "run": 49296396213,
+      "attempt": 1,
+      "commit": "0bcfaf2a619982f3cbdf94cb595e9e664f3fb0fd",
+      "seconds": 19,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49296396213/job/151676834413"
+    },
+    "151676832188": {
+      "run": 49296395614,
+      "attempt": 1,
+      "commit": "0bcfaf2a619982f3cbdf94cb595e9e664f3fb0fd",
+      "seconds": 27,
+      "minutes": 1,
+      "result": "cancelled",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49296395614/job/151676832188"
+    },
+    "151676832125": {
+      "run": 49296395336,
+      "attempt": 1,
+      "commit": "0bcfaf2a619982f3cbdf94cb595e9e664f3fb0fd",
+      "seconds": 54,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49296395336/job/151676832125"
+    },
+    "151672131925": {
+      "run": 49295063228,
+      "attempt": 1,
+      "commit": "09ef2ccad42d1fba10677c55266db78958bda61f",
+      "seconds": 208,
+      "minutes": 4,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49295063228/job/151672131925"
+    },
+    "151672130875": {
+      "run": 49295062979,
+      "attempt": 1,
+      "commit": "09ef2ccad42d1fba10677c55266db78958bda61f",
+      "seconds": 25,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49295062979/job/151672130875"
+    },
+    "151669971476": {
+      "run": 49294433566,
+      "attempt": 1,
+      "commit": "20ca048ab70924df73532df386b34557fe2869ef",
+      "seconds": 48,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49294433566/job/151669971476"
+    },
+    "151669971349": {
+      "run": 49294433565,
+      "attempt": 1,
+      "commit": "20ca048ab70924df73532df386b34557fe2869ef",
+      "seconds": 24,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49294433565/job/151669971349"
+    },
+    "151668971937": {
+      "run": 49294146365,
+      "attempt": 1,
+      "commit": "4356dd0f673a35cfbf670b987f28dd81bb53a4d8",
+      "seconds": 16,
+      "minutes": 1,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49294146365/job/151668971937"
+    },
+    "151668970617": {
+      "run": 49294146314,
+      "attempt": 1,
+      "commit": "4356dd0f673a35cfbf670b987f28dd81bb53a4d8",
+      "seconds": 22,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49294146314/job/151668970617"
+    },
+    "151662922635": {
+      "run": 49292396191,
+      "attempt": 1,
+      "commit": "359942ec47e9edbbb1e3dc2f12a39f733896c053",
+      "seconds": 55,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49292396191/job/151662922635"
+    },
+    "151662920574": {
+      "run": 49292396179,
+      "attempt": 1,
+      "commit": "359942ec47e9edbbb1e3dc2f12a39f733896c053",
+      "seconds": 58,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49292396179/job/151662920574"
+    },
+    "151662919388": {
+      "run": 49292395998,
+      "attempt": 1,
+      "commit": "359942ec47e9edbbb1e3dc2f12a39f733896c053",
+      "seconds": 23,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49292395998/job/151662919388"
+    },
+    "151661039918": {
+      "run": 49291840897,
+      "attempt": 1,
+      "commit": "3d282f96090807a61efb84717477e76d67be0be7",
+      "seconds": 46,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49291840897/job/151661039918"
+    },
+    "151661039973": {
+      "run": 49291840795,
+      "attempt": 1,
+      "commit": "3d282f96090807a61efb84717477e76d67be0be7",
+      "seconds": 24,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49291840795/job/151661039973"
+    },
+    "151659450058": {
+      "run": 49291388287,
+      "attempt": 1,
+      "commit": "71c3a6b2b8d260d9080a1594e3804efd11f7e8db",
+      "seconds": 22,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49291388287/job/151659450058"
+    },
+    "151659449942": {
+      "run": 49291388155,
+      "attempt": 1,
+      "commit": "71c3a6b2b8d260d9080a1594e3804efd11f7e8db",
+      "seconds": 21,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49291388155/job/151659449942"
+    },
+    "151659449925": {
+      "run": 49291388138,
+      "attempt": 1,
+      "commit": "71c3a6b2b8d260d9080a1594e3804efd11f7e8db",
+      "seconds": 48,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49291388138/job/151659449925"
+    },
+    "151637911744": {
+      "run": 49285193318,
+      "attempt": 1,
+      "commit": "cabb570ea1786973d5272d6091c260e3d826f8f2",
+      "seconds": 23,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49285193318/job/151637911744"
+    },
+    "151634545799": {
+      "run": 49284218426,
+      "attempt": 1,
+      "commit": "5d647e73034730978326fb1b76ff94534f1d6309",
+      "seconds": 24,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49284218426/job/151634545799"
+    },
+    "151634543352": {
+      "run": 49284218425,
+      "attempt": 1,
+      "commit": "5d647e73034730978326fb1b76ff94534f1d6309",
+      "seconds": 56,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49284218425/job/151634543352"
+    },
+    "151632772737": {
+      "run": 49283702405,
+      "attempt": 1,
+      "commit": "bc12eb83a0ca4b0446ee5a064a7364e18a808f5f",
+      "seconds": 21,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49283702405/job/151632772737"
+    },
+    "151632772257": {
+      "run": 49283702335,
+      "attempt": 1,
+      "commit": "bc12eb83a0ca4b0446ee5a064a7364e18a808f5f",
+      "seconds": 38,
+      "minutes": 1,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49283702335/job/151632772257"
+    },
+    "151624823098": {
+      "run": 49281389792,
+      "attempt": 1,
+      "commit": "a702fe627a8c6fdc6bc9c63c5dda1e19caeecc8d",
+      "seconds": 23,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49281389792/job/151624823098"
+    },
+    "151624823180": {
+      "run": 49281389750,
+      "attempt": 1,
+      "commit": "a702fe627a8c6fdc6bc9c63c5dda1e19caeecc8d",
+      "seconds": 31,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49281389750/job/151624823180"
+    },
+    "151623776460": {
+      "run": 49281074489,
+      "attempt": 1,
+      "commit": "2adfddb2eaee2ee9fb4bed189122a472fe784ead",
+      "seconds": 22,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49281074489/job/151623776460"
+    },
+    "151623776939": {
+      "run": 49281074362,
+      "attempt": 1,
+      "commit": "2adfddb2eaee2ee9fb4bed189122a472fe784ead",
+      "seconds": 24,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49281074362/job/151623776939"
+    },
+    "151545178899": {
+      "run": 49258202290,
+      "attempt": 1,
+      "commit": "3c8a4aa334f91b0d33a5a9096676acd5ad1f8687",
+      "seconds": 6,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49258202290/job/151545178899"
+    },
+    "151545275622": {
+      "run": 49258202290,
+      "attempt": 1,
+      "commit": "3c8a4aa334f91b0d33a5a9096676acd5ad1f8687",
+      "seconds": 92,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49258202290/job/151545275622"
+    },
+    "151545275634": {
+      "run": 49258202290,
+      "attempt": 1,
+      "commit": "3c8a4aa334f91b0d33a5a9096676acd5ad1f8687",
+      "seconds": 3774,
+      "minutes": 63,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49258202290/job/151545275634"
+    },
+    "151545275725": {
+      "run": 49258202290,
+      "attempt": 1,
+      "commit": "3c8a4aa334f91b0d33a5a9096676acd5ad1f8687",
+      "seconds": 91,
+      "minutes": 2,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49258202290/job/151545275725"
+    },
+    "151545178563": {
+      "run": 49258202129,
+      "attempt": 1,
+      "commit": "3c8a4aa334f91b0d33a5a9096676acd5ad1f8687",
+      "seconds": 21,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49258202129/job/151545178563"
+    },
+    "151503281529": {
+      "run": 49245802019,
+      "attempt": 1,
+      "commit": "d5947478f57b3c0a05d538bd4fafa52fa10db83a",
+      "seconds": 45,
+      "minutes": 1,
+      "result": "cancelled",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49245802019/job/151503281529"
+    },
+    "151503281014": {
+      "run": 49245801875,
+      "attempt": 1,
+      "commit": "d5947478f57b3c0a05d538bd4fafa52fa10db83a",
+      "seconds": 21,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49245801875/job/151503281014"
+    },
+    "151503280508": {
+      "run": 49245801816,
+      "attempt": 1,
+      "commit": "d5947478f57b3c0a05d538bd4fafa52fa10db83a",
+      "seconds": 3778,
+      "minutes": 63,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49245801816/job/151503280508"
+    },
+    "151503280930": {
+      "run": 49245801816,
+      "attempt": 1,
+      "commit": "d5947478f57b3c0a05d538bd4fafa52fa10db83a",
+      "seconds": 3752,
+      "minutes": 63,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49245801816/job/151503280930"
+    },
+    "151503281023": {
+      "run": 49245801816,
+      "attempt": 1,
+      "commit": "d5947478f57b3c0a05d538bd4fafa52fa10db83a",
+      "seconds": 6,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49245801816/job/151503281023"
+    },
+    "151503281071": {
+      "run": 49245801816,
+      "attempt": 1,
+      "commit": "d5947478f57b3c0a05d538bd4fafa52fa10db83a",
+      "seconds": 1567,
+      "minutes": 27,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49245801816/job/151503281071"
+    },
+    "151478006443": {
+      "run": 49238182328,
+      "attempt": 1,
+      "commit": "0a6ed55baa0b9a7dcf7ce79900234dac07fcba19",
+      "seconds": 34,
+      "minutes": 1,
+      "result": "cancelled",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49238182328/job/151478006443"
+    },
+    "151478005800": {
+      "run": 49238182149,
+      "attempt": 1,
+      "commit": "0a6ed55baa0b9a7dcf7ce79900234dac07fcba19",
+      "seconds": 20,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49238182149/job/151478005800"
+    },
+    "151478005720": {
+      "run": 49238182128,
+      "attempt": 1,
+      "commit": "0a6ed55baa0b9a7dcf7ce79900234dac07fcba19",
+      "seconds": 7,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49238182128/job/151478005720"
+    },
+    "151478006034": {
+      "run": 49238182128,
+      "attempt": 1,
+      "commit": "0a6ed55baa0b9a7dcf7ce79900234dac07fcba19",
+      "seconds": 216,
+      "minutes": 4,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49238182128/job/151478006034"
+    },
+    "151478006130": {
+      "run": 49238182128,
+      "attempt": 1,
+      "commit": "0a6ed55baa0b9a7dcf7ce79900234dac07fcba19",
+      "seconds": 239,
+      "minutes": 4,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49238182128/job/151478006130"
+    },
+    "151478006197": {
+      "run": 49238182128,
+      "attempt": 1,
+      "commit": "0a6ed55baa0b9a7dcf7ce79900234dac07fcba19",
+      "seconds": 207,
+      "minutes": 4,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49238182128/job/151478006197"
+    },
+    "151439946418": {
+      "run": 49226463794,
+      "attempt": 1,
+      "commit": "034adf256d01be08ba63ba449311d9ce52da5656",
+      "seconds": 231,
+      "minutes": 4,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49226463794/job/151439946418"
+    },
+    "151439946256": {
+      "run": 49226463779,
+      "attempt": 1,
+      "commit": "034adf256d01be08ba63ba449311d9ce52da5656",
+      "seconds": 18,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49226463779/job/151439946256"
+    },
+    "151439650294": {
+      "run": 49226372613,
+      "attempt": 1,
+      "commit": "f9f656e1c400a8d2acd9b269dceddca81142eacc",
+      "seconds": 13,
+      "minutes": 1,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49226372613/job/151439650294"
+    },
+    "151439650125": {
+      "run": 49226372586,
+      "attempt": 1,
+      "commit": "f9f656e1c400a8d2acd9b269dceddca81142eacc",
+      "seconds": 22,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49226372586/job/151439650125"
+    },
+    "151429374847": {
+      "run": 49223205553,
+      "attempt": 1,
+      "commit": "62d6b88358c3e4bb1e5898c75083929de311295b",
+      "seconds": 180,
+      "minutes": 3,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49223205553/job/151429374847"
+    },
+    "151429374762": {
+      "run": 49223205533,
+      "attempt": 1,
+      "commit": "62d6b88358c3e4bb1e5898c75083929de311295b",
+      "seconds": 22,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49223205533/job/151429374762"
+    },
+    "151427434898": {
+      "run": 49222594307,
+      "attempt": 1,
+      "commit": "3d7cdeb1d9d1c95f7c2be21dff0ddfb55608dadc",
+      "seconds": 20,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49222594307/job/151427434898"
+    },
+    "151427434853": {
+      "run": 49222594293,
+      "attempt": 1,
+      "commit": "3d7cdeb1d9d1c95f7c2be21dff0ddfb55608dadc",
+      "seconds": 166,
+      "minutes": 3,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49222594293/job/151427434853"
+    },
+    "151426169422": {
+      "run": 49222195306,
+      "attempt": 1,
+      "commit": "4584cb819ccd2f253bba3d9816a628fe5e5479a0",
+      "seconds": 21,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49222195306/job/151426169422"
+    },
+    "151426169354": {
+      "run": 49222195263,
+      "attempt": 1,
+      "commit": "4584cb819ccd2f253bba3d9816a628fe5e5479a0",
+      "seconds": 97,
+      "minutes": 2,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49222195263/job/151426169354"
+    },
+    "151374668119": {
+      "run": 49206082838,
+      "attempt": 1,
+      "commit": "d4199bb8724f9851af4fc3e66fbf47167a2fe708",
+      "seconds": 51,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49206082838/job/151374668119"
+    },
+    "151374668127": {
+      "run": 49206082837,
+      "attempt": 1,
+      "commit": "d4199bb8724f9851af4fc3e66fbf47167a2fe708",
+      "seconds": 25,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49206082837/job/151374668127"
+    },
+    "151373922531": {
+      "run": 49205855182,
+      "attempt": 1,
+      "commit": "6bd38d6b7ae2e9c685a0d8fdf8604da9178e3891",
+      "seconds": 16,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49205855182/job/151373922531"
+    },
+    "151373922711": {
+      "run": 49205855153,
+      "attempt": 1,
+      "commit": "6bd38d6b7ae2e9c685a0d8fdf8604da9178e3891",
+      "seconds": 54,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49205855153/job/151373922711"
+    },
+    "151373477429": {
+      "run": 49205710318,
+      "attempt": 1,
+      "commit": "587aae37cc555ca73d942a1b1a3f06ca428a4d66",
+      "seconds": 17,
+      "minutes": 1,
+      "result": "failure",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49205710318/job/151373477429"
+    },
+    "151373477072": {
+      "run": 49205710177,
+      "attempt": 1,
+      "commit": "587aae37cc555ca73d942a1b1a3f06ca428a4d66",
+      "seconds": 37,
+      "minutes": 1,
+      "result": "success",
+      "url": "https://github.com/chenkchenck/pypi-remediation-deployability-study/actions/runs/49205710177/job/151373477072"
+    }
+  }
+}
