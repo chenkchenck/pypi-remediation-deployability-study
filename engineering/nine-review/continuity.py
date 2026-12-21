@@ -1,7 +1,8 @@
 import sys,pathlib; sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent))
 """Additional independent checks over the child and surviving parent snapshots."""
 import json
-from audit import z,get,summary,times
+from audit import z,get,summary,times,base
+from lifecycle import inspect
 def require(value,reason):
     if not value:raise ValueError(reason)
 def verify(data,closing):
@@ -29,6 +30,7 @@ def verify(data,closing):
             require(not any(v for fields in r['baseline'].values() for v in fields.values()),'dirty start')
         else:
             require(parent==last['parent'] and r['baseline']==last['counts'],'gap')
+        inspect(r,start["opening"],a,base.name)
         last=r['closed']
         for k,_,raw,t in early['entries']:
             require(early['begin']<=t<=early['end'],'entry clock')

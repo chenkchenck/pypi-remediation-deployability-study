@@ -15,6 +15,13 @@ def reject(case,mutate,reason):
         total+=1
     else:raise RuntimeError('accepted '+reason)
 for case in data:
+    reject(case,lambda r,o,a,c:r.update(membership='0::/wrong'),'scope binding')
+    reject(case,lambda r,o,a,c:a['snapshot']['entries'].pop(5),'sample inventory')
+    reject(case,lambda r,o,a,c:a['snapshot']['entries'][1].__setitem__(2,'1'),'unstable sample')
+    reject(case,lambda r,o,a,c:a['snapshot']['entries'][2][1].__setitem__(1,0),'file identity')
+    reject(case,lambda r,o,a,c:r['verdict'].update(terminal='PASS'),'unsupported verdict')
+    reject(case,lambda r,o,a,c:r['state'].update(OOMKilled=True),'OOM disagreement')
+    reject(case,lambda r,o,a,c:a['snapshot']['entries'][4].__setitem__(2,'0'),'memory peak rollback')
     reject(case,lambda r,o,a,c:o['init'].update(birth=0),'init identity')
     reject(case,lambda r,o,a,c:o['init']['threads'].append(r['pid']),'init identity')
     reject(case,lambda r,o,a,c:o.update(parent=[0,0]),'parent identity')

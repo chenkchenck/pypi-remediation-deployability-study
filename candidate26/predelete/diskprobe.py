@@ -1,5 +1,5 @@
 """Synthetic private runtime only. Reuse the cell provisioning and audit contracts."""
-import json,os,re,time,stat
+import uuid,json,os,re,time,stat
 from contextlib import contextmanager
 from pathlib import Path
 from snapshot import need
@@ -75,7 +75,7 @@ def allocate(out,disk,image,save,plan=None):
          and os.environ['GITHUB_RUN_ATTEMPT']=='1' and os.environ['GITHUB_JOB']=='trial','run')
     need(not policy['production_enabled'] and os.getuid()==0 and Path(os.environ['RUNNER_TEMP'])==out,'fixture')
     key=['synthetic-private',image,'linux/amd64']
-    volume=dict(synthetic=True,production_eligible=False,key=key,fingerprint=fingerprint,records=[])
+    volume=dict(execution_id=uuid.uuid4().hex,synthetic=True,production_eligible=False,key=key,fingerprint=fingerprint,records=[])
     try:
         with scratch(volume) as root:
             need(root.parent.parent==disk,'scratch destination')
@@ -122,3 +122,21 @@ def attest(info,image,script):
     need(info['Config']['Image']==image and info['Path']==path
          and info['Args']==flags+[BOOT]+inner,'bootstrap command')
     return [path,*info['Args']]
+
+
+def reserve(volume,name,image):
+    cell=volume['execution_id']
+    need(re.fullmatch('[0-9a-f]{32}',cell) and volume['volume_guard']['binding']['execution']==cell,'cell identity')
+    need(volume['key']==['synthetic-private',image,'linux/amd64'] and volume['fingerprint']==fingerprint,'configuration')
+    version=os.environ['FIXTURE_PYTHON']
+    need(version in ('3.11','3.12','3.13'),'version')
+    uid=uuid.uuid4().hex
+    need(uid!=cell and all(rec['execution_id']!=uid and rec['stage']!=name and rec['removed'] is True
+                           for rec in volume['records']),'stage reuse')
+    row=dict(stage=name,execution_id=uid,joined_cell=cell,target_id='synthetic-'+cell,
+             synthetic=True,production=False,image=image,python_version=version,
+             run_id=os.environ['GITHUB_RUN_ID'],attempt=os.environ['GITHUB_RUN_ATTEMPT'],
+             commit=os.environ['GITHUB_SHA'],resource_sha256=fingerprint)
+    receipt=dict(stage=name,execution_id=uid,removed=False,container='unconfirmed')
+    volume['records'].append(receipt)
+    return row,receipt

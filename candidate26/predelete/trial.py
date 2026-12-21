@@ -87,12 +87,9 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
     network=volume['bridge']['name'] if online else 'none'
     extra=closed.ENV if online else diskprobe.OFFLINE
     env=[*env,'HOME=/tmp','TMPDIR=/tmp',*extra]
-    row=dict(stage=name,synthetic=True,production=False,image=image)
+    row,receipt=diskprobe.reserve(volume,name,image)
     if online:closed.begin(cmd,root,row,volume['bridge'])
     row['disk_before']=diskprobe.point(root,volume)
-    receipt=dict(stage=name,removed=False)
-    volume['records'].append(receipt)
-    receipt['container']='unconfirmed'
     cid=cmd('create','--runtime=evidence','--cgroup-parent='+docker_parent(),'--platform=linux/amd64',
         '--network='+network,*(['--dns=127.0.0.1'] if online else []),'--read-only','--ipc=none','--user=65534:65534','--cap-drop=ALL',
         '--security-opt=no-new-privileges','--memory=4g','--memory-swap=4g','--pids-limit=128','--cpus=2',

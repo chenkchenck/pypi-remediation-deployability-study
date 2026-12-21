@@ -1,5 +1,5 @@
 """Trusted TLS fixture in a separate network namespace with no external devices."""
-import base64,json,os,re,subprocess,time,uuid
+import base64,json,os,re,subprocess,time
 from datetime import datetime,timezone
 from pathlib import Path
 from contextlib import contextmanager
@@ -73,7 +73,7 @@ def snap(cmd,r,root,target=None):
 
 @contextmanager
 def bridge(cmd,base,root,image,daemon,volume,plan,fixture):
-    uid=uuid.uuid4().hex
+    uid=volume['execution_id']
     name='fixture26-'+uid
     proof=volume['bridge']=dict(cell=uid,name=name,before=boundary(daemon.pid),removed=False)
     prepare(root,plan,fixture)
@@ -127,9 +127,8 @@ def bridge(cmd,base,root,image,daemon,volume,plan,fixture):
 
 def begin(cmd,root,r,proof):
     uid=proof['cell']
-    r.update(execution_id=uuid.uuid4().hex,python_version=os.environ['FIXTURE_PYTHON'],
-        run_id=os.environ['GITHUB_RUN_ID'],target_id='synthetic-'+uid,joined_cell=uid,
-        proxy_id=proof['proxy_id'],proxy_ip=IP,network_id=proof['network_id'],
+    need(r['joined_cell']==uid and r['target_id']=='synthetic-'+uid,'proxy cell')
+    r.update(proxy_id=proof['proxy_id'],proxy_ip=IP,network_id=proof['network_id'],
         isolated_tls_fixture=True,admission_probe=True)
     r['proxy_before']=snap(cmd,r,root)
     proxy_contract.pin_cell(proof,r['proxy_before'])
