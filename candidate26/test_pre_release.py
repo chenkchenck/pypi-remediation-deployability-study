@@ -13,12 +13,12 @@ class BeforeRelease(unittest.TestCase):
         data = dict.fromkeys(METRICS, '0')
         data.update({'memory.max':'4294967296','memory.swap.max':'0','cpu.max':'200000 100000',
                      'pids.current':'1','pids.max':'128','cgroup.procs':'321',
-                     'memory.events':'oom 0\noom_kill 0','pids.events':'max 0'})
+                     'memory.events':'low 0\nhigh 0\nmax 0\noom 0\noom_kill 0','pids.events':'max 0'})
         for name,value in data.items():
             (self.leaf/name).write_text(value)
         self.start = time.monotonic()
         ident = dict(leaf_inode=self.leaf.stat().st_ino, container='id', execution_id='key')
-        self.r = dict(ident, bootstrap_pid=321,admitted_at=self.start,
+        self.r = dict(ident, parent_start=dict(counters=data), bootstrap_pid=321,admitted_at=self.start,
                       leaf_watch=dict(ident,status='armed',armed=time.monotonic()))
 
     def run_check(self):
@@ -53,3 +53,12 @@ class BeforeRelease(unittest.TestCase):
         (self.leaf/'memory.events').unlink()
         with self.assertRaises(FileNotFoundError):
             self.run_check()
+
+    def test_all_pressure_before_release(self):
+        original=(self.leaf/'memory.events').read_text()
+        for key in ('low','high','max'):
+            (self.leaf/'memory.events').write_text(original.replace(key+' 0',key+' 1'))
+            with self.assertRaisesRegex(ValueError,'initial resource event'):self.run_check()
+            self.assertEqual(self.r['before_release']['status'],'checking')
+        (self.leaf/'memory.events').write_text(original.replace('high 0\n',''))
+        with self.assertRaisesRegex(ValueError,'inventory drift'):self.run_check()

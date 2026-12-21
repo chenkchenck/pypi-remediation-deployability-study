@@ -81,6 +81,15 @@ def validate_export(rows,cells,source):
                 and all(row[k]=='success' for k in ('install','import_smoke_test','end_to_end_verified')),'export status')
 
 
+def verify_admission(row):
+    """Repeat both live checks against the recorded surviving parent."""
+    from admission26 import check_limits
+    parent = row['parent_start']['counters']
+    require(type(parent) is dict, 'missing parent counters')
+    check_limits(row['admission_metrics'], parent)
+    check_limits(row['before_release']['sample']['metrics'], parent)
+
+
 def verify_host_reviews(cell):
     from stage_review import review_stage, digest
     derived=[review_stage(r,cell['cleanup']) for r in cell['records']]
@@ -103,6 +112,8 @@ def export(temp,out,images,stages,dep):
                 and c['proxy_removed'] is True and c['commit']==os.environ['GITHUB_SHA']
                 and c['run_id']==os.environ['GITHUB_RUN_ID'] and len(c['reviews'])==9
                 and all(x['measurement_validity']=='INCONCLUSIVE' for x in c['reviews']),'host status')
+        for row in c["records"]:
+            verify_admission(row)
         verify_host_reviews(c)
         cells[v]=c
     src=dest/'synthetic.jsonl'

@@ -32,7 +32,7 @@ def wrap(args, record):
             *args[:index + 1], "/usr/local/bin/python", "-I", "-S", "-B", "-c", BOOT, *args[index + 1:]]
 
 
-def check_limits(metrics):
+def check_limits(metrics, parent=None):
     quota, period = map(int, metrics["cpu.max"].split())
     if period <= 0 or quota != policy["cpus"] * period:
         raise ValueError("cpu limit")
@@ -40,12 +40,17 @@ def check_limits(metrics):
         raise ValueError("memory limit")
     if int(metrics["pids.max"]) != policy["pids"] or metrics["pids.current"] != "1":
         raise ValueError("pid limit")
+    from event_bounds import fields
     for name, events in (("memory.events", ("oom", "oom_kill")), ("pids.events", ("max",))):
-        fields = [line.split() for line in metrics[name].splitlines()]
-        counts = dict(fields)
-        if len(fields) != len(counts) or not all(value.isascii() and value.isdecimal() for value in counts.values()):
-            raise ValueError("counter encoding")
-        if any(int(counts[key]) != 0 for key in events):
+        counts = fields(metrics[name])
+        if not set(events) <= counts.keys():
+            raise ValueError("missing resource counter")
+        if parent is not None:
+            if counts.keys() != fields(parent[name]).keys():
+                raise ValueError("initial event inventory drift")
+            if name == "memory.events" and not {"low","high","max"} <= counts.keys():
+                raise ValueError("missing memory pressure counter")
+        if any(counts.values()):
             raise ValueError("initial resource event")
 
 
@@ -79,7 +84,7 @@ def admit_process(cid, parent, record, root):
     inode = leaf.stat().st_ino
     record['memory_read_order'] = 'current_then_peak_v1'
     metrics = read_metrics(leaf)
-    check_limits(metrics)
+    check_limits(metrics, record["parent_start"]["counters"])
     if leaf.stat().st_ino != inode or (leaf / "cgroup.procs").read_text().strip() != str(pid):
         raise RuntimeError("bootstrap changed")
     record.update(cgroup=relative, leaf_inode=inode, bootstrap_pid=pid,
@@ -96,7 +101,7 @@ def before_release(leaf, record, started):
             or (leaf / 'cgroup.procs').read_text().split() != [str(pid)]):
         raise RuntimeError('pre-release identity')
     row = checkpoint['sample'] = sample(leaf, inode, started)
-    check_limits(row['metrics'])
+    check_limits(row['metrics'], record['parent_start']['counters'])
     if ((leaf / 'cgroup.procs').read_text().split() != [str(pid)]
             or leaf.stat().st_ino != inode):
         raise RuntimeError('pre-release changed')
