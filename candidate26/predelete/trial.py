@@ -149,7 +149,7 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
             row['disk_release']=diskprobe.point(root,volume)
             row['baseline']=parent_counts(path.parent)
             sample(path,row.setdefault('start',{}))
-            from snapshot import peak_pair,peak_chain
+            from snapshot import peak_pair,bound_peaks
             row['peaks']=peak_pair(path)
             row['initial_events']=admission_events(row['start'])
             pins=host_pins(cid)
@@ -215,8 +215,9 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
                 sample(group,row.setdefault('empty_after',{}))
                 tail=json.loads((out/cid/'1/result').read_bytes())['tail']
                 row['retained']=retained_check(row['empty_before'],row['empty_after'],tail,span)
-                row['peak_points']=peak_chain([allocated[1],row['start']['group']],
-                    [opening['peaks'],row['peaks'],event['peaks']],row['empty_after'])
+                row['peak_points']=bound_peaks([allocated[1],row['start']['group']],
+                    [opening['peaks'],row['peaks'],event["peaks"]],row["empty_after"],
+                    [opening["snapshot"],row["start"],final],row["released"],tail)
                 row['outer_after']=parent_counts(outer)
                 for k,fields in span.items():
                     need({n:v-row['outer_before']['counts'][k][n] for n,v in row['outer_after'][k].items()}==fields,'outer events')

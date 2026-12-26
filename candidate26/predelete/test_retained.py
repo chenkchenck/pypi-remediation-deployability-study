@@ -71,3 +71,34 @@ class Aggregate(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,reason):cumulative(bad)
         rows[1]['event_span']=counters(1)
         with self.assertRaisesRegex(ValueError,'stage counters'):cumulative(rows)
+
+class PhaseBinding(unittest.TestCase):
+    def test_bracket(self):
+        from snapshot import bound_peaks
+        groups=[[31,10],[31,20]]
+        refs=[trace(n,20,4096,1) for n in (1,41,81)]
+        tail=trace(121,20,4096,1)
+        after=trace(161,10,8192,1)
+        pairs=[]
+        for ref in refs:
+            begin=ref['end']+1
+            reads=[]
+            for i in range(8):
+                side=int(2<=i<6)
+                name=('memory.current','memory.peak')[i%2]
+                file=[31,groups[side][1]+4+i%2]
+                reads.append([groups[side],file,name,4096 if side else 8192,begin+i])
+            pairs.append(dict(groups=groups,reads=reads,begin=begin,end=begin+8))
+        args=(groups,pairs,after,refs,70,tail)
+        self.assertEqual(bound_peaks(*args),[[[8192,8192],[4096,4096]]]*3)
+        for reason,change in [
+            ('peak phase',lambda a:a[3][1].update(end=60)),
+            ('peak leaf identity',lambda a:a[3][0]['entries'][4].__setitem__(1,[31,27])),
+            ('peak tail',lambda a:a[5]['entries'][4].__setitem__(2,'0')),
+            ('leaf regression',lambda a:a[3][2]['entries'][4].__setitem__(2,'0')),
+            ('current exceeds peak',lambda a:a[1][1]['reads'][0].__setitem__(3,8193)),
+            ('peak lifetime',lambda a:a[3][2].update(begin=70))]:
+            bad=copy.deepcopy(args)
+            change(bad)
+            with self.subTest(reason=reason),self.assertRaisesRegex(ValueError,reason):
+                bound_peaks(*bad)

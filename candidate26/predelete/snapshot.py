@@ -228,3 +228,24 @@ def peak_chain(groups,traces,after):
          and after['group']==groups[0] and after['entries'][4][1]==files[0,'memory.peak']
          and int(after['entries'][4][2])>=previous[0],'peak closure')
     return points
+
+def bound_peaks(groups, traces, after, snapshots, released, tail):
+    """Tie each interleaved read to the leaf snapshot in the same lifecycle phase."""
+    points=peak_chain(groups,traces,after)
+    need(len(snapshots)==3 and groups[0]!=groups[1],'peak phases')
+    limits=(snapshots[1]['begin'],released,tail['begin'])
+    need(type(released) is int and released<snapshots[2]['begin'] and
+         tail['end']<after['begin'],'peak lifetime')
+    previous=0
+    for trace,ref,limit in zip(traces,snapshots,limits):
+        need(ref['end']<trace['begin']<trace['end']<limit,'peak phase')
+        name,file,raw,_=ref['entries'][4]
+        need(ref['group']==groups[1] and name=='memory.peak' and
+             file==trace['reads'][3][1],'peak leaf identity')
+        need(previous<=number(raw)<=trace['reads'][3][3],'leaf regression')
+        for current,peak in zip(trace['reads'][::2],trace['reads'][1::2]):
+            need(current[3]<=peak[3],'current exceeds peak')
+        previous=trace['reads'][5][3]
+    need(tail['group']==groups[1] and tail['entries'][4][:2]==[name,file] and
+         number(tail['entries'][4][2])>=previous,'peak tail')
+    return points
