@@ -62,3 +62,29 @@ class Chain(unittest.TestCase):
                               ([dict(index,filename='bad'),meta],'index receipt'),
                               ([index],'window inventory')]:
             with self.assertRaisesRegex(ValueError,reason):run(events)
+
+    def test_metadata_to_wheel(self):
+        from index_evidence import audit_pair
+        first=dict(execution_id='e',run_id='r',target_id='t',python_version='3.11',stage='dependency_resolution')
+        second=dict(first,execution_id='f',stage='dependency_acquisition')
+        raw=json.dumps(self.doc).encode()
+        def event(ctx,eid,url,filename,body):
+            return dict(ctx,event_id=eid,action='fetched_and_cached',url=url,filename=filename,
+                        bytes=len(body),sha256=digest(body))
+        name=self.file['filename']
+        url=self.file['url']
+        idx=event(first,'i',self.index,digest((self.index+'|json').encode())+'.cache',raw)
+        meta=event(first,'m',url+'.metadata',name+'.metadata',b'meta')
+        wheel=event(second,'w',url,name,b'wheel')
+        hit=dict(meta,**second,event_id='h',action='cache_hit')
+        def check(ctx=second,w=wheel,h=hit):
+            return audit_pair([first,ctx],[([idx,meta],dict(i=raw,m=b'meta'),dict(i=digest(raw))),
+                                           ([w,h],dict(w=b'wheel',h=b'meta'),{})])
+        out=check()
+        self.assertEqual([r['index_event'] for r in out[1]['receipts']],['i','i'])
+        for args,reason in [(dict(ctx=dict(second,run_id='other')),'pair identity'),
+                            (dict(w=dict(wheel,action='cache_hit')),'unproven hit'),
+                            (dict(h=dict(hit,sha256='0'*64)),'unproven hit'),
+                            (dict(h=dict(hit,action='fetched_and_cached')),'cache overwrite'),
+                            (dict(h=dict(hit,event_id='i')),'event replay')]:
+            with self.assertRaisesRegex(ValueError,reason):check(**args)

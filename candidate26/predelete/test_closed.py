@@ -57,3 +57,20 @@ class Closed(unittest.TestCase):
             closed.promote(root,volume)
             self.assertEqual(volume['handoff']['pins'],PINS)
             with self.assertRaisesRegex(ValueError,'stale'):closed.promote(root,volume)
+
+class CacheBinding(unittest.TestCase):
+    def test_cache_history(self):
+        def record(stage,prefix):
+            return dict(stage=stage,execution_id=prefix,events=[dict(event_id=prefix+str(i)) for i in range(4)],
+                        run_id='1',attempt='1',commit='commit',target_id='synthetic-id',joined_cell='id',
+                        image='image',python_version='3.12',resource_sha256='hash',network_id='net',proxy_id='proxy')
+        proof=dict(cell='id',network_id='net',proxy_id='proxy')
+        first,second=[record(k,str(i)) for i,k in enumerate(closed.ONLINE)]
+        snapshot={'url':{'body':'payload'}}
+        closed.bind_cache(proof,first,snapshot)
+        for field in ('attempt','proxy_id','network_id','resource_sha256','commit','run_id','joined_cell'):
+            with self.subTest(field=field),self.assertRaises(ValueError):
+                closed.bind_cache(proof,dict(second,**{field:'other'}),snapshot)
+        with self.assertRaisesRegex(ValueError,'cache drift'):closed.bind_cache(proof,second,{})
+        closed.bind_cache(proof,second,snapshot)
+        with self.assertRaisesRegex(ValueError,'cache sequence'):closed.bind_cache(proof,second,snapshot)

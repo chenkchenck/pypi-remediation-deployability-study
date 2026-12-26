@@ -60,6 +60,9 @@ def check_response(index_url,index_bytes,host_sha,url,body,event):
 
 def audit_window(identity,events,objects,host_index_hashes):
     """Check one already authenticated request window. No authority to infer completeness."""
+    return _window(identity,events,objects,host_index_hashes,{})
+
+def _window(identity,events,objects,host_index_hashes,prior):
     require(set(identity)=={'execution_id','run_id','target_id','python_version','stage'}
             and all(type(x) is str and x for x in identity.values()),'identity')
     require(events and len(objects)==len(events),'window inventory')
@@ -82,9 +85,39 @@ def audit_window(identity,events,objects,host_index_hashes):
         else:
             base=url.removesuffix('.metadata')
             matches=[(key,u,b) for key,(u,b,urls) in indices.items() if base in urls]
+            current={u for u,_,_ in indices.values()}
+            matches.extend((key,u,b) for u,(key,b,urls,_) in prior.items()
+                           if u not in current and base in urls)
             require(len(matches)==1,'index attribution')
             key,u,raw=matches[0]
-            verified=check_response(u,raw,host_index_hashes[key],url,body,event)
+            verified=check_response(u,raw,host_index_hashes[key] if key in indices else prior[u][3],url,body,event)
             receipts.append(dict(verified,event_id=eid,index_event=key))
     require(set(indices)==set(host_index_hashes) and receipts,'index inventory')
+    prior.update({u:(key,b,urls,host_index_hashes[key]) for key,(u,b,urls) in indices.items()})
     return dict(identity=identity,receipts=receipts,production_eligible=False)
+
+def audit_pair(identities,windows):
+    """Bounded cold-cache evidence only. No serving or resolving dependencies."""
+    require(len(identities)==len(windows)==2,'pair inventory')
+    first,last=identities
+    require(first['stage']=='dependency_resolution' and last['stage']=='dependency_acquisition'
+            and first['execution_id']!=last['execution_id'] and
+            all(first[k]==last[k] for k in ('run_id','target_id','python_version')),'pair identity')
+    seen=set()
+    cache={}
+    indices={}
+    reviews=[]
+    for identity,(events,objects,hashes) in zip(identities,windows):
+        for e in events:
+            eid=e['event_id']
+            require(eid not in seen,'event replay')
+            seen.add(eid)
+            url=e['url']
+            key=(url,e['sha256'],e['bytes'])
+            if e['action']=='cache_hit':
+                require(cache.get(e['filename'])==key,'unproven hit')
+            else:
+                require(e['action']=='fetched_and_cached' and e['filename'] not in cache,'cache overwrite')
+                cache[e['filename']]=key
+        reviews.append(_window(identity,events,objects,hashes,indices))
+    return reviews

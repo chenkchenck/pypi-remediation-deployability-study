@@ -44,7 +44,8 @@ class Guard(unittest.TestCase):
             data=b''
             def makefile(inner,*args):
                 name=route or '/files.pythonhosted.org/'+chain.LEAF
-                return io.BytesIO(('GET '+name+' HTTP/1.0\r\n\r\n').encode())
+                accept='Accept: application/vnd.pypi.simple.v1+json\r\n' if name.startswith('/simple/') else ''
+                return io.BytesIO(('GET '+name+' HTTP/1.0\r\n'+accept+'\r\n').encode())
             def sendall(inner,data):inner.data+=data
         s=Socket()
         module=types.ModuleType('stage2_framework.test_proxy')
@@ -57,7 +58,7 @@ class Guard(unittest.TestCase):
                 handler(s,('10.0.0.2',123),object())
         finally:
             win.BOUND.reset(token)
-        log=self.root/'executions'/('f'*32+'.jsonl')
+        log=self.root/'executions'/(json.loads(self.ctx.read_bytes())['execution_id']+'.jsonl')
         return s.data,json.loads(log.read_bytes().splitlines()[-1])
 
     def test_self_consistent_tamper(self):
@@ -128,3 +129,41 @@ class Guard(unittest.TestCase):
         self.path.write_bytes(self.data)
         with self.assertRaisesRegex(ValueError,'partial cache'):
             guard.lookup(self.path,self.url,self.pin)
+
+    def test_two_stage_host_readback(self):
+        import sys
+        with patch.object(sys,'path',[str(Path(__file__).resolve().parent/'predelete'),*sys.path]):
+            import closed
+        bodies={chain.LEAF:self.data,chain.BRIDGE:chain.wheel('bridge')}
+        proof=dict(cell='cell',proxy_id='proxy',network_id='network')
+        original=json.loads(self.ctx.read_bytes())
+        holder=self.root
+        self.root=holder/'proxy'
+        self.root.mkdir()
+        for i,stage in enumerate(closed.ONLINE):
+            context=dict(original,stage=stage,execution_id=str(i)*32)
+            self.ctx.write_bytes(win.canonical(context))
+            row=dict(context,joined_cell='cell',proxy_id='proxy',network_id='network',
+                     image='fixture',resource_sha256='fixture',attempt='1',commit='fixture')
+            for url,(group,name,pin) in chain.sources().items():
+                if group=='simple':
+                    project=url.split('/')[-2]
+                    wheel=project+'-1-py3-none-any.whl'
+                    payload=json.dumps({'meta':{'api-version':'1.0'},'name':project,'files':[{
+                        'filename':wheel,'url':chain.BASE+wheel,'hashes':{'sha256':chain.PINS[wheel]}}]},sort_keys=True).encode()
+                    route='/simple/'+project+'/'
+                else:
+                    payload=bodies[name]
+                    route='/files.pythonhosted.org/'+name
+                self.assertEqual(chain.sha(payload),pin)
+                def upstream(*args,**kwargs):
+                    res=Response(payload,url)
+                    if group=='simple':res.headers.replace_header('Content-Type','application/vnd.pypi.simple.v1+json')
+                    return res
+                raw,event=self.request(self.proxy.read_bytes(),route,None if i else upstream)
+                self.assertIn(b'200',raw.splitlines()[0])
+                self.assertEqual(event['integrity'],'hit_verified' if i else 'fresh_verified')
+            log=self.root/'executions'/(context['execution_id']+'.jsonl')
+            row['events']=chain.events(log.read_bytes(),row)
+            closed.bind_cache(proof,row,closed.cache_snapshot(holder,row['events']))
+        self.assertEqual(proof['cache_origin']['objects'],proof['cache_reuse']['objects'])

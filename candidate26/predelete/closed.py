@@ -157,6 +157,7 @@ def finish(cmd,root,r,proof,fixture,volume):
     r['window_b64']=base64.b64encode(read(root/'audit/request_windows.jsonl')).decode()
     proof.setdefault('events',[]).append({k:r[k] for k in ('events','execution_id','proxy_during','context','state')})
     request_window.review(base64.b64decode(r['window_b64']),proof['events'])
+    bind_cache(proof,r,cache_snapshot(root,r["events"]))
 
 def promote(root,volume):
     """Copy only the two independently pinned bytes from this cell's acquisition."""
@@ -177,3 +178,42 @@ def promote(root,volume):
         need(read(path)==raw,'offline readback')
         volume['inputs']['offline_cache/'+name]=chain.sha(raw)
     volume['handoff']=dict(at=time.monotonic_ns(),pins=chain.PINS)
+
+def cache_snapshot(root,events):
+    """Host readback of closed synthetic cache after each request window."""
+    expected=chain.sources()
+    need([e['url'] for e in events]==list(expected),'cache order')
+    result={}
+    for group in ('simple','files'):
+        folder=root/'proxy'/group
+        names={name+suffix for g,name,_ in expected.values() if g==group for suffix in ('','.sha256')}
+        need(not folder.is_symlink() and {p.name for p in folder.iterdir()}==names,'cache inventory')
+    for e in events:
+        url=e['url']
+        group,name,sha=expected[url]
+        path=root/'proxy'/group/name
+        body=read(path)
+        side=read(path.with_name(name+'.sha256'))
+        need(json.loads(side,object_pairs_hook=chain.unique)==dict(sha256=sha,source_urls=[url]),'cache origin')
+        need(e['filename']==name and e['sha256']==sha==chain.sha(body) and
+             type(e['bytes']) is int and len(body)==e['bytes'],'cache content')
+        result[url]=dict(body=base64.b64encode(body).decode(),sidecar=base64.b64encode(side).decode())
+    return result
+
+def bind_cache(proof,r,objects):
+    previous=proof.get('cache_origin')
+    identity={k:r[k] for k in ('target_id','run_id','attempt','commit','python_version',
+                                'joined_cell','image','resource_sha256','proxy_id','network_id')}
+    need(identity['joined_cell']==proof['cell'] and identity['proxy_id']==proof['proxy_id']
+         and identity['network_id']==proof['network_id'],'cache scope')
+    ids=[e['event_id'] for e in r['events']]
+    need(len(ids)==len(set(ids))==len(chain.sources()),'cache events')
+    if r['stage']==ONLINE[0]:
+        need(previous is None,'cache already opened')
+        proof['cache_origin']=dict(identity=identity,execution=r['execution_id'],ids=ids,objects=objects)
+    else:
+        need(r['stage']==ONLINE[1] and previous and 'cache_reuse' not in proof,'cache sequence')
+        need(identity==previous['identity'] and r['execution_id']!=previous['execution']
+             and not set(ids).intersection(previous['ids']),'cache provenance')
+        need(objects==previous['objects'],'cache drift')
+        proof['cache_reuse']=dict(execution=r['execution_id'],ids=ids,objects=objects)
