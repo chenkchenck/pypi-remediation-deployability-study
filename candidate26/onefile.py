@@ -23,6 +23,13 @@ def require(condition,reason):
         raise ValueError(reason)
 
 
+def pinned(metadata):
+    require(type(metadata) is bool,'asset selector')
+    if metadata:
+        return URL+'.metadata',3204,'a211fceacea4e6621f4316364d2d0b7127c00de3856b8062082f9bc5957ea4db'
+    return URL,SIZE,SHA256
+
+
 def public_v4():
     rows=socket.getaddrinfo(HOST,443,socket.AF_INET,socket.SOCK_STREAM,socket.IPPROTO_TCP)
     require(rows,'no A records')
@@ -36,13 +43,14 @@ def public_v4():
     return sorted(set(addresses))
 
 
-def checked_body(response):
+def checked_body(response,*,metadata=False):
+    _,size,sha=pinned(metadata)
     require(response.status==200 and not response.headers.get_all('Location'),'status or redirect')
-    require(response.headers.get_all('Content-Length')==[str(SIZE)] and
+    require(response.headers.get_all('Content-Length')==[str(size)] and
             not response.headers.get_all('Transfer-Encoding') and
             not response.headers.get_all('Content-Encoding'),'response framing')
-    data=response.read(SIZE+1)
-    require(len(data)==SIZE and hashlib.sha256(data).hexdigest()==SHA256,'payload identity')
+    data=response.read(size+1)
+    require(len(data)==size and hashlib.sha256(data).hexdigest()==sha,'payload identity')
     return data
 
 
@@ -60,7 +68,9 @@ def check_type(headers,log):
     require(valid_media(log['content_types']),'unexpected representation')
 
 
-def fetch(log,timeout):
+def fetch(log,timeout,*,metadata=False):
+    url,_,_=pinned(metadata)
+    path=url[len("https://"+HOST):]
     addresses=public_v4()
     ip=addresses[0]
     log.update(addresses=addresses,selected=ip)
@@ -73,29 +83,32 @@ def fetch(log,timeout):
         with context.wrap_socket(sock,server_hostname=HOST) as tls:
             require(tls.getpeername()==(ip,443),'peer address')
             log.update(peer=ip,tls=tls.version(),cert_sha256=hashlib.sha256(tls.getpeercert(True)).hexdigest())
-            tls.sendall(('GET '+PATH+' HTTP/1.1\r\nHost: '+HOST+'\r\nUser-Agent: pypi-remediation-layerB-proxy/0.2.24\r\n'
+            tls.sendall(('GET '+path+' HTTP/1.1\r\nHost: '+HOST+'\r\nUser-Agent: pypi-remediation-layerB-proxy/0.2.24\r\n'
                          'Accept-Encoding: identity\r\nConnection: close\r\n\r\n').encode('ascii'))
             with http.client.HTTPResponse(tls) as response:
                 response.begin()
                 log['status']=response.status
                 check_type(response.headers,log)
-                return checked_body(response)
+                return checked_body(response,metadata=metadata)
 
 
 class OnlyFile:
-    def __init__(self,directory,*,bind=False):
+    def __init__(self,directory,*,bind=False,metadata=False):
+        self.metadata=metadata
+        pinned(metadata)
         self.bind=bind
         self.directory=Path(directory)
         self.lock=threading.Lock()
         self.used=False
 
     def open(self,req,timeout):
-        require(req.get_method()=='GET' and req.full_url==URL and req.data is None,'unapproved request')
+        url,size,sha=pinned(self.metadata)
+        require(req.get_method()=='GET' and req.full_url==url and req.data is None,'unapproved request')
         require(0<timeout<=30,'timeout')
         with self.lock:
             require(not self.used,'already attempted')
             self.used=True
-        log=dict(scope='synthetic-upstream-only',url=URL,started_ns=time.time_ns(),complete=False)
+        log=dict(scope='synthetic-upstream-only',url=url,started_ns=time.time_ns(),complete=False)
         if self.bind:
             from request_window import BOUND
             window=BOUND.get()
@@ -103,11 +116,11 @@ class OnlyFile:
             log.update(window.key)
         with (self.directory/'request.json').open('x') as output:
             try:
-                data=fetch(log,timeout)
-                require(len(data)==SIZE and hashlib.sha256(data).hexdigest()==SHA256,'transport digest')
+                data=fetch(log,timeout,metadata=True) if self.metadata else fetch(log,timeout)
+                require(len(data)==size and hashlib.sha256(data).hexdigest()==sha,'transport digest')
                 if self.bind:
                     window.current()
-                log.update(complete=True,size=SIZE,sha256=SHA256)
+                log.update(complete=True,size=size,sha256=sha)
             except Exception as exc:
                 log['error']=type(exc).__name__
                 raise
@@ -122,11 +135,11 @@ class OnlyFile:
         require(valid_media(log['content_types']),'unexpected representation')
         result.headers['Content-Type']=MEDIA
         result.headers['Content-Length']=str(len(data))
-        result.geturl=lambda: URL
+        result.geturl=lambda: url
         return result
 
 
-def candidate_overlay(source):
+def candidate_overlay(source,*,metadata=False):
     """Build the same cache and connection hooks as the closed proxy, then narrow to one URL."""
     import tempfile
     import request_window,cache_admission
@@ -141,9 +154,10 @@ def candidate_overlay(source):
         text=proxy.read_text()
     original='    PINS = '+repr(closed)+'\n    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}),_AllowlistedRedirectHandler())'
     require(text.count(original)==1,'proxy contract')
-    pins={URL:dict(group='files',filename=PATH.split('/')[-1],size=SIZE,
-                   sha256=SHA256,type=MEDIA)}
-    replacement='    PINS = '+repr(pins)+"\n    from onefile import OnlyFile\n    opener = OnlyFile('/audit',bind=True)"
+    url,size,sha=pinned(metadata)
+    pins={url:dict(group='files',filename=url.split('/')[-1],size=size,
+                   sha256=sha,type=MEDIA)}
+    replacement='    PINS = '+repr(pins)+"\n    from onefile import OnlyFile\n    opener = OnlyFile('/audit',bind=True"+(",metadata=True" if metadata else "")+")"
     text=text.replace(original,replacement)
     require('urllib.request.build_opener(' not in text and all(k not in text for k in closed),
             'residual fixture')

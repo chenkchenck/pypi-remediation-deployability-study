@@ -58,3 +58,22 @@ class OneFile(unittest.TestCase):
         for script in (public_probe.SERVER,public_probe.CLIENT):
             compile(script,'fixture','exec')
         self.assertNotIn('pip install',public_probe.CLIENT)
+
+class Metadata(unittest.TestCase):
+    def test_mutually_exclusive(self):
+        url,size,sha=f.pinned(True)
+        self.assertEqual(url,f.URL+'.metadata')
+        self.assertEqual(size,3204)
+        with tempfile.TemporaryDirectory() as d,patch('onefile.fetch') as fetch:
+            for enabled,other in [(False,url),(True,f.URL)]:
+                item=f.OnlyFile(d,metadata=enabled)
+                with self.assertRaisesRegex(ValueError,'unapproved request'):
+                    item.open(Request(other),20)
+            fetch.assert_not_called()
+            fetch.return_value=b'x'*size
+            with self.assertRaisesRegex(ValueError,'transport digest'):
+                item.open(Request(url),20)
+            with self.assertRaisesRegex(ValueError,'already attempted'):
+                item.open(Request(url),20)
+            fetch.assert_called_once()
+        with self.assertRaisesRegex(ValueError,'asset selector'):f.pinned(1)

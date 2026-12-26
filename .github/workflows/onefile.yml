@@ -18,6 +18,7 @@ jobs:
           persist-credentials: false
       - run: python3 -B -m unittest discover -s candidate26 -v
       - run: python3 -B candidate26/public_probe.py --pip-download
+      - run: python3 -B candidate26/public_probe.py --metadata
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -25,5 +26,6 @@ jobs:
           retention-days: 7
           path: |
             ${{ runner.temp }}/onefile
+            ${{ runner.temp }}/metadata
             ${{ runner.temp }}/stage2-volumes
           if-no-files-found: error

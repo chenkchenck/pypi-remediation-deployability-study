@@ -13,7 +13,7 @@ import uuid
 
 from cell26 import execute,base,fingerprint,cmd
 from rehearsal import IMAGES,extract,verify
-from onefile import candidate_overlay,URL,SIZE,SHA256,valid_media,require
+from onefile import candidate_overlay,pinned,URL,SIZE,SHA256,valid_media,require
 from proxy_contract import network_name,member,ready
 
 CLIENT="""import http.client,hashlib,sys
@@ -90,7 +90,8 @@ def snapshot(r,root,target=None):
     return result
 
 
-def review_transfers(r,events):
+def review_transfers(r,events,*,metadata=False):
+    asset,length,expected=pinned(metadata)
     request=json.loads(base64.b64decode(r['audit']['request.json'],validate=True),
                        object_pairs_hook=request_window.unique)
     journal=base64.b64decode(r['audit']['request_windows.jsonl'],validate=True)
@@ -102,10 +103,10 @@ def review_transfers(r,events):
     first=events[1]
     require(first['action']=='fetched_and_cached' and first['integrity']=='fresh_verified'
             and all(e['action']=='cache_hit' and e['integrity']=='hit_verified' for e in events[2:])
-            and all(e['url']==URL and e['sha256']==SHA256 and e['bytes']==SIZE for e in events[1:]),
+            and all(e['url']==asset and e['sha256']==expected and e['bytes']==length for e in events[1:]),
             'transfer integrity')
-    require(request['complete'] is True and request['url']==URL and request['sha256']==SHA256
-            and request['size']==SIZE and valid_media(request['content_types'])
+    require(request['complete'] is True and request['url']==asset and request['sha256']==expected
+            and request['size']==length and valid_media(request['content_types'])
             and request['execution_id']==r['execution_id'] and request['client']==address
             and request['context_sha256']==hashlib.sha256(request_window.canonical(r['context'])).hexdigest()
             and request['connection']==first['connection'],'upstream binding')
@@ -119,13 +120,15 @@ def review_transfers(r,events):
             and request['started_ns']<request['finished_ns'],'transfer time')
 
 
-def run(src,out,version,image,*,pip_client=False):
+def run(src,out,version,image,*,pip_client=False,metadata=False):
+    asset,length,expected=pinned(metadata)
+    require(not (metadata and pip_client),"metadata client")
     uid=uuid.uuid4().hex
     context=dict(execution_id=uid,run_id=os.environ['GITHUB_RUN_ID'],target_id='synthetic-'+uid,
                  python_version=version,stage='dependency_acquisition')
     r=dict(**context,commit=os.environ['GITHUB_SHA'],attempt=os.environ['GITHUB_RUN_ATTEMPT'],src=str(src),
            image=image,synthetic=True,admission_probe=True,onefile_probe=True,production_eligible=False,
-           fingerprint=fingerprint,source_url=URL,expected=SHA256,expected_bytes=SIZE,
+           fingerprint=fingerprint,source_url=asset,expected=expected,expected_bytes=length,
            overlay={name:hashlib.sha256((src/name).read_bytes()).hexdigest() for name in
                     ('onefile.py','stage2_framework/layer_b_proxy.py','request_window.py','cache_admission.py')})
     require(r['attempt']=='1','fresh run')
@@ -162,18 +165,19 @@ def run(src,out,version,image,*,pip_client=False):
                 client=pipwire.command(ip)
                 r['client_mode']='pip-download-hash-v1'
             else:
-                client=['python','-I','-S','-B','-c',CLIENT,ip,'/'+URL[8:],SHA256,str(SIZE)]
+                client=['python','-I','-S','-B','-c',CLIENT,ip,'/'+asset[8:],expected,str(length)]
             proc=execute(root,r,[image,*client],name,lifetime_image=image)
             proc.check_returncode()
             r['proxy_after']=snapshot(r,root)
             if pip_client:
                 r['client_sha256']=pipwire.verify(proc.stdout,ip)
-            buf=(cache/'files'/URL.split('/')[-1]).read_bytes()
-            require(len(buf)==SIZE and hashlib.sha256(buf).hexdigest()==SHA256,'cache bytes')
+            buf=(cache/'files'/asset.split('/')[-1]).read_bytes()
+            require(len(buf)==length and hashlib.sha256(buf).hexdigest()==expected,'cache bytes')
             r['cache_b64']=base64.b64encode(buf).decode()
+            side=asset.split("/")[-1]+".sha256"
             meta=cmd('docker','exec','--user=65534:65534',proxy,'python','-I','-S','-B','-c',
-                     "import pathlib;print(pathlib.Path('/cache/files/packaging-24.2-py3-none-any.whl.sha256').read_text())")
-            require(json.loads(meta)==dict(sha256=SHA256,source_urls=[URL]),'metadata')
+                     "import pathlib;print(pathlib.Path('/cache/files/' + "+repr(side)+").read_text())")
+            require(json.loads(meta)==dict(sha256=expected,source_urls=[asset]),'metadata')
             r['sidecar']=json.loads(meta)
         finally:
             try:
@@ -191,12 +195,13 @@ def run(src,out,version,image,*,pip_client=False):
             actions.append('cache_hit')
         require([e['action'] for e in events]==actions
                 and all(all(e[k]==v for k,v in context.items()) for e in events),'event association')
-        review_transfers(r,events)
+        review_transfers(r,events,metadata=metadata)
 
 
 if __name__=='__main__':
-    require(sys.argv[1:] in ([],['--pip-download']),'client choice')
-    out=Path(os.environ['RUNNER_TEMP'])/'onefile'
+    require(sys.argv[1:] in ([],['--pip-download'],['--metadata']),'client choice')
+    metadata=sys.argv[1:]==['--metadata']
+    out=Path(os.environ['RUNNER_TEMP'])/('metadata' if metadata else 'onefile')
     out.mkdir()
     with tempfile.TemporaryDirectory() as d:
         release=Path(d)/'release'
@@ -205,11 +210,11 @@ if __name__=='__main__':
         src=Path(d)/'src'
         shutil.copytree(release/'package/src',src)
         proxy=src/'stage2_framework/layer_b_proxy.py'
-        proxy.write_text(candidate_overlay(proxy.read_text()))
+        proxy.write_text(candidate_overlay(proxy.read_text(),metadata=metadata))
         for name in ('onefile.py','request_window.py','cache_admission.py'):
             require(not (src/name).exists(),'overlay collision')
             shutil.copyfile(base/name,src/name)
         verify(release)
         for v,image in IMAGES.items():
             cmd('docker','pull','--platform','linux/amd64',image)
-            run(src,out,v,image,pip_client=sys.argv[1:]==['--pip-download'])
+            run(src,out,v,image,pip_client=sys.argv[1:]==['--pip-download'],metadata=metadata)
