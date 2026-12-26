@@ -1,0 +1,23 @@
+import socket,unittest
+from unittest.mock import patch
+from cold_control import INDEX,MEDIA,restricted_transport
+
+
+class Cold(unittest.TestCase):
+    def test_route(self):
+        get=restricted_transport(self.fail)
+        with patch('socket.getaddrinfo') as dns:
+            for addr in [INDEX+'x',INDEX+'?x',INDEX.replace('pypi.org','localhost')]:
+                with self.assertRaisesRegex(ValueError,'control route'),get(addr,MEDIA):
+                    self.fail()
+            dns.assert_not_called()
+
+    def test_dns(self):
+        get=restricted_transport(self.fail)
+        for ip in ['127.0.0.1','10.0.0.1','169.254.169.254','224.0.0.1','100.64.0.1']:
+            rows=[(socket.AF_INET,socket.SOCK_STREAM,socket.IPPROTO_TCP,'',(s,443))
+                  for s in ('8.8.8.8',ip)]
+            with patch('socket.getaddrinfo',return_value=rows),patch('socket.socket') as sock:
+                with self.assertRaisesRegex(ValueError,'non-public route'),get(INDEX,MEDIA):
+                    self.fail()
+                sock.assert_not_called()
