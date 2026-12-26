@@ -100,6 +100,40 @@ def verify_host_reviews(cell):
     require(digest(derived)==digest(cell['reviews']),'stale host reviews')
 
 
+def verify_transfers(out,cell):
+    """Rebuild the closed fixture inventory from pinned sources before export."""
+    import re
+    import dependency_chain as chain
+    uid=cell['cell_id']
+    require(re.fullmatch('[a-f0-9]{32}',uid) and cell['target_id']=='synthetic-'+uid,'transfer cell')
+    folder=out/uid
+    sources=chain.sources()
+    require(not folder.is_symlink() and folder.is_dir() and
+            {p.name for p in folder.iterdir()}=={str(i) for i in range(len(sources))},'transfer inventory')
+    expected={}
+    for stage,row in zip(('dependency_resolution','dependency_acquisition'),cell['records'][4:6]):
+        require(row['stage']==stage and row['python_version']==cell['key'][1] and
+                all(row[k]==cell[k] for k in ('target_id','run_id','attempt','commit','image','proxy_id')),
+                'transfer execution')
+        raw=cell['audit_final']['executions/'+row['execution_id']+'.jsonl']
+        require(raw==row['event_log_b64'],'transfer log')
+        events=chain.events(base64.b64decode(raw,validate=True),row)
+        require(events==row['events'],'transfer events')
+        for i,event in enumerate(events):
+            group,name,pin=sources[event['url']]
+            key=group+'/'+name
+            size=event['bytes']
+            require(size<65536,'fixture size')
+            entry=dict(member=str(i),sha256=pin,bytes=size)
+            require(expected.setdefault(key,entry)==entry,'transfer length')
+    require(cell.get('transfer_archive')==expected,'transfer manifest')
+    with open(os.devnull,'wb') as sink:
+        for item in expected.values():
+            size=item['bytes']
+            require(chain.stream_cache(folder/item['member'],item['sha256'],size,sink)==size,
+                    'transfer size')
+
+
 def export(temp,out,images,stages,dep):
     from verify import verify
     release=temp/'release'
@@ -108,7 +142,8 @@ def export(temp,out,images,stages,dep):
     dest.mkdir()
     cells={}
     for v,image in images.items():
-        c=json.loads((out/(v+'.json')).read_bytes())
+        from report_guard import unique
+        c=json.loads((out/(v+'.json')).read_bytes(),object_pairs_hook=unique)
         validate(c,stages,dep)
         require(c['key'][1]==v and c['image']==image and c['complete'] is c['cleanup'] is c['network_removed'] is True
                 and c['proxy_removed'] is True and c['commit']==os.environ['GITHUB_SHA']
@@ -117,7 +152,10 @@ def export(temp,out,images,stages,dep):
         for row in c["records"]:
             verify_admission(row)
         verify_host_reviews(c)
+        require(c['attempt']==os.environ['GITHUB_RUN_ATTEMPT'],'attempt')
+        verify_transfers(out,c)
         cells[v]=c
+    require(len({c['cell_id'] for c in cells.values()})==len(images),'duplicate transfer cell')
     src=dest/'synthetic.jsonl'
     table=dest/'synthetic.csv'
     with src.open('xb') as f:
