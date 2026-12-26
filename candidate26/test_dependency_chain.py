@@ -127,3 +127,30 @@ class Dependency(unittest.TestCase):
             with self.assertRaises(ValueError):chain.resolution(report,bad,'peer')
         report['install'][1]['metadata']['requires_dist']=[]
         with self.assertRaisesRegex(ValueError,'graph edge'):chain.resolution(report,deps,'peer')
+
+    def test_file_capture(self):
+        path=self.root/'large'
+        body=bytes(range(256))*1025
+        path.write_bytes(body)
+        def copy(dest,limit=len(body)):
+            return chain.stream_cache(path,chain.sha(body),limit,dest)
+        with tempfile.TemporaryFile() as dest:
+            self.assertEqual(copy(dest),len(body))
+            dest.seek(0)
+            self.assertEqual(dest.read(),body)
+        with self.assertRaisesRegex(ValueError,'cache bound'):copy(chain.io.BytesIO(),len(body)-1)
+        class Sink:
+            def write(self,b):
+                self.count+=1
+                if self.count==1:self.action()
+                return len(b)
+        for action,reason in [(lambda:path.write_bytes(b'x'),'cache truncated'),
+                              (lambda:path.replace(path.with_suffix('.old')) or None,'removed')]:
+            path.write_bytes(body)
+            sink=Sink()
+            sink.action=action
+            sink.count=0
+            with self.assertRaisesRegex(ValueError,reason) if reason!='removed' else self.assertRaises(FileNotFoundError):
+                copy(sink)
+        path.write_bytes(body[::-1])
+        with self.assertRaisesRegex(ValueError,'cache identity'):copy(chain.io.BytesIO())

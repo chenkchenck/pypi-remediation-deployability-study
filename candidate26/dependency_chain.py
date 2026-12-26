@@ -99,8 +99,37 @@ print(json.dumps(out))
     return json.loads(cmd('docker','exec','--user=65534:65534',proxy,'python','-I','-S','-B','-c',script,*names),
                       object_pairs_hook=unique)
 
+def stream_cache(path,pin,limit,sink):
+    """Caller owns an unpublished sink. Discard partial output on any exception."""
+    import os,stat
+    check(type(limit) is int and limit>0,'cache bound')
+    directory=os.open(path.parent,os.O_DIRECTORY|os.O_NOFOLLOW|os.O_RDONLY)
+    try:
+        fd=os.open(path.name,os.O_NOFOLLOW|os.O_NONBLOCK|os.O_RDONLY,dir_fd=directory)
+        with os.fdopen(fd,'rb',buffering=0) as source:
+            start=os.fstat(fd)
+            check(stat.S_ISREG(start.st_mode) and start.st_nlink==1,'cache member')
+            check(0<start.st_size<=limit,'cache bound')
+            digest=hashlib.sha256()
+            left=start.st_size
+            while left:
+                chunk=source.read(min(left,65536))
+                check(chunk,'cache truncated')
+                digest.update(chunk)
+                check(sink.write(chunk)==len(chunk),'cache sink')
+                left-=len(chunk)
+            current=os.stat(path.name,dir_fd=directory,follow_symlinks=False)
+            def identity(st):
+                return st.st_dev,st.st_ino,st.st_ctime_ns,st.st_size,st.st_nlink
+            check(not source.read(1) and identity(start)==identity(os.fstat(fd))==identity(current)
+                  and os.path.samestat(os.fstat(directory),path.parent.lstat()),'cache changed')
+            check(digest.hexdigest()==pin,'cache identity')
+            return start.st_size
+    finally:
+        os.close(directory)
+
+
 def cache(root,metadata,logs):
-    from joined import capture
     items=sources()
     check(set(metadata)=={g+'/'+f for g,f,_ in items.values()},'metadata inventory')
     result={}
@@ -110,9 +139,12 @@ def cache(root,metadata,logs):
         check(not directory.is_symlink() and {p.name for p in directory.iterdir()}==names,'cache inventory')
     for url,(group,file,pin) in items.items():
         key=group+'/'+file
-        payload=capture(root/key)
+        # Keep closed fixture JSON bounded. Larger evidence uses a separate file sink.
+        dest=io.BytesIO()
+        stream_cache(root/key,pin,65535,dest)
+        payload=dest.getvalue()
         meta=json.loads(base64.b64decode(metadata[key],validate=True),object_pairs_hook=unique)
-        check(sha(payload)==pin and meta==dict(sha256=pin,source_urls=[url]),'cache identity')
+        check(meta==dict(sha256=pin,source_urls=[url]),'cache identity')
         check(all(sum(e['url']==url and e['bytes']==len(payload) for e in log)==1 for log in logs),'byte count')
         result[key]=base64.b64encode(payload).decode()
     check(len(logs)==2 and len({e['event_id'] for log in logs for e in log})==8,'event coverage')
