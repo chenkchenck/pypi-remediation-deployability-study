@@ -8,7 +8,7 @@ permissions:
   actions: read
 jobs:
   audit:
-    if: github.run_attempt == 1 && github.event.before == 'df6efe8fbb6c3160f041a433523adfc4968ef537'
+    if: github.run_attempt == 1 && github.event.before == '881a33745dbe7139f06728b9124020ecde142c81'
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     steps:
@@ -24,23 +24,23 @@ jobs:
           mkdir engineering/nine-review/raw
           cd engineering/nine-review/raw
           api="repos/$GITHUB_REPOSITORY/actions"
-          for id in 50803439506 50803439515; do
+          for id in 51879465047 51879465068; do
             gh api "$api/runs/$id" > "$id.run.json"
             gh api "$api/runs/$id/jobs?filter=all" > "$id.jobs.json"
           done
-          gh api "$api/runs/50803439506/artifacts" > 50803439506.artifacts.json
-          for id in 17439031852 17439370134 17438586925; do
+          gh api "$api/runs/51879465047/artifacts" > 51879465047.artifacts.json
+          for id in 17885366610 17885295708 17885266578; do
             gh api "$api/artifacts/$id/zip" > "$id.zip"
           done
       - name: Rebuild fixed inputs and verify raw observations
         run: |
           set -euo pipefail
-          candidate=df6efe8fbb6c3160f041a433523adfc4968ef537
+          candidate=881a33745dbe7139f06728b9124020ecde142c81
           test "$(git rev-parse HEAD^)" = "$candidate"
           git diff --exit-code "$candidate" HEAD -- candidate26 audit25
           out="$PWD/engineering/nine-review"
           git archive --format=zip "$candidate" > "$out/source.zip"
-          git diff eb6456538c5f693826e94cd0f28837800f6fef68 "$candidate" > "$out/change.diff"
+          git diff 3e4297157fd0caa09b14ee32b77a18434f2621bc "$candidate" > "$out/change.diff"
           for version in 3.11 3.12 3.13; do
             python3 -B candidate26/predelete/make_plan.py "$out/plan-$version.json" "$version"
             python3 -B candidate26/predelete/make_closed.py "$out/closed-$version.json" "$version"

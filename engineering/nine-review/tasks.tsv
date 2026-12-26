@@ -1,21 +1,21 @@
 id	priority	status	depends	evidence	next
 E01	P0	PASS	-	reapgate/tasks.tsv	继承历史独立复核，限工程归档
-E02	P0	RUNNING	E04	./review.sh ./raw/	同轮27阶段54回调均可复核，尚无全生命周期完备性认证
-E03	P0	RUNNING	E02,E04,E05,E08,E10	./volume_check.py	九阶段合成已贯通，生产入口与有效性判定未通过
-E04	P0	RUNNING	-	./volume_check.py diskbound/failure.log diskorder/failure.log layout2/failure.json	cgroupfs三镜像合成通过，systemd清理失败保留；正式配置未变
-E05	P0	BLOCKED	E04	./proxy_check.py envguard/RESUME.md	代理已绑定桥网段和端点，单文件上游及封闭TLS不覆盖正式依赖集合
+E02	P0	RUNNING	E04	scope_review.py raw/	每阶段独立父组与叶组配对实测，峰值差异不可固定扣除，历史失败见 ../lastread，尚无全生命周期完备性认证
+E03	P0	RUNNING	E02,E04,E05,E08,E10	../tailperiod/volume_check.py	九阶段合成已贯通，生产入口与有效性判定未通过
+E04	P0	RUNNING	-	../tailperiod/volume_check.py diskbound/failure.log diskorder/failure.log layout2/failure.json	cgroupfs三镜像合成通过，systemd清理失败保留；正式配置未变
+E05	P0	BLOCKED	E04	../tailperiod/proxy_check.py envguard/RESUME.md	代理已绑定桥网段和端点，单文件上游及封闭TLS不覆盖正式依赖集合
 E06	P0	BLOCKED	E02,E03	second/RESUME.md	不跨版本拼接，最终路径冻结后做影响分析
-E07	P0	RUNNING	E04,E10	monotone/integration.log	已有取消证据，补外部见证下恢复和隔离
-E08	P0	RUNNING	E02	stage_export.py	27阶段诊断导出，缺少生产有效性证明；有效性、分类与导出仍待真实同路验收
-E09	P0	RUNNING	E10	monotone/RESUME.md	独立仓库部署未核实；未满足部署标准
-E10	P0	BLOCKED	-	monotone/full.json monotone/changes.diff	单机合成；缺外部独立持久化和防管理员整体回滚证明
-E11	P0	BLOCKED	E09	envguard/live-owner.json	独立服务及实际权限隔离待验证
-E12	P0	RUNNING	E03,E07,E11	monotone/full.log stage_export.py	合成授权六片与真实容器九阶段分离
-E13	P0	RUNNING	-	budget-50803439515.json scenario.json	核实费用与新路径耗时，正式Pilot后重估
+E07	P0	RUNNING	E04,E10	../dualmark/integration.log	已有取消证据，补外部见证下恢复和隔离
+E08	P0	RUNNING	E02	./cells.py	27阶段诊断导出，缺少生产有效性证明；有效性、分类与导出仍待真实同路验收
+E09	P0	RUNNING	E10	./RESUME.md	独立仓库部署仅README；零工作流
+E10	P0	BLOCKED	-	./full.json ./changes.diff	双签名见证仅单机合成；缺外部独立持久化和防管理员整体回滚证明
+E11	P0	BLOCKED	E09	../dualmark/audit_public.log ../dualmark/installation.log	独立服务及实际权限隔离待验证
+E12	P0	RUNNING	E03,E07,E11	./full.log ./cells.py	三单元诊断隔离，六片合成逐键监控，未真实同路执行
+E13	P0	RUNNING	-	budget-51879465068.json scenario.json	核实费用与新路径耗时，正式Pilot后重估
 E14	P0	BLOCKED	E01,E02,E03,E04,E05,E06,E07,E08,E09,E10,E11,E12,E13	tasks.tsv	全部P0通过才申请集中验收
 E15	P0	BLOCKED	E14	convergence/review.json	独立批准后仅一次36键
 E16	P0	BLOCKED	E15	envguard/plan.json	PG全通过及独立24小时授权
 E17	P0	BLOCKED	E16	convergence/review.json	一次消费后执行六片1155键
-E18	P0	BLOCKED	E17	monotone/full.json	现有统计均合成，待正式STAT验收
+E18	P0	BLOCKED	E17	./full.json	现有统计均合成，待正式STAT验收
 E19	P1	BLOCKED	E18	tasks.tsv	待认证，不生成论文结论
 E20	P1	TODO	-	envguard/RESUME.md	历史OSV仍不确定；后续离线准备延后

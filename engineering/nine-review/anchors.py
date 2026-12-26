@@ -10,7 +10,7 @@ def check(rows,anchor,removed):
         require(r['anchor_before']==r['anchor_release']==r['anchor_final']==anchor,'anchor changed')
         require(r['id']!=anchor['id'] and r['pid']!=anchor['pid'],'collision')
         parent,leaf=anchor['group']
-        require(parent==start['opening']['parent'] and parent==entry['before'][0],'shared parent')
+        require([parent,start['opening']['parent']]==r['allocation'] and start['opening']['parent']==entry['before'][0],'shared parent')
         require(len({parent[1],leaf[1],r['start']['group'][1]})==3,'leaf collision')
     return verify(rows,closing)
 anchor=get('anchor')

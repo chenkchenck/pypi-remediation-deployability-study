@@ -41,6 +41,7 @@ def readback(trace,group,files,pids):
     return values
 
 def inspect(row,opening,entry,parent):
+    parent+="/measurement-"+row["execution_id"]
     require(row['membership']=='0::/'+parent+'/'+row['id'] and
             row['host']['CgroupParent']=='/'+parent,'scope binding')
     require(row['verdict']==dict(consistent=True,production_eligible=False,terminal='INCONCLUSIVE')

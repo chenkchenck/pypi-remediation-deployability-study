@@ -3,9 +3,9 @@ from pathlib import Path
 import hashlib,json,zipfile
 if not __debug__:raise RuntimeError('assertions disabled')
 root=Path('raw')
-sha='df6efe8fbb6c3160f041a433523adfc4968ef537'
-pins={'3.12': (17439370134, 'b58ce1580531068bc1ce82ad03e7cec182c0c38189863e4151da6552ed3d505b'), '3.13': (17439031852, 'bb224bf7df5ddf8475e36064f7ca28f732a80b049db4af8eeb70f73b4f7f2b20'), '3.11': (17438586925, '4de6c1b2cb49dc2ea7d6164ad38fc5bb0cf95639d07f08bf42dbc731f349d9d2')}
-for run,wf,count in [(50803439506,'predelete26',3),(50803439515,'tests',1)]:
+sha='881a33745dbe7139f06728b9124020ecde142c81'
+pins={'3.12': (17885366610, '4c1aabbadaad92d26e6ca9605dd46ecd50e04a3db649a87b119a217672d5ccee'), '3.13': (17885295708, '6e693ee268e341a8006ecbe08f3e0fe6a771777f7cb24091480a8a9ace024800'), '3.11': (17885266578, 'b4c2c7de2a79403da4ea2c8cf1414dcdfdaa22f1cc2ef3b10d569adc85afda1e')}
+for run,wf,count in [(51879465047,'predelete26',3),(51879465068,'tests',1)]:
     r=json.loads((root/f'{run}.run.json').read_bytes())
     assert r['head_sha']==sha and r['id']==run and r['run_attempt']==1 and r['conclusion']=='success'
     assert r['repository']['full_name']=='chenkchenck/pypi-remediation-deployability-study'
@@ -19,5 +19,5 @@ for v,(aid,h) in pins.items():
     assert hashlib.sha256(p.read_bytes()).hexdigest()==h
     with zipfile.ZipFile(p) as z:
         assert z.testzip() is None and len(z.namelist())==len(set(z.namelist()))
-        assert z.read('identity').decode().split()==[sha,'50803439506','1','trial']
+        assert z.read('identity').decode().split()==[sha,'51879465047','1','trial']
     print(v,aid,h)

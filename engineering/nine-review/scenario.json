@@ -1,7 +1,7 @@
 {
   "scope": "exploratory timing sensitivity",
-  "spent": 503,
-  "remaining": 697,
+  "spent": 521,
+  "remaining": 679,
   "historical_run": "49157124968",
   "historical_only": {
     "pilot": 9,
@@ -14,7 +14,7 @@
       "3.13-1": 79
     },
     "scenario_minutes": 522,
-    "headroom": 175,
+    "headroom": 157,
     "within_arithmetic_limit": true
   },
   "synthetic_run": "50199133811",
@@ -25,130 +25,130 @@
   },
   "sensitivity_by_hypothetical_overhead_minutes": {
     "0": {
-      "uniform_additional_us_per_key": 8863012,
+      "uniform_additional_us_per_key": 7995822,
       "last_fitting": {
-        "pilot": 15,
+        "pilot": 14,
         "full": {
-          "3.11-0": 121,
-          "3.11-1": 123,
-          "3.12-0": 109,
-          "3.12-1": 111,
-          "3.13-0": 107,
-          "3.13-1": 107
+          "3.11-0": 118,
+          "3.11-1": 120,
+          "3.12-0": 106,
+          "3.12-1": 109,
+          "3.13-0": 104,
+          "3.13-1": 104
         },
-        "scenario_minutes": 697,
+        "scenario_minutes": 679,
         "headroom": 0,
         "within_arithmetic_limit": true
       },
       "first_exceeding": {
-        "pilot": 15,
+        "pilot": 14,
         "full": {
-          "3.11-0": 121,
-          "3.11-1": 123,
-          "3.12-0": 109,
-          "3.12-1": 112,
-          "3.13-0": 107,
-          "3.13-1": 107
+          "3.11-0": 118,
+          "3.11-1": 120,
+          "3.12-0": 107,
+          "3.12-1": 109,
+          "3.13-0": 104,
+          "3.13-1": 104
         },
-        "scenario_minutes": 698,
+        "scenario_minutes": 680,
         "headroom": -1,
         "within_arithmetic_limit": false
       }
     },
     "30": {
-      "uniform_additional_us_per_key": 7374060,
+      "uniform_additional_us_per_key": 6441418,
       "last_fitting": {
-        "pilot": 14,
+        "pilot": 13,
         "full": {
-          "3.11-0": 116,
-          "3.11-1": 118,
-          "3.12-0": 104,
-          "3.12-1": 107,
-          "3.13-0": 102,
-          "3.13-1": 102
+          "3.11-0": 113,
+          "3.11-1": 116,
+          "3.12-0": 101,
+          "3.12-1": 104,
+          "3.13-0": 99,
+          "3.13-1": 99
         },
-        "scenario_minutes": 697,
+        "scenario_minutes": 679,
         "headroom": 0,
         "within_arithmetic_limit": true
       },
       "first_exceeding": {
-        "pilot": 14,
+        "pilot": 13,
         "full": {
-          "3.11-0": 116,
-          "3.11-1": 118,
-          "3.12-0": 105,
-          "3.12-1": 107,
-          "3.13-0": 102,
-          "3.13-1": 102
+          "3.11-0": 113,
+          "3.11-1": 116,
+          "3.12-0": 102,
+          "3.12-1": 104,
+          "3.13-0": 99,
+          "3.13-1": 99
         },
-        "scenario_minutes": 698,
+        "scenario_minutes": 680,
         "headroom": -1,
         "within_arithmetic_limit": false
       }
     },
     "60": {
-      "uniform_additional_us_per_key": 5819656,
+      "uniform_additional_us_per_key": 4891030,
       "last_fitting": {
-        "pilot": 13,
+        "pilot": 12,
         "full": {
-          "3.11-0": 111,
-          "3.11-1": 114,
-          "3.12-0": 99,
-          "3.12-1": 102,
-          "3.13-0": 97,
-          "3.13-1": 97
+          "3.11-0": 108,
+          "3.11-1": 111,
+          "3.12-0": 97,
+          "3.12-1": 99,
+          "3.13-0": 94,
+          "3.13-1": 94
         },
-        "scenario_minutes": 697,
+        "scenario_minutes": 679,
         "headroom": 0,
         "within_arithmetic_limit": true
       },
       "first_exceeding": {
-        "pilot": 13,
+        "pilot": 12,
         "full": {
-          "3.11-0": 111,
-          "3.11-1": 114,
-          "3.12-0": 100,
-          "3.12-1": 102,
-          "3.13-0": 97,
-          "3.13-1": 97
+          "3.11-0": 109,
+          "3.11-1": 111,
+          "3.12-0": 97,
+          "3.12-1": 99,
+          "3.13-0": 94,
+          "3.13-1": 94
         },
-        "scenario_minutes": 698,
+        "scenario_minutes": 680,
         "headroom": -1,
         "within_arithmetic_limit": false
       }
     },
     "120": {
-      "uniform_additional_us_per_key": 2741246,
+      "uniform_additional_us_per_key": 1803746,
       "last_fitting": {
         "pilot": 11,
         "full": {
-          "3.11-0": 102,
-          "3.11-1": 104,
-          "3.12-0": 90,
-          "3.12-1": 92,
-          "3.13-0": 87,
-          "3.13-1": 87
+          "3.11-0": 99,
+          "3.11-1": 101,
+          "3.12-0": 87,
+          "3.12-1": 89,
+          "3.13-0": 84,
+          "3.13-1": 84
         },
-        "scenario_minutes": 697,
+        "scenario_minutes": 679,
         "headroom": 0,
         "within_arithmetic_limit": true
       },
       "first_exceeding": {
         "pilot": 11,
         "full": {
-          "3.11-0": 102,
-          "3.11-1": 104,
-          "3.12-0": 90,
-          "3.12-1": 92,
-          "3.13-0": 87,
-          "3.13-1": 88
+          "3.11-0": 99,
+          "3.11-1": 101,
+          "3.12-0": 87,
+          "3.12-1": 89,
+          "3.13-0": 84,
+          "3.13-1": 85
         },
-        "scenario_minutes": 698,
+        "scenario_minutes": 680,
         "headroom": -1,
         "within_arithmetic_limit": false
       }
     },
-    "175": {
+    "157": {
       "uniform_additional_us_per_key": 0,
       "last_fitting": {
         "pilot": 9,
@@ -160,7 +160,7 @@
           "3.13-0": 78,
           "3.13-1": 79
         },
-        "scenario_minutes": 697,
+        "scenario_minutes": 679,
         "headroom": 0,
         "within_arithmetic_limit": true
       },
@@ -174,12 +174,12 @@
           "3.13-0": 78,
           "3.13-1": 79
         },
-        "scenario_minutes": 698,
+        "scenario_minutes": 680,
         "headroom": -1,
         "within_arithmetic_limit": false
       }
     },
-    "176": null
+    "158": null
   },
   "approved_new_pilot_keys": 0,
   "billing_confirmation": false,

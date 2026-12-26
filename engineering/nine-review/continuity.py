@@ -23,13 +23,13 @@ def verify(data,closing):
                 tuple(early['group']) not in leaves,'leaf binding')
         leaves.add(tuple(early['group']))
         require([e[:2] for e in early['entries']]==[e[:2] for e in initial['entries']],'file binding')
-        require(parent==a['before'][0]==r['closed']['parent'],'parent identity')
+        require(parent==a['before'][0]==r['inner_closed']['parent'],'parent identity')
         require(r['peer']['end']<r['closed']['at']<times[stage+':removed'],'removal time')
         require(r['closed']['counts']==r['end'],'removal drift')
         if last is None:
             require(not any(v for fields in r['baseline'].values() for v in fields.values()),'dirty start')
         else:
-            require(parent==last['parent'] and r['baseline']==last['counts'],'gap')
+            require(r['closed']['parent']==last['parent'] and r['baseline']==last['counts'],'gap')
         inspect(r,start["opening"],a,base.name)
         last=r['closed']
         for k,_,raw,t in early['entries']:
