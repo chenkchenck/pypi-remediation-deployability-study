@@ -280,6 +280,27 @@ def anchor_state(cid,image):
         return dict(id=cid,pid=pid,group=status(path),started=info['State']['StartedAt'],
                     membership=membership,birth=relation(proc)[1])
 
+def cumulative(rows):
+    total=None
+    parent=None
+    for r in rows:
+        before=r['outer_before']
+        if total is None:
+            parent=before['parent']
+            total={k:dict.fromkeys(fields,0) for k,fields in before['counts'].items()}
+        need(before['parent']==r['closed']['parent']==parent and before['counts']==total,'outer history')
+        delta=r['event_span']
+        need(delta.keys()==total.keys()=={'memory.events','pids.events'} and delta==r['end'],'stage counters')
+        for k,fields in total.items():
+            need(fields.keys()==delta[k].keys() and fields,'counter fields')
+            for f in fields:
+                n=delta[k][f]
+                need(type(n) is int and 0<=n<2**64-fields[f],'invalid counter')
+                fields[f]+=n
+        need(total==r['outer_after']==r['closed']['counts'],'outer sum')
+    need(total is not None,'empty stages')
+    return total
+
 def close_scope(path,parent,counts,anchor=None,image=None):
     need(status(path)==[parent,None],'post-removal identity')
     if anchor:
@@ -404,10 +425,13 @@ def exercise(backend_args,child,expected,barrier):
                 time.sleep(.05)
             need(not scope.exists(),'systemd scope residual')
         elif scope.exists():
-            if len(retained)==len(cases):
-                last=json.loads(retained[cases[-1]])
-                save('scope-close',close_scope(scope/last['id'],last['closed']['parent'],last['end']))
-            scope.rmdir()  # Only the empty private parent can be removed.
+            try:
+                if len(retained)==len(cases):
+                    rows=[json.loads(retained[k]) for k in cases]
+                    last=rows[-1]
+                    save('scope-close',close_scope(scope/last['id'],last['closed']['parent'],cumulative(rows)))
+            finally:
+                scope.rmdir()  # Only the empty private parent can be removed.
         elif len(retained)==len(cases):raise ValueError('missing final scope')
         save('shutdown.json',dict(status=status,scope_exists=scope.exists()))
         need(status==0,'daemon cleanup')

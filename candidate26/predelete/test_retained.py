@@ -54,3 +54,20 @@ class Peak(unittest.TestCase):
                 with self.subTest(i=i),self.assertRaisesRegex(ValueError,reason):peak_chain(groups,bad,end)
             (root/'memory.peak').unlink()
             with self.assertRaises(FileNotFoundError):peak_pair(root)
+
+class Aggregate(unittest.TestCase):
+    def test_prior_pressure(self):
+        from trial import cumulative
+        def counters(n):return {'memory.events':dict(max=n*15,oom_kill=n),'pids.events':dict(max=n)}
+        def row(start,delta):
+            return dict(outer_before=dict(parent=[1,2],counts=counters(start)),
+                        event_span=counters(delta),end=counters(delta),outer_after=counters(start+delta),
+                        closed=dict(parent=[1,2],counts=counters(start+delta)))
+        rows=[row(0,1),row(1,0)]
+        self.assertEqual(cumulative(rows),counters(1))
+        for key,reason in [('outer_before','outer history'),('closed','outer sum')]:
+            bad=copy.deepcopy(rows)
+            bad[1][key]['counts']=counters(0)
+            with self.assertRaisesRegex(ValueError,reason):cumulative(bad)
+        rows[1]['event_span']=counters(1)
+        with self.assertRaisesRegex(ValueError,'stage counters'):cumulative(rows)
