@@ -121,3 +121,96 @@ def audit_pair(identities,windows):
                 cache[e['filename']]=key
         reviews.append(_window(identity,events,objects,hashes,indices))
     return reviews
+
+
+def _embedded_metadata(wheel, filename, sidecar):
+    """Read just the selected metadata member. Never extract or import the wheel."""
+    from io import BytesIO
+    from stat import S_IFMT, S_IFREG
+    from zipfile import ZipFile, BadZipFile, ZIP_DEFLATED, ZIP_STORED
+    # Only the selected wheel may establish the identity of its PEP 658 sidecar.
+    prefix=unquote(filename).split('-')
+    require(filename.endswith('.whl') and len(prefix) in (5,6),'wheel filename')
+    member='-'.join(prefix[:2])+'.dist-info/METADATA'
+    try:
+        with ZipFile(BytesIO(wheel)) as archive:
+            entries=[i for i in archive.infolist() if i.filename.endswith('.dist-info/METADATA')]
+            require(len(entries)==1 and entries[0].filename==entries[0].orig_filename==member,
+                    'metadata member')
+            item=entries[0]
+            require(S_IFMT(item.external_attr>>16) in (0,S_IFREG) and not item.flag_bits&1
+                    and item.compress_type in (ZIP_STORED,ZIP_DEFLATED),'metadata type')
+            require(item.file_size==len(sidecar)>0,'metadata size')
+            with archive.open(item) as stream:
+                require(stream.read(len(sidecar)+1)==sidecar,'sidecar differs from embedded metadata')
+    except BadZipFile as exc:
+        raise ValueError('invalid wheel archive') from exc
+
+
+def audit_selection(identities,windows,*,report_bytes,target,proxy_url,offline_hashes,
+                    resolved_dependencies):
+    """Reconcile successful cold-cache PEP 691 windows with the actual pip selection.
+
+    Host authentication, live network policy, report directory integrity and cell
+    binding are separate preconditions. Missing proof blocks this evidence check.
+    A resolver failure is not a successful empty selection and must not enter here.
+    """
+    from email.parser import BytesHeaderParser
+    from ipaddress import IPv4Address,IPv4Network
+    import report_guard
+    endpoint=re.fullmatch(r'http://([0-9.]+):18080',proxy_url)
+    require(endpoint and any(IPv4Address(endpoint[1]) in IPv4Network(block)
+            for block in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')),'proxy origin')
+    audits=audit_pair(identities,windows)
+    require(target['target_id']==identities[0]['target_id'],'report target')
+    doc=report_guard.decode(report_bytes,target,identities[0]['python_version'])
+    by_url={}
+    inventory={}
+    for phase,(audit,(_,objects,_)) in enumerate(zip(audits,windows)):
+        for event in audit['receipts']:
+            url=event['url']
+            payload=objects[event['event_id']]
+            prior=by_url.setdefault(url,(payload,event,set()))
+            require(prior[0]==payload and prior[1]['index_url']==event['index_url'],'artifact drift')
+            prior[2].add(phase)
+            if not event['metadata']:
+                inventory[event['filename']]=event['sha256']
+    chosen=[]
+    projects=set()
+    for item in doc['install']:
+        if item['requested']:
+            continue
+        name=item['metadata']['name']
+        version=item['metadata']['version']
+        project=re.sub('[-_.]+','-',name.lower())
+        require(project not in projects and version,'duplicate or incomplete selection')
+        projects.add(project)
+        dl=item['download_info']
+        prefix=proxy_url+'/files.pythonhosted.org/'
+        require(dl['url'].startswith(prefix),'report proxy')
+        url='https://files.pythonhosted.org/'+dl['url'][len(prefix):]
+        require(url in by_url and not url.endswith('.metadata') and 1 in by_url[url][2],
+                'missing selected acquisition')
+        body,receipt,phases=by_url[url]
+        expected_index='https://pypi.org/simple/'+project+'/'
+        require(receipt['index_url']==expected_index,'selected project')
+        sha=receipt['sha256']
+        archive=dl['archive_info']
+        require(archive['hashes']['sha256']==sha and archive.get('hash','sha256='+sha)=='sha256='+sha,
+                'report artifact digest')
+        side=by_url.get(url+'.metadata')
+        require(0 in phases or (side is not None and 0 in side[2]),'missing resolution evidence')
+        if side is not None:
+            require(side[1]['index_url']==expected_index and side[1]['artifact_sha256']==sha,
+                    'sidecar source')
+            _embedded_metadata(body,receipt['filename'],side[0])
+            header=BytesHeaderParser().parsebytes(side[0])
+            require(header.get_all('Name')==[name] and header.get_all('Version')==[version],
+                    'report metadata')
+        chosen.append(dict(name=name,version=version,url=dl['url'],filename=receipt['filename'],
+                           sha256=sha,kind='runtime'))
+    require(chosen and chosen==resolved_dependencies,'resolved manifest')
+    # Preserve unselected backtracking transfers; they are not selected dependencies.
+    require(inventory==offline_hashes,'offline inventory')
+    return dict(selected=chosen,receipts=audits,report_sha256=digest(report_bytes),
+                production_eligible=False)
