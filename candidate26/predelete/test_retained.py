@@ -18,6 +18,16 @@ class Retained(unittest.TestCase):
         self.assertEqual((result['peak_difference'],result['cpu_difference']),(4096,1))
         self.assertFalse(result['production_eligible'])
         self.assertEqual(result['terminal'],'INCONCLUSIVE')
+    def test_counter_identity(self):
+        for rows,idx,source,reason in [
+                ((0,1),4,(0,5),'file alias'),((2,),4,(2,5),'file alias'),
+                ((2,),6,(2,5),'file replacement'),((2,),4,(0,4),'scope alias')]:
+            args=copy.deepcopy(self.args)
+            for i in rows:
+                args[i]['entries'][idx][1]=args[source[0]]['entries'][source[1]][1]
+            with self.subTest(rows=rows,reason=reason),self.assertRaisesRegex(ValueError,reason):
+                retained_check(*args)
+
     def test_scope(self):
         for s in ('','..','a'*31,'../'+'a'*29,None):
             with self.assertRaisesRegex(ValueError,'stage identity'):stage_name(s)

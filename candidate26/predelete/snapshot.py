@@ -153,6 +153,15 @@ def check_start(opening,start,entered,baseline,previous,pid,birth):
     else:
         need(previous['parent']==opening['parent'] and previous['counts']==baseline,'between cases')
 
+def retained_files(trace):
+    ids={}
+    for name,ident,_,_ in trace['entries']:
+        need(ids.setdefault(name,ident)==ident,'retained file replacement')
+    keys={tuple(i) for i in ids.values()}
+    need(len(keys)==len(ids) and tuple(trace['group']) not in keys,'retained file alias')
+    return keys|{tuple(trace['group'])}
+
+
 def retained(trace):
     """A kernel-created virtual file inventory on an empty, dedicated host cgroup."""
     need(tuple(e[0] for e in trace['entries'])==ORDER,'retained inventory')
@@ -172,6 +181,7 @@ def retained_check(initial,after,tail,span):
          <tail['end']<after['begin'],'retained order')
     need([e[:2] for e in initial['entries']]==[e[:2] for e in after['entries']],'retained replacement')
     start,end,leaf=map(retained,(initial,after,tail))
+    need(retained_files(after).isdisjoint(retained_files(tail)),'retained scope alias')
     for name in ('memory.events','pids.events'):
         need(not any(start[name].values()) and start[name].keys()==span[name].keys()
              and end[name]==span[name]==leaf[name],'retained events')
