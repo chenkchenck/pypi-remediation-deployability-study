@@ -34,7 +34,7 @@ def persist(path,obj):
     try:os.fsync(fd)
     finally:os.close(fd)
 
-def record(base,root,args,binary,delegate,entered):
+def record(base,root,args,binary,delegate,entered,*,observe_peaks=None):
     cid=args[-1]
     directory=base/'out'/cid
     row=dict(id=cid,entered=entered,args=args)
@@ -51,6 +51,7 @@ def record(base,root,args,binary,delegate,entered):
         else:raise ValueError('callback overflow')
         row.update(slot=slot,before=status(root))
         if slot==1:sample(root,row.setdefault('snapshot',{}))
+        if slot==1 and observe_peaks is not None:row['peaks']=observe_peaks(root)
         row.update(caller=caller(cid),runtime=digest(binary))
         if slot==2 and args[-3:-1]==['delete','--force']:
             try:

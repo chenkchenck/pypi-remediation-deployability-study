@@ -21,11 +21,12 @@ if 'delete' in args and re.fullmatch('[a-f0-9]{64}',args[-1]):
     sys.path.insert(0,str(base))
     try:
         from journal import record
+        from snapshot import peak_pair
         from layout import measured as target
         path=target(base,args[-1])
     except Exception:pass
     else:
         rc=record(base,path,args,binary,
-                  lambda:subprocess.call([binary,*args]),entered)
+                  lambda:subprocess.call([binary,*args]),entered,observe_peaks=peak_pair)
         sys.exit(rc if rc>=0 else 128-rc)
 os.execv(binary,['runc',*args])

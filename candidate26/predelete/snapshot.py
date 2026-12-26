@@ -125,7 +125,7 @@ def before_start(scope,cid):
     sample(root,trace)
     need(init==membership(),'init changed')
     need(state==status(root) and state[1]==trace['group'],'prestart identity')
-    return dict(parent=state[0],snapshot=trace,init=init)
+    return dict(parent=state[0],snapshot=trace,init=init,peaks=peak_pair(root))
 
 def check_start(opening,start,entered,baseline,previous,pid,birth):
     early=opening['snapshot']
@@ -183,3 +183,48 @@ def retained_check(initial,after,tail,span):
                 cpu_difference=end['cpu.stat']['usage_usec']-leaf['cpu.stat']['usage_usec'],
                 peak_difference=end['memory.peak']-leaf['memory.peak'],
                 production_eligible=False,terminal='INCONCLUSIVE')
+
+def peak_pair(root):
+    """Bracket the two charge domains. Never subtract one from a limit."""
+    from journal import status
+    result=dict(begin=time.monotonic_ns(),groups=status(root),reads=[])
+    for directory in (root.parent,root,root,root.parent):
+        scope=os.open(directory,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+        try:
+            for name in ('memory.current','memory.peak'):
+                fd=os.open(name,os.O_RDONLY|os.O_NOFOLLOW,dir_fd=scope)
+                try:
+                    raw=os.read(fd,64)
+                    need(0<len(raw)<64 and raw.endswith(b'\n'),'peak encoding')
+                    result['reads'].append([identity(scope),identity(fd),name,number(raw[:-1].decode('ascii')),time.monotonic_ns()])
+                finally:os.close(fd)
+        finally:os.close(scope)
+    need(result['groups']==status(root),'peak scope')
+    result['end']=time.monotonic_ns()
+    return result
+
+def peak_chain(groups,traces,after):
+    need(len(traces)==3,'peak points')
+    files={}
+    previous=[0,0]
+    last=0
+    points=[]
+    for trace in traces:
+        need(trace['groups']==groups and len(trace['reads'])==8 and last<trace['begin'],'peak binding')
+        last=trace['begin']
+        values=[[],[]]
+        for i,(group,ident,name,n,t) in enumerate(trace['reads']):
+            index=int(2<=i<6)
+            need(group==groups[index] and name==('memory.current','memory.peak')[i%2]
+                 and files.setdefault((index,name),ident)==ident and ident[0]==group[0],'peak file')
+            need(last<=t<=trace['end'] and type(n) is int and n>=0,'peak time')
+            last=t
+            if name=='memory.peak':values[index].append(n)
+        need(all(lo<=a<=b for lo,(a,b) in zip(previous,values)),'peak rollback')
+        previous=[p[-1] for p in values]
+        points.append(values)
+        last=trace['end']
+    need(len(set(map(tuple,files.values())))==4 and last<after['begin']
+         and after['group']==groups[0] and after['entries'][4][1]==files[0,'memory.peak']
+         and int(after['entries'][4][2])>=previous[0],'peak closure')
+    return points

@@ -30,3 +30,27 @@ class Retained(unittest.TestCase):
             with self.subTest(reason=reason),self.assertRaisesRegex(ValueError,reason):retained_check(*args)
         for k in (3,7):self.args[1]['entries'][k][2]='max 1'
         with self.assertRaisesRegex(ValueError,'retained events'):retained_check(*self.args)
+
+class Peak(unittest.TestCase):
+    def test_domains(self):
+        import tempfile
+        from pathlib import Path
+        from snapshot import peak_pair,peak_chain
+        with tempfile.TemporaryDirectory() as d:
+            parent=Path(d)
+            root=parent/'leaf'
+            root.mkdir()
+            for path,n in [(parent,8192),(root,4096)]:
+                for name in ('memory.peak','memory.current'):
+                    (path/name).write_text(str(n)+'\n')
+            traces=[peak_pair(root) for _ in range(3)]
+            groups=traces[0]['groups']
+            end=dict(begin=traces[-1]['end']+1,group=groups[0],entries=[None]*5)
+            end['entries'][4]=['memory.peak',traces[-1]['reads'][1][1],'8192',end['begin']]
+            self.assertEqual(peak_chain(groups,traces,end),[[[8192,8192],[4096,4096]]]*3)
+            for i,val,reason in [(0,groups[1],'file'),(1,[0,1],'file'),(2,'cpu.stat','file'),(3,1,'rollback'),(4,0,'time')]:
+                bad=copy.deepcopy(traces)
+                bad[-1]['reads'][1][i]=val
+                with self.subTest(i=i),self.assertRaisesRegex(ValueError,reason):peak_chain(groups,bad,end)
+            (root/'memory.peak').unlink()
+            with self.assertRaises(FileNotFoundError):peak_pair(root)
