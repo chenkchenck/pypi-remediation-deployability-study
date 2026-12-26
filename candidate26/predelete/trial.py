@@ -455,6 +455,11 @@ def exercise(backend_args,child,expected,barrier):
             _,audit=replay(out,r['id'],r['start']['group'],r['released'],r['checked'],
                            dict(host_pins(r['id']),parent=r['parent'],peer=r['peer']))
             need(audit==r['journal'],'late callback')
+    from receipt_diagnostics import export
+    identity=dict(image=image,python_version=os.environ['FIXTURE_PYTHON'],
+                  commit=os.environ['GITHUB_SHA'],run_id=os.environ['GITHUB_RUN_ID'],
+                  attempt=os.environ['GITHUB_RUN_ATTEMPT'])
+    save('measurement.json',export(retained,cases,volume,identity))
     return retained
 if __name__=='__main__':
     def stop(*_): raise TimeoutError('bounded trial')

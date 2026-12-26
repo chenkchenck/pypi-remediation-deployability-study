@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   trial:
-    if: github.run_attempt == 1 && github.event.before == '79848a3b3cb8d5a534c1bde7925dc946a4e93c5a'
+    if: github.run_attempt == 1 && github.event.before == '666355c3cc168f00d64098d49b6d9bb185d57df1'
     strategy:
       fail-fast: false
       matrix:
@@ -38,7 +38,7 @@ jobs:
           id=$(docker image inspect "$img" --format '{{.Id}}')
           docker image inspect "$img" --format '{{.Id}} {{.RepoDigests}} {{.Os}}/{{.Architecture}}' > "$out/image"
           grep -F "$img" "$out/image" | grep -F linux/amd64
-          sha256sum /usr/bin/containerd /usr/bin/containerd-shim-runc-v2 /usr/bin/runc /usr/bin/dockerd observe closed.py closed.json ../proxy_contract.py ../request_window.py ../joined_origin.py offline_plan.py plan.json ../installed_chain.py ../dependency_chain.py ../report_guard.py diskprobe.py ../admission26.py ../cell26.py ../volume_guard.py ../scope26.py ../runtime26.py ../resources.json ../resource_contract.py ../mount_audit.py layout.py trial.py snapshot.py journal.py lineage.py private.py ancestry.py backend.py peer.py ../anchor_ready.py ../admission_probe.py > "$out/pins"
+          sha256sum /usr/bin/containerd /usr/bin/containerd-shim-runc-v2 /usr/bin/runc /usr/bin/dockerd observe closed.py closed.json ../proxy_contract.py ../request_window.py ../joined_origin.py offline_plan.py plan.json ../installed_chain.py ../dependency_chain.py ../report_guard.py diskprobe.py ../admission26.py ../cell26.py ../volume_guard.py ../scope26.py ../runtime26.py ../resources.json ../resource_contract.py ../mount_audit.py layout.py trial.py receipt_diagnostics.py ../diagnose.py snapshot.py journal.py lineage.py private.py ancestry.py backend.py peer.py ../anchor_ready.py ../admission_probe.py > "$out/pins"
           root=$(sudo mktemp -d /var/tmp/stage2XXXXXXXX)
           disk=$(sudo mktemp -d /var/tmp/stage2XXXXXXXX)
           sudo mkdir -m700 "$root/out"
@@ -57,9 +57,9 @@ jobs:
             fi
           }
           trap collect EXIT
-          sudo install -m500 observe closed.py closed.json ../proxy_contract.py ../request_window.py ../joined_origin.py offline_plan.py plan.json ../installed_chain.py ../dependency_chain.py ../report_guard.py diskprobe.py ../admission26.py ../cell26.py ../volume_guard.py ../scope26.py ../runtime26.py ../resources.json ../resource_contract.py ../mount_audit.py layout.py trial.py snapshot.py journal.py lineage.py private.py ancestry.py backend.py peer.py ../anchor_ready.py ../admission_probe.py "$root/"
+          sudo install -m500 observe closed.py closed.json ../proxy_contract.py ../request_window.py ../joined_origin.py offline_plan.py plan.json ../installed_chain.py ../dependency_chain.py ../report_guard.py diskprobe.py ../admission26.py ../cell26.py ../volume_guard.py ../scope26.py ../runtime26.py ../resources.json ../resource_contract.py ../mount_audit.py layout.py trial.py receipt_diagnostics.py ../diagnose.py snapshot.py journal.py lineage.py private.py ancestry.py backend.py peer.py ../anchor_ready.py ../admission_probe.py "$root/"
           docker save "$id" | sudo tee "$disk/image.tar" >/dev/null
-          sudo timeout -k 15s 230s env -i FIXTURE_PYTHON="$FIXTURE_PYTHON" PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME="$root" TMPDIR="$disk" RUNNER_TEMP="$root/out" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_JOB="$GITHUB_JOB" GITHUB_SHA="$GITHUB_SHA" /usr/bin/unshare --net /usr/bin/python3 -IS "$root/trial.py" "$id" "$disk" --anchored-disk
+          sudo timeout -k 15s 230s env -i FIXTURE_PYTHON="$FIXTURE_PYTHON" PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME="$root" TMPDIR="$disk" RUNNER_TEMP="$root/out" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_JOB="$GITHUB_JOB" GITHUB_SHA="$GITHUB_SHA" /usr/bin/unshare --net /usr/bin/python3 -IS "$root/trial.py" "$id" "$disk" --closed-nine
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
