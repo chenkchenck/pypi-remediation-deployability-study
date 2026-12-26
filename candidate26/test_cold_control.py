@@ -21,3 +21,11 @@ class Cold(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,'non-public route'),get(INDEX,MEDIA):
                     self.fail()
                 sock.assert_not_called()
+
+    def test_transport_timeout(self):
+        get=restricted_transport(self.fail)
+        with patch('socket.getaddrinfo') as dns:
+            for t in (True,0,31,float('nan')):
+                with self.assertRaisesRegex(ValueError,'socket timeout'),get(INDEX,MEDIA,timeout=t):
+                    self.fail()
+            dns.assert_not_called()

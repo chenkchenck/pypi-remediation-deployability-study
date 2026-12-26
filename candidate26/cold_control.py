@@ -11,6 +11,20 @@ def collect(get,save,*,index_limit):
     """get returns a context-managed response. save durably records each raw body.
     No default network implementation, credentials or production authority.
     """
+    plan,pin=_control_plan(get,save,index_limit)
+    bodies=[]
+    for entry in plan:
+        url=entry['url']
+        with get(url,'application/octet-stream') as response:
+            check_type(response.headers,entry)
+            body=checked_body(response,metadata=entry['metadata'])
+        require(save(url,body)==entry['sha256'],'artifact readback')
+        bodies.append(body)
+    _embedded_metadata(bodies[1],plan[1]['filename'],bodies[0])
+    return dict(index_sha256=pin,objects=plan,synthetic=True,production_eligible=False)
+
+
+def _control_plan(get,save,index_limit):
     require(type(index_limit) is int and index_limit>0,'index limit')
     with get(INDEX,MEDIA) as response:
         header=response.headers.get_all
@@ -32,16 +46,7 @@ def collect(get,save,*,index_limit):
         require(entry['sha256']==sha and entry['artifact_sha256']==pinned(False)[2]
                 and entry['size'] in (None,size),'control pin')
         plan.append(entry)
-    bodies=[]
-    for entry in plan:
-        url=entry['url']
-        with get(url,'application/octet-stream') as response:
-            check_type(response.headers,entry)
-            body=checked_body(response,metadata=entry['metadata'])
-        require(save(url,body)==entry['sha256'],'artifact readback')
-        bodies.append(body)
-    _embedded_metadata(bodies[1],plan[1]['filename'],bodies[0])
-    return dict(index_sha256=pin,objects=plan,synthetic=True,production_eligible=False)
+    return plan,pin
 
 
 def record_control(directory, upstream, *, identity, index_limit):
@@ -116,7 +121,8 @@ def restricted_transport(audit):
     allowed={INDEX:MEDIA,**{pinned(m)[0]:'application/octet-stream' for m in (True,False)}}
 
     @contextmanager
-    def request(url,media):
+    def request(url,media,*,timeout=30):
+        require(type(timeout) in (float,int) and 0<timeout<=30,'socket timeout')
         require(url in allowed and media==allowed[url],'control route')
         endpoint=urlsplit(url)
         host=endpoint.hostname
@@ -134,7 +140,7 @@ def restricted_transport(audit):
         ctx.minimum_version=ssl.TLSVersion.TLSv1_2
         require(ctx.check_hostname and ctx.verify_mode==ssl.CERT_REQUIRED,'TLS verification')
         with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as sock:
-            sock.settimeout(45)
+            sock.settimeout(timeout)
             sock.connect((selected,443))
             with ctx.wrap_socket(sock,server_hostname=host) as tls:
                 require(tls.getpeername()==(selected,443),'peer address')
@@ -148,3 +154,72 @@ def restricted_transport(audit):
                     response.begin()
                     yield response
     return request
+
+
+class WindowControl:
+    """Three client-initiated misses only. Never fetch a future request eagerly."""
+    def __init__(self,bindings,upstream,save,index_limit):
+        import threading
+        from request_window import FIELDS
+        self.bindings=tuple(dict(row) for row in bindings)
+        require(len(self.bindings)==2 and all(set(row)==set(FIELDS) for row in self.bindings),'bindings')
+        a,b=self.bindings
+        require(a['stage']=='dependency_resolution' and b['stage']=='dependency_acquisition'
+                and a['execution_id']!=b['execution_id'] and a['target_id'].startswith('synthetic-')
+                and all(a[k]==b[k] for k in ('target_id','run_id','python_version')),'control scope')
+        self.lock=threading.Lock()
+        self.get,self.save,self.limit=upstream,save,index_limit
+        self.step=0
+
+    def open(self,req,timeout):
+        from request_window import BOUND
+        from email.message import Message
+        from io import BytesIO
+        with self.lock:
+            i=self.step
+            self.step=-1
+            require(i in (0,1,2),'closed control')
+            window=BOUND.get()
+            window.current()
+            binding=self.bindings[int(i==2)]
+            require(all(window.ctx[k]==v for k,v in binding.items()),'wrong window')
+            url=(INDEX,pinned(True)[0],pinned(False)[0])[i]
+            require(req.get_method()=='GET' and req.data is None and req.full_url==url and
+                    0<timeout<=30,'control request')
+            media=MEDIA if i==0 else 'application/octet-stream'
+            def save(source,body):
+                window.current()
+                require(source==url,'control source')
+                result=self.save(dict(binding,**{k:window.key[k] for k in
+                                  ('connection','context_sha256','client')}),source,body)
+                window.current()
+                require(result==digest(body),'transfer readback')
+                return result
+            def bounded(source,accept):
+                return self.get(source,accept,timeout=timeout)
+            if i==0:
+                data=[]
+                def remember(source,body):
+                    data.append(body)
+                    return save(source,body)
+                self.plan,_=_control_plan(bounded,remember,self.limit)
+                body,=data
+            else:
+                entry=self.plan[i-1]
+                with bounded(url,media) as response:
+                    check_type(response.headers,entry)
+                    body=checked_body(response,metadata=i==1)
+                save(url,body)
+                if i==1:
+                    self.sidecar=body
+                else:
+                    _embedded_metadata(body,entry['filename'],self.sidecar)
+            window.current()
+            result=BytesIO(body)
+            result.status=200
+            result.headers=Message()
+            result.headers['Content-Type']=media
+            result.headers['Content-Length']=str(len(body))
+            result.geturl=lambda: url
+            self.step=i+1
+            return result
