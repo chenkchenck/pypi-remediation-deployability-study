@@ -10,7 +10,7 @@ from index_evidence import audit_selection, digest
 class Selection(unittest.TestCase):
     def run_pair(self, *, omit=False, altered=False, version='1', duplicate=False,
                  cold_only=False, wrong_source=False, bad_hash=False, bad_manifest=False,
-                 no_metadata=False, wrong_proxy=False, wrong_cache=False, extra=False):
+                 no_metadata=False, wrong_proxy=False, wrong_cache=False, extra=False, snapshot=None):
         def entry(name,url,data,requested=False):
             return dict(requested=requested,is_direct=requested,metadata=dict(name=name,version='1'),
                         download_info=dict(url=url,archive_info=dict(hashes={'sha256':digest(data)})))
@@ -73,9 +73,41 @@ class Selection(unittest.TestCase):
                     artifact_filename='target.whl',artifact_sha256=digest(b'target'))
         deps=[dict(name='My.Project',version=version,url=rewritten,filename=filename,
                    kind='runtime',sha256=digest(wheel))]
-        return audit_selection([first,last],windows,report_bytes=json.dumps(doc).encode(),
+        options=dict(report_bytes=json.dumps(doc).encode(),
             proxy_url=proxy,target=target,offline_hashes={} if wrong_cache or omit else cache,
             resolved_dependencies=[] if bad_manifest else deps)
+
+        if snapshot is None:
+            return audit_selection([first,last],windows,**options)
+        from index_evidence import audit_cached_selection
+        from base64 import b64encode
+        from copy import deepcopy
+        before=dict(metadata={},payloads={})
+        for events,objects,_ in windows:
+            for e in events:
+                key=('simple/' if e['url']==index else 'files/')+e['filename']
+                meta=dict(sha256=e['sha256'],source_urls=[e['url']])
+                if snapshot=='source' and e['url']==url:
+                    meta['source_urls']=[index]
+                before['metadata'][key]=b64encode(json.dumps(meta).encode()).decode()
+                before['payloads'][key]=b64encode(objects[e['event_id']]).decode()
+        if snapshot=='extra':before['payloads']['files/unlogged']='AA=='
+        if snapshot=='missing':before['metadata'].pop('files/'+filename)
+        if snapshot=='body':before['payloads']['files/'+filename]='AA=='
+        after=deepcopy(before)
+        if snapshot=='drift':after['payloads'].clear()
+        return audit_cached_selection([first,last],windows,before=before,after=after,**options)
+
+    def test_cache_snapshots(self):
+        for flags,n in [({},3),({'no_metadata':True},2),({'extra':True},4)]:
+            r=self.run_pair(snapshot='good',**flags)
+            self.assertEqual(r['verified_cache_entries'],n)
+            self.assertFalse(r['production_eligible'])
+        for case,reason in [('source','cache provenance mismatch'),('body','cache body mismatch'),
+                            ('extra','cache snapshot inventory'),('missing','cache snapshot inventory'),
+                            ('drift','offline cache drift')]:
+            with self.subTest(case=case),self.assertRaisesRegex(ValueError,reason):
+                self.run_pair(snapshot=case)
 
     def test_controls(self):
         for flags in ({},{'no_metadata':True},{'extra':True}):

@@ -224,3 +224,36 @@ def audit_selection(identities,windows,*,report_bytes,target,proxy_url,offline_h
     require(inventory==offline_hashes,'offline inventory')
     return dict(selected=chosen,receipts=audits,report_sha256=digest(report_bytes),
                 production_eligible=False)
+
+
+def audit_cached_selection(identities, windows, *, before, after, **selection):
+    """Bind host snapshots from the joined runner to successful cold transfers.
+
+    Caller authenticates capture and stage ordering. No production authority.
+    """
+    result=audit_selection(identities, windows, **selection)
+    return dict(result,verified_cache_entries=check_snapshot(windows,before,after))
+
+
+def check_snapshot(windows,before,after):
+    """Only compare captured bytes; caller must separately authenticate windows."""
+    import base64
+    expected={}
+    for events,objects,_ in windows:
+        for e in events:
+            if e['action']=='fetched_and_cached':
+                group='simple' if PROJECT.fullmatch(e['url']) else 'files'
+                key=group+'/'+e['filename']
+                expected[key]=(e['url'],e['sha256'],objects[e['event_id']])
+    require(type(before) is dict and set(before)=={'metadata','payloads'},'cache snapshot')
+    require(type(after) is dict and before==after,'offline cache drift')
+    for section in before.values():
+        require(type(section) is dict and section.keys()==expected.keys(),'cache snapshot inventory')
+    for key,(url,pin,body) in expected.items():
+        payload=before['payloads'][key]
+        source=before['metadata'][key]
+        require(type(payload) is str and type(source) is str,'cache encoding')
+        require(base64.b64decode(payload,validate=True)==body,'cache body mismatch')
+        meta=json.loads(base64.b64decode(source,validate=True),object_pairs_hook=unique)
+        require(meta==dict(sha256=pin,source_urls=[url]),'cache provenance mismatch')
+    return len(expected)
