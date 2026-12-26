@@ -58,11 +58,11 @@ def host_contract(host,user,scope,*,anchor=False,root=None,readonly=False,networ
             need(not anchor and sorted(host[key])==sorted(bindings(root,readonly,network)),'fixture Binds')
         else:need(host.get(key) in (None,[],{}),'fixture '+key)
 
-def inspect_fixture(info,cid,image,env,running,*,anchor=False,root=None,readonly=False,network="none"):
+def inspect_fixture(info,cid,image,env,running,*,scope=None,anchor=False,root=None,readonly=False,network="none"):
     state=info['State']
     need(info['Id']==cid and info['Image']==image and state['Running'] is running and
          state['Status']==('running' if running else 'created'),'fixture identity')
-    host_contract(info['HostConfig'],info['Config']['User'],scope_name() if driver=='systemd' else base.name,anchor=anchor,root=root,readonly=readonly,network=network)
+    host_contract(info['HostConfig'],info['Config']['User'],scope or (scope_name() if driver=='systemd' else base.name),anchor=anchor,root=root,readonly=readonly,network=network)
     if root is None:need(info['Mounts']==[],'fixture mounts')
     else:
         from diskprobe import check_mounts
@@ -90,7 +90,9 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
     row,receipt=diskprobe.reserve(volume,name,image)
     if online:closed.begin(cmd,root,row,volume['bridge'])
     row['disk_before']=diskprobe.point(root,volume)
-    cid=cmd('create','--runtime=evidence','--cgroup-parent='+docker_parent(),'--platform=linux/amd64',
+    unit=layout.stage_name(row['execution_id'])
+    relative=scope_name()+'/'+unit
+    cid=cmd('create','--runtime=evidence','--cgroup-parent=/'+relative,'--platform=linux/amd64',
         '--network='+network,*(['--dns=127.0.0.1'] if online else []),'--read-only','--ipc=none','--user=65534:65534','--cap-drop=ALL',
         '--security-opt=no-new-privileges','--memory=4g','--memory-swap=4g','--pids-limit=128','--cpus=2',
         '--env=HOME=/tmp','--env=TMPDIR=/tmp','--workdir=/tmp',
@@ -98,12 +100,25 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
         *['--volume='+b for b in diskprobe.bindings(root,readonly,network)],*diskprobe.launch(image,script))
     row['id']=receipt['container']=cid
     attach=None
+    allocated=None
     try:
+        path=layout.bind(base,cid,row['execution_id'])
+        group=path.parent
+        outer=group.parent
+        row['outer_before']=close_scope(group,status(group)[0],parent_counts(outer),anchor,image)
+        if previous is not None:
+            need(all(previous[k]==row['outer_before'][k] for k in ('parent','counts')),'outer drift')
+        else:need(not any(n for counters in row['outer_before']['counts'].values() for n in counters.values()),'outer pressure')
+        group.mkdir()
+        allocated=status(group)
+        row['allocation']=allocated
+        sample(group,row.setdefault('empty_before',{}))
+        need(allocated[1]==row['empty_before']['group'],'stage replaced')
         row['anchor_before']=anchor_state(anchor,image)
         need(row['anchor_before']==json.loads((out/'anchor').read_bytes()),'anchor before')
         created=json.loads(cmd('inspect',cid))[0]
         row['command']=diskprobe.attest(created,image,script)
-        row['created']=inspect_fixture(created,cid,image,env,False,root=root,readonly=readonly,network=network)
+        row['created']=inspect_fixture(created,cid,image,env,False,scope=relative,root=root,readonly=readonly,network=network)
         pins_trace=row['peer']={}
         with observe_peer(base,child,expected,0,0,pins_trace) as local:
             (base/'expected').write_text(cid)
@@ -114,14 +129,14 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
                 need(attach.poll() is None,'attach failure')
                 time.sleep(.03)
             need(diskprobe.attest(info,image,script)==row['command'],'command changed')
-            row['running']=inspect_fixture(info,cid,image,env,True,root=root,readonly=readonly,network=network)
+            row['running']=inspect_fixture(info,cid,image,env,True,scope=relative,root=root,readonly=readonly,network=network)
             need(row['created']['env_sha256']==row['running']['env_sha256'],'fixture environment changed')
             pid=info['State']['Pid']
             need(pid>1 and info['Id']==cid and info['Image']==image,'identity')
             row.update(pid=pid,host=info['HostConfig'],user=info['Config']['User'])
-            path=layout.target(base,cid)
+            need(layout.measured(base,cid)==path,'stage path')
             row['membership']=Path('/proc',str(pid),'cgroup').read_text().strip()
-            need(row['membership']=='0::/'+scope_name()+'/'+path.name,'membership')
+            need(row['membership']=='0::/'+relative+'/'+path.name,'membership')
             row['limits']={k:(path/k).read_text().strip() for k in ['cpu.max','pids.max','memory.max','memory.swap.max']}
             need(list(row['limits'].values())==['200000 100000','128','4294967296','0'],'limits')
             if online:
@@ -141,14 +156,17 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
             opening=first['opening']
             with live(pid) as proc:
                 row['birth']=relation(proc)[1]
-                check_start(opening,row['start'],first['entered'],row['baseline'],previous,pid,row['birth'])
+                check_start(opening,row['start'],first['entered'],row['baseline'],None,pid,row['birth'])
             need(status(path)==[opening['parent'],row['start']['group']],'scope changed before release')
             parent=row['parent']=parent_of(pid,cid)
             need(all(parent[k]==pins[k] for k in ('exe','sha')),'unexpected shim')
             pins['parent']=parent
             row['anchor_release']=anchor_state(anchor,image)
-            verify_pair(row['anchor_before'],row['anchor_release'],opening,cid,sorted(
-                p.name for p in path.parent.iterdir() if p.is_dir()))
+            need(status(group)==allocated and allocated[1]==opening['parent']
+                 and [p.name for p in group.iterdir() if p.is_dir()]==[cid],'exclusive scope')
+            verify_pair(row['anchor_before'],row['anchor_release'],
+                dict(opening,parent=allocated[0]),unit,sorted(p.name for p in outer.iterdir() if p.is_dir()))
+            need(parent_counts(outer)==row['outer_before']['counts'],'outer drift')
             barrier(name+':release')
             local('release')
             row['released']=time.monotonic_ns()
@@ -186,6 +204,15 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
             row['removed']=not cmd('ps','-aq','--filter','id='+cid)
             need(row['removed'],'residual')
             receipt['removed']=True
+            if 'verdict' in row:
+                from snapshot import retained_check
+                row['inner_closed']=close_scope(path,opening['parent'],row['end'])
+                sample(group,row.setdefault('empty_after',{}))
+                tail=json.loads((out/cid/'1/result').read_bytes())['tail']
+                row['retained']=retained_check(row['empty_before'],row['empty_after'],tail,span)
+                row['outer_after']=parent_counts(outer)
+                for k,fields in span.items():
+                    need({n:v-row['outer_before']['counts'][k][n] for n,v in row['outer_after'][k].items()}==fields,'outer events')
             if online and 'verdict' in row:
                 closed.finish(cmd,root,row,volume['bridge'],plan,volume)
             if isinstance(script,list) and 'verdict' in row:
@@ -198,8 +225,16 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
             if 'verdict' in row:
                 row['anchor_final']=anchor_state(anchor,image)
                 need(row['anchor_final']==row['anchor_before'],'anchor final')
-                row['closed']=close_scope(path,opening['parent'],row['end'],anchor,image)
-        finally:save(name+'.json',row)
+        finally:
+            try:
+                if allocated is not None:
+                    need(status(group)==allocated and not any(p.is_dir() for p in group.iterdir()),'stage residual')
+                    group.rmdir()
+                    row['group_removed']=not group.exists()
+                    need(row['group_removed'],'stage residual')
+                    if 'outer_after' in row:
+                        row['closed']=close_scope(group,allocated[0],row['outer_after'],anchor,image)
+            finally:save(name+'.json',row)
     return json.dumps(row).encode()
 
 def verify_pair(before,current,opening,cid,children):

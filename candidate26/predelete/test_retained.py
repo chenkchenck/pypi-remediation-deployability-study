@@ -1,0 +1,32 @@
+import copy,unittest
+from snapshot import ORDER,retained_check
+from layout import stage_name
+
+def trace(start,group,peak,cpu):
+    fields={'memory.peak':str(peak),'cpu.stat':f'usage_usec {cpu}\nuser_usec {cpu}\nsystem_usec 0',
+            'pids.current':'0','memory.events':'low 0\nhigh 0\nmax 0\noom 0\noom_kill 0',
+            'pids.events':'max 0','cgroup.events':'populated 0\nfrozen 0'}
+    return dict(begin=start,end=start+12,group=[31,group],
+                entries=[[k,[31,group+1+ORDER.index(k)],fields[k],start+i+1] for i,k in enumerate(ORDER)])
+
+class Retained(unittest.TestCase):
+    def setUp(self):
+        self.events={'memory.events':dict(low=0,high=0,max=0,oom=0,oom_kill=0),'pids.events':dict(max=0)}
+        self.args=trace(1,10,0,0),trace(60,10,8192,51),trace(30,20,4096,50),self.events
+    def test_late_change(self):
+        result=retained_check(*self.args)
+        self.assertEqual((result['peak_difference'],result['cpu_difference']),(4096,1))
+        self.assertFalse(result['production_eligible'])
+        self.assertEqual(result['terminal'],'INCONCLUSIVE')
+    def test_scope(self):
+        for s in ('','..','a'*31,'../'+'a'*29,None):
+            with self.assertRaisesRegex(ValueError,'stage identity'):stage_name(s)
+    def test_reject(self):
+        for k,n,val,reason in [(0,4,'1024','peak'),(1,4,'1','peak'),(1,1,'1','drift'),
+            (1,3,'max 1','drift'),(0,5,'usage_usec 1\nuser_usec 1\nsystem_usec 0','initial CPU'),
+            (1,5,'usage_usec 1\nuser_usec 1\nsystem_usec 0','retained CPU')]:
+            args=copy.deepcopy(self.args)
+            args[k]['entries'][n][2]=val
+            with self.subTest(reason=reason),self.assertRaisesRegex(ValueError,reason):retained_check(*args)
+        for k in (3,7):self.args[1]['entries'][k][2]='max 1'
+        with self.assertRaisesRegex(ValueError,'retained events'):retained_check(*self.args)

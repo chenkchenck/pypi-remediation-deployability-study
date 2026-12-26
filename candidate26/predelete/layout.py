@@ -28,3 +28,23 @@ def select(base,driver):
     fd=os.open(base/'driver',os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o400)
     with os.fdopen(fd,'w') as stream:
         stream.write(driver)
+
+def stage_name(uid):
+    need(type(uid) is str and re.fullmatch('[0-9a-f]{32}',uid),'stage identity')
+    return 'measurement-'+uid
+
+def measured(base,cid):
+    root=target(base,cid)
+    need(root.name==cid,'private cgroupfs only')
+    marker=base/'out'/(cid+'.scope')
+    info=marker.lstat()
+    need(info.st_uid==0 and info.st_mode==0o100400 and info.st_nlink==1,'stage file')
+    return root.parent/stage_name(marker.read_text())/cid
+
+def bind(base,cid,uid):
+    import os
+    target(base,cid)
+    stage_name(uid)
+    fd=os.open(base/'out'/(cid+'.scope'),os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o400)
+    with os.fdopen(fd,'w') as stream:stream.write(uid)
+    return measured(base,cid)

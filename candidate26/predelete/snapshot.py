@@ -118,7 +118,7 @@ def before_start(scope,cid):
         with live(pid) as proc:
             tasks=sorted(int(x) for x in (root/'cgroup.threads').read_text().split())
             need(tasks==sorted(int(x.name) for x in (proc/'task').iterdir()) and pid in tasks,'init threads')
-            need((proc/'cgroup').read_text().strip()=='0::/'+scope.name+'/'+cid,'init cgroup')
+            need((proc/'cgroup').read_text().strip()=='0::/'+scope.relative_to('/sys/fs/cgroup').as_posix()+'/'+cid,'init cgroup')
             return dict(pid=pid,threads=tasks,birth=relation(proc)[1])
     init=membership()
     trace={}
@@ -152,3 +152,34 @@ def check_start(opening,start,entered,baseline,previous,pid,birth):
         need(baseline==counters(early),'dirty initial scope')
     else:
         need(previous['parent']==opening['parent'] and previous['counts']==baseline,'between cases')
+
+def retained(trace):
+    """A kernel-created virtual file inventory on an empty, dedicated host cgroup."""
+    need(tuple(e[0] for e in trace['entries'])==ORDER,'retained inventory')
+    vals={}
+    last=trace['begin']
+    for name,ident,raw,t in trace['entries']:
+        need(last<=t<=trace['end'] and ident[0]==trace['group'][0],'retained read')
+        last=t
+        value=parse(name,raw)
+        need(vals.setdefault(name,value)==value,'retained drift')
+    need(vals['pids.current']==0 and vals['cgroup.events']['populated']==0
+         and vals['cgroup.events']['frozen']==0,'retained populated')
+    return vals
+
+def retained_check(initial,after,tail,span):
+    need(initial['group']==after['group']!=tail['group'] and initial['end']<tail['begin']
+         <tail['end']<after['begin'],'retained order')
+    need([e[:2] for e in initial['entries']]==[e[:2] for e in after['entries']],'retained replacement')
+    start,end,leaf=map(retained,(initial,after,tail))
+    for name in ('memory.events','pids.events'):
+        need(not any(start[name].values()) and start[name].keys()==span[name].keys()
+             and end[name]==span[name]==leaf[name],'retained events')
+    for k in ('usage_usec','user_usec','system_usec'):
+        need(start['cpu.stat'][k]==0,'retained initial CPU')
+    need(start['memory.peak']==0 and end['memory.peak']>=leaf['memory.peak']>0,'retained peak')
+    need(end['cpu.stat']['usage_usec']>=leaf['cpu.stat']['usage_usec']>0,'retained CPU')
+    return dict(peak_bytes=end['memory.peak'],cpu_usec=end['cpu.stat']['usage_usec'],
+                cpu_difference=end['cpu.stat']['usage_usec']-leaf['cpu.stat']['usage_usec'],
+                peak_difference=end['memory.peak']-leaf['memory.peak'],
+                production_eligible=False,terminal='INCONCLUSIVE')

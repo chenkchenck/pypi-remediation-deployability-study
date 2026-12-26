@@ -10,7 +10,7 @@ if len(args)>=2 and args[-2]=='start' and re.fullmatch('[a-f0-9]{64}',args[-1]):
     try:
         from journal import persist
         from snapshot import before_start
-        from layout import target
+        from layout import measured as target
         try:
             path=target(base,args[-1])
             opening=before_start(path.parent,path.name)
@@ -21,7 +21,7 @@ if 'delete' in args and re.fullmatch('[a-f0-9]{64}',args[-1]):
     sys.path.insert(0,str(base))
     try:
         from journal import record
-        from layout import target
+        from layout import measured as target
         path=target(base,args[-1])
     except Exception:pass
     else:
