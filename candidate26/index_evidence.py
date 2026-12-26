@@ -140,9 +140,18 @@ def _embedded_metadata(wheel, filename, sidecar):
             item=entries[0]
             require(S_IFMT(item.external_attr>>16) in (0,S_IFREG) and not item.flag_bits&1
                     and item.compress_type in (ZIP_STORED,ZIP_DEFLATED),'metadata type')
+            if sidecar is None:
+                # Bound host memory for untrusted compressed metadata. A limit
+                # breach blocks evidence review, never counts as package failure.
+                require(0 < item.file_size <= 16*1024*1024,'metadata review limit')
+                with archive.open(item) as stream:
+                    data=stream.read(item.file_size+1)
+                require(len(data)==item.file_size,'metadata size')
+                return data
             require(item.file_size==len(sidecar)>0,'metadata size')
             with archive.open(item) as stream:
                 require(stream.read(len(sidecar)+1)==sidecar,'sidecar differs from embedded metadata')
+            return sidecar
     except BadZipFile as exc:
         raise ValueError('invalid wheel archive') from exc
 
@@ -203,8 +212,9 @@ def audit_selection(identities,windows,*,report_bytes,target,proxy_url,offline_h
         if side is not None:
             require(side[1]['index_url']==expected_index and side[1]['artifact_sha256']==sha,
                     'sidecar source')
-            _embedded_metadata(body,receipt['filename'],side[0])
-            header=BytesHeaderParser().parsebytes(side[0])
+        if side is not None or receipt['filename'].endswith('.whl'):
+            metadata=_embedded_metadata(body,receipt['filename'],None if side is None else side[0])
+            header=BytesHeaderParser().parsebytes(metadata)
             require(header.get_all('Name')==[name] and header.get_all('Version')==[version],
                     'report metadata')
         chosen.append(dict(name=name,version=version,url=dl['url'],filename=receipt['filename'],

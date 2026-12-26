@@ -92,3 +92,9 @@ class Selection(unittest.TestCase):
                            ('wrong_cache','offline inventory'),('bad_manifest','resolved manifest')]:
             with self.subTest(key=key),self.assertRaisesRegex(ValueError,reason):
                 self.run_pair(**{key:'2' if key=='version' else True})
+
+    def test_wheel_only_identity(self):
+        for flags,reason in [({'version':'2'},'report metadata'),
+                             ({'duplicate':True},'metadata member')]:
+            with self.subTest(flags=flags),self.assertRaisesRegex(ValueError,reason):
+                self.run_pair(no_metadata=True,**flags)
