@@ -257,6 +257,12 @@ def run(temp,wheel,v,image,out):
                     if r.get('proxy_id')==peer:r['proxy_removed']=True
 
 
+        from runtime26 import policy
+        log=next(r["events"] for r in cell["records"] if r["stage"]=="dependency_resolution")
+        entries=[(*chain.sources()[e["url"]],e["bytes"]) for e in log]
+        check(len(entries)==len(chain.sources()),"archive coverage")
+        cell["transfer_archive"]=chain.archive_transfers(cache,out/cell["cell_id"],entries,policy["host_reserve"])
+
 if __name__=='__main__':
     out=Path(os.environ['RUNNER_TEMP'])/'joined'
     out.mkdir()

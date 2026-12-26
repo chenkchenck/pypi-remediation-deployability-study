@@ -149,3 +149,42 @@ def cache(root,metadata,logs):
         result[key]=base64.b64encode(payload).decode()
     check(len(logs)==2 and len({e['event_id'] for log in logs for e in log})==8,'event coverage')
     return dict(metadata=metadata,payloads=result)
+
+
+def archive_transfers(root,dest,entries,reserve):
+    """Trusted host after proxy termination. Only the returned index binds files.
+    An interrupted directory is evidence, never eligible for reuse.
+    """
+    import os
+    check(type(reserve) is int and reserve>0 and entries,'archive policy')
+    dest.mkdir(mode=0o700,exist_ok=False)
+    def admit(needed,count):
+        fs=os.statvfs(dest)
+        check(fs.f_bavail*fs.f_frsize>=reserve+needed and fs.f_favail>=count,
+              'archive capacity')
+    entries=list(entries)
+    for group,name,pin,size in entries:
+        check(group in ('simple','files') and re.fullmatch('[a-z0-9A-Z_+.%~-]+',name)
+              and name not in ('.','..') and re.fullmatch('[0-9a-f]{64}',pin)
+              and type(size) is int and size>0,'archive entry')
+    block=os.statvfs(dest).f_frsize
+    admit(sum(((e[3]+block-1)//block)*block for e in entries),len(entries))
+    index={}
+    for group,name,pin,size in entries:
+        key=group+'/'+name
+        check(key not in index,'duplicate transfer')
+        file=dest/str(len(index))
+        with file.open('xb') as sink:
+            check(stream_cache(root/group/name,pin,size,sink)==size,'archive length')
+            sink.flush()
+            os.fsync(sink.fileno())
+        with open(os.devnull,'wb') as discard:
+            check(stream_cache(file,pin,size,discard)==size,'archive readback')
+        index[key]=dict(member=file.name,sha256=pin,bytes=size)
+    fd=os.open(dest,os.O_DIRECTORY|os.O_NOFOLLOW|os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    admit(0,0)
+    return index

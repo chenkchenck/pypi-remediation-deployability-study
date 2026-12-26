@@ -154,3 +154,21 @@ class Dependency(unittest.TestCase):
                 copy(sink)
         path.write_bytes(body[::-1])
         with self.assertRaisesRegex(ValueError,'cache identity'):copy(chain.io.BytesIO())
+
+    def test_archive(self):
+        import os,errno
+        from unittest.mock import patch
+        data=b'0123456789'*40000
+        (self.root/'files/large.whl').write_bytes(data)
+        entries=[('files','large.whl',chain.sha(data),len(data))]
+        def run(name,reserve=1):
+            return chain.archive_transfers(self.root,self.root/name,entries,reserve)
+        self.assertEqual(run('good')['files/large.whl']['sha256'],chain.sha(data))
+        self.assertEqual((self.root/'good/0').read_bytes(),data)
+        with self.assertRaisesRegex(ValueError,'archive capacity'):run('low',2**62)
+        self.assertFalse(list((self.root/'low').iterdir()))
+        with patch('os.fsync',side_effect=OSError(errno.ENOSPC,'synthetic')):
+            with self.assertRaises(OSError) as caught:run('partial')
+            self.assertEqual(caught.exception.errno,errno.ENOSPC)
+        with self.assertRaises(FileExistsError):run('partial')
+        self.assertTrue((self.root/'partial/0').exists())
