@@ -71,10 +71,28 @@ def capture(fds,out):
     out['status']='observed_empty'
 
 
+def after_drain(fd,record,name='drain_peak'):
+    """One extra observation, never proof of the value at removal."""
+    point=record[name]={k:record[k] for k in ('leaf_inode','execution_id','container')}
+    point['started']=time.monotonic()
+    try:
+        raw=read(fd)
+        if not raw.isascii() or not raw.isdecimal() or str(int(raw))!=raw:
+            raise ValueError('peak encoding')
+        point.update(status='observed',raw=raw)
+    except OSError as exc:
+        if exc.errno not in GONE:
+            raise
+        point.update(status='unavailable',errno=exc.errno)
+    finally:
+        point['finished']=time.monotonic()
+
+
 class Watch:
     def __init__(self,leaf,record):
         self.leaf=leaf
         self.record=record
+        record["peak_protocol"]="post-drain-v1"
         self.stop=threading.Event()
         self.thread=None
         self.out=record['leaf_watch']=dict(status='arming',leaf_inode=record['leaf_inode'],
@@ -94,6 +112,7 @@ class Watch:
                     if os.fstat(root).st_ino!=out['leaf_inode']:
                         raise ValueError('watch identity')
                     fds={k:opened(k,os.O_RDONLY,dir_fd=root) for k in FILES}
+                    peak=opened('memory.peak',os.O_RDONLY,dir_fd=root)
                     poll=select.poll()
                     poll.register(fds['cgroup.events'],select.POLLPRI|select.POLLERR)
                     out['initial']=read(fds['cgroup.events'])
@@ -106,6 +125,8 @@ class Watch:
                         if events:
                             out['mask']=events[0][1]
                             capture(fds,out)
+                            if out['status']=='observed_empty':
+                                after_drain(peak,self.record)
                             return
                     out['status']='no_notification'
             except Exception as exc:

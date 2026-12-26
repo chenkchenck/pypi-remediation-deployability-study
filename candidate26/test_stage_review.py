@@ -160,3 +160,27 @@ class Review(unittest.TestCase):
         check('unresolved_pids')
         w['pending'].pop()
         self.assertIn('evidence_invalid',review_stage(self.r,True)['signals'])
+
+class Drain(unittest.TestCase):
+    def test_boundaries(self):
+        from stage_review import drain_observation
+        ident=dict(container='b',execution_id='e',leaf_inode=321)
+        row=dict(ident,leaf_watch=dict(ident,status='observed_empty',sampled=6),
+                 before_release={'sample':{'metrics':{'memory.peak':'4096'}}},
+                 parent_end={'t':9,'counters':{'memory.peak':'16384'}})
+        self.assertEqual(drain_observation(row),'not_recorded')
+        p=dict(ident,status='observed',started=7,finished=8,raw='8192')
+        row['drain_peak']=p
+        self.assertEqual(drain_observation(row),'observed')
+        for bad in [dict(container='x'),dict(execution_id='other'),dict(leaf_inode=2),
+                    dict(started=5),dict(finished=10),dict(finished=6),dict(status='PASS'),
+                    dict(raw='１２'),dict(raw='04096'),dict(raw='1'),dict(raw='16385'),
+                    dict(errno=19)]:
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                drain_observation(dict(row,drain_peak=dict(p,**bad)))
+        for code in (2,3,19,5):
+            row['drain_peak']=dict(ident,status='unavailable',started=7,finished=8,errno=code)
+            if code==5:
+                with self.assertRaises(ValueError): drain_observation(row)
+            else:
+                self.assertEqual(drain_observation(row),'unavailable')

@@ -4,7 +4,7 @@ import os
 import select
 import threading
 import time
-from leaf_watch import FILES, GONE, read, populated
+from leaf_watch import FILES, GONE, read, populated, after_drain
 from event_bounds import fields, unsigned
 
 
@@ -28,6 +28,7 @@ class ReapWatch:
     def __init__(self, leaf, record, barrier):
         self.stop = threading.Event()
         self.ready = threading.Event()
+        self.record=record
         self.out = record['reap_watch'] = dict(execution_id=record['execution_id'],
             container=record['container'], leaf_inode=record['leaf_inode'],
             pid=record['bootstrap_pid'], status='opening', production_eligible=False)
@@ -51,6 +52,7 @@ class ReapWatch:
                 if os.fstat(root).st_ino!=out['leaf_inode']:
                     raise ValueError('reap identity')
                 fds={k:pin(os.open(k,flags,dir_fd=root)) for k in FILES}
+                peak=pin(os.open("memory.peak",flags,dir_fd=root))
                 out['inodes']={k:os.fstat(fd).st_ino for k,fd in fds.items()}
                 poll=select.poll()
                 poll.register(pidfd,select.POLLIN)
@@ -71,6 +73,8 @@ class ReapWatch:
                             raise ValueError('unexpected pidfd event')
                         out['mask']=select.POLLHUP
                         observe(fds,out)
+                        if out["status"]=="empty_at_reap":
+                            after_drain(peak,self.record,"reap_peak")
                         return
                     if done:
                         out.update(status='no_hup',finished=time.monotonic())

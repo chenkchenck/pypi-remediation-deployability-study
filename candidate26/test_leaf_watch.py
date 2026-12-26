@@ -13,12 +13,13 @@ class Leaf(unittest.TestCase):
         root=Path(temp.name)
         for name in FILES:
             (root/name).write_text('populated 1')
+        (root/'memory.peak').write_text('8192')
         self.w=Watch(root,dict(container='c',leaf_inode=root.stat().st_ino,execution_id='e'))
 
     def invoke(self,values):
         import threading
         gate=threading.Event()
-        with patch('leaf_watch.select.poll') as poll,patch('leaf_watch.read',side_effect=['populated 1',*values]):
+        with patch('leaf_watch.select.poll') as poll,patch('leaf_watch.read',side_effect=['populated 1',*values,'8192']):
             poll.return_value.poll.side_effect=lambda _:gate.wait(1) and [(3,10)]
             self.w.start()
             gate.set()
@@ -30,6 +31,7 @@ class Leaf(unittest.TestCase):
         res=self.invoke(['populated 0','oom 1\noom_kill 1','max 1','0','oom 1\noom_kill 1','max 1','0','populated 0'])
         self.assertEqual(res['status'],'observed_empty')
         self.assertEqual(res['metrics']['pids.events'],'max 1')
+        self.assertEqual(self.w.record['drain_peak']['raw'],'8192')
 
     def test_disappear(self):
         for code in (errno.ENOENT,errno.ENODEV,errno.ESRCH):
@@ -175,3 +177,17 @@ class Scheduling(unittest.TestCase):
                                  [0]*yields+[.0002]*(100-(16 if yields else 0)-yields))
                 self.assertEqual(out['status'],'unresolved_pids')
                 self.assertEqual(len(out['pending']),100)
+
+class PostDrain(unittest.TestCase):
+    def test_loss_does_not_discard_events(self):
+        from leaf_watch import after_drain
+        for code in (errno.ENODEV,errno.ESRCH,errno.ENOENT,errno.EIO):
+            r=dict(leaf_inode=3,container='x',execution_id='z',leaf_watch={'status':'observed_empty'})
+            with patch('leaf_watch.read',side_effect=OSError(code,'gone')):
+                if code==errno.EIO:
+                    with self.assertRaises(OSError): after_drain(4,r)
+                else:
+                    after_drain(4,r)
+                    self.assertEqual(r['drain_peak']['errno'],code)
+                    self.assertNotIn('raw',r['drain_peak'])
+                    self.assertEqual(r['leaf_watch']['status'],'observed_empty')

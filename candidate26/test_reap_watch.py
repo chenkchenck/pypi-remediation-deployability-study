@@ -17,6 +17,7 @@ class Reap(unittest.TestCase):
         d=tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
         self.leaf=Path(d.name)
+        (self.leaf/"memory.peak").write_text("12288")
         for name,data in zip(FILES,['populated 1','oom 1\noom_kill 1','max 1','0']):
             (self.leaf/name).write_text(data+'\n')
         self.p=subprocess.Popen([sys.executable,'-I','-S','-B','-c','import os;os.read(0,1)'],
@@ -40,6 +41,7 @@ class Reap(unittest.TestCase):
         self.w.finish()
         self.assertEqual(self.w.out['mask'],select.POLLHUP)
         self.assertEqual(self.w.out['status'],'empty_at_reap')
+        self.assertEqual(self.r["reap_peak"]["raw"],"12288")
         self.assertEqual(self.w.out['raw']['pids'],'max 1')
         self.assertFalse(self.w.out['production_eligible'])
 

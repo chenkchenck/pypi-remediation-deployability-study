@@ -37,6 +37,37 @@ def check_peak(record):
     # The anchor also contributes to parent usage. Never use it as a leaf measurement.
 
 
+def drain_observation(record, reap=False):
+    """Bound a read to the depopulated leaf, without extrapolating to deletion."""
+    watch,name,empty,end=(('reap_watch','reap_peak','empty_at_reap','finished') if reap else
+                          ('leaf_watch','drain_peak','observed_empty','sampled'))
+    w=record[watch]
+    if name not in record:
+        return 'not_recorded'
+    p=record[name]
+    ids={'leaf_inode','container','execution_id'}
+    require(w['status']==empty and
+            all(type(p[k]) is type(record[k]) and p[k]==record[k]==w[k] for k in ids),
+            'drain identity')
+    require(all(type(p[k]) in (int,float) for k in ('started','finished')) and
+            w[end]<=p['started']<=p['finished']<=record['parent_end']['t'],
+            'drain clock')
+    fields=ids|{'started','finished','status'}
+    if p['status']=='unavailable':
+        require(set(p)==fields|{'errno'} and type(p['errno']) is int
+                and p['errno'] in (2,3,19),'drain loss')
+        return 'unavailable'
+    require(p['status']=='observed' and set(p)==fields|{'raw'},'drain fields')
+    raw=p['raw']
+    require(type(raw) is str and raw.isascii() and raw.isdecimal()
+            and str(int(raw))==raw,'drain encoding')
+    peak=int(raw)
+    require(0<peak<=int(record['parent_end']['counters']['memory.peak'])
+            and peak>=int(record['before_release']['sample']['metrics']['memory.peak']),
+            'drain bounds')
+    return 'observed'
+
+
 def review_stage(record, cleanup):
     result = postflight(record)
     flags = set(result['signals'])
@@ -83,6 +114,20 @@ def review_stage(record, cleanup):
         observed = bounds(dict(record, cleanup=cleanup))
         require(record.get('admission_probe') is True, 'missing admission')
         evidence = result['event_floor'] = observations(record)
+        if {"peak_protocol","drain_peak","reap_peak"} & record.keys():
+            require(record.get("peak_protocol")=="post-drain-v1","peak protocol")
+            status=drain_observation(record)
+            require(status!="not_recorded" or record["leaf_watch"]["status"]!="observed_empty",
+                    "missing drain peak")
+            second=drain_observation(record,True)
+            require(second!="not_recorded" or record["reap_watch"]["status"]!="empty_at_reap",
+                    "missing reap peak")
+            result.update(drain_peak_status=status,reap_peak_status=second)
+            if status==second=="observed":
+                a,b=record["drain_peak"],record["reap_peak"]
+                for first,last in ((a,b),(b,a)):
+                    if first["finished"]<last["started"]:
+                        require(int(first["raw"])<=int(last["raw"]),"peak regression")
         for key, event_info in evidence['counters'].items():
             if event_info['first_positive'] in ('early','metrics','reap'):
                 flags.add('late_observed_'+key)
