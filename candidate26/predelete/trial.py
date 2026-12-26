@@ -175,7 +175,10 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
             attach.stdin.write(b'G');attach.stdin.flush()
             if name=='forced_stop':
                 time.sleep(.2)
-                cmd('kill',cid)
+                stop=row['forced_signal']=dict(container=cid,signal='KILL',begin=time.monotonic_ns())
+                stop['ack']=cmd('kill','--signal=KILL',cid)
+                stop['end']=time.monotonic_ns()
+                need(stop['ack']==cid,'kill acknowledgement')
             stdout,stderr=attach.communicate(timeout=180 if isinstance(script,list) else 14)
             row.update(stdout=stdout.decode(),stderr=stderr.decode(),attached=attach.returncode)
             state=row['state']=json.loads(cmd('inspect',cid))[0]['State']

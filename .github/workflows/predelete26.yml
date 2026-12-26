@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   trial:
-    if: github.run_attempt == 1 && github.event.before == 'adc1d6e24767ef595715527b6558c1b90bfcacea'
+    if: github.run_attempt == 1 && github.event.before == 'e113f878a167231bb1f9a4ceba1264526e4ac0b2'
     strategy:
       fail-fast: false
       matrix:
@@ -59,7 +59,7 @@ jobs:
           trap collect EXIT
           sudo install -m500 observe closed.py closed.json ../proxy_contract.py ../request_window.py ../joined_origin.py offline_plan.py plan.json ../installed_chain.py ../dependency_chain.py ../report_guard.py diskprobe.py ../admission26.py ../cell26.py ../volume_guard.py ../scope26.py ../runtime26.py ../resources.json ../resource_contract.py ../mount_audit.py layout.py trial.py snapshot.py journal.py lineage.py private.py ancestry.py backend.py peer.py ../anchor_ready.py ../admission_probe.py "$root/"
           docker save "$id" | sudo tee "$disk/image.tar" >/dev/null
-          sudo timeout -k 15s 230s env -i FIXTURE_PYTHON="$FIXTURE_PYTHON" PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME="$root" TMPDIR="$disk" RUNNER_TEMP="$root/out" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_JOB="$GITHUB_JOB" GITHUB_SHA="$GITHUB_SHA" /usr/bin/unshare --net /usr/bin/python3 -IS "$root/trial.py" "$id" "$disk" --closed-nine
+          sudo timeout -k 15s 230s env -i FIXTURE_PYTHON="$FIXTURE_PYTHON" PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME="$root" TMPDIR="$disk" RUNNER_TEMP="$root/out" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_JOB="$GITHUB_JOB" GITHUB_SHA="$GITHUB_SHA" /usr/bin/unshare --net /usr/bin/python3 -IS "$root/trial.py" "$id" "$disk" --anchored-disk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
