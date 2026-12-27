@@ -103,6 +103,8 @@ def review_capture(cell):
                 and not row.get('timeout') and row['state']['OOMKilled'] is False
                 and quiet_parent(row['parent_delta']),'stage measurement')
         result['parent_review']=verify_admission(row)
+        from host_intervals import partition
+        result['host_seconds']=partition(row)
         result['parent_recovery']=row['parent_watch']['recovery_state']
     assess(cell)
     cell.update(capture_complete=True,measurement_validity='INCONCLUSIVE')

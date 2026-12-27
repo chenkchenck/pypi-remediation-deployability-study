@@ -129,6 +129,8 @@ def start(cid, parent, root, record, limit):
                 if attach.poll() is not None or time.monotonic() - started > 10:
                     raise RuntimeError("bootstrap startup")
                 time.sleep(.01)
+            if 'host_intervals' in record:
+                record['host_intervals']['checks_begin']=time.monotonic()
             admit_process(cid, parent, record, root)
             leaf = Path('/sys/fs/cgroup') / record['cgroup'][1:]
             if os.environ.get('STAGE2_LEAF_WATCH') == 'synthetic' and record.get('admission_probe') is True:

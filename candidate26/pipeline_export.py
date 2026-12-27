@@ -155,6 +155,8 @@ def export(temp,out,images,stages,dep):
         for row in c["records"]:
             verify_admission(row)
         verify_host_reviews(c)
+        from host_intervals import review_sequence
+        review_sequence(c["records"])
         require(c['attempt']==os.environ['GITHUB_RUN_ATTEMPT'],'attempt')
         verify_transfers(out,c)
         cells[v]=c

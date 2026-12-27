@@ -75,8 +75,16 @@ def execute(root,r,args,network='none',*,lifetime_image=None):
     from lifetime import bracket
     images=json.loads((base.parent/'audit25/images.json').read_bytes())
     if lifetime_image!=images[r['python_version']] or lifetime_image not in args:raise ValueError('image binding')
-    with bracket(lifetime_image,r) as parent:
-        return _execute(root,r,args,network,parent)
+    clock=r['host_intervals']={'begin':time.monotonic()}
+    try:
+        with bracket(lifetime_image,r) as parent:
+            clock['ready']=time.monotonic()
+            try:
+                return _execute(root,r,args,network,parent)
+            finally:
+                clock['client_end']=time.monotonic()
+    finally:
+        clock['end']=time.monotonic()
 
 def retain_exit(cid,r):
     info=json.loads(cmd('docker','inspect',cid))[0]
