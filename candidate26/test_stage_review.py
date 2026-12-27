@@ -198,3 +198,30 @@ class Drain(unittest.TestCase):
                 with self.assertRaises(ValueError): drain_observation(row)
             else:
                 self.assertEqual(drain_observation(row),'unavailable')
+
+class ParentPressure(unittest.TestCase):
+    def test_run_requires_parent(self):
+        fixture=Review()
+        fixture.setUp()
+        self.assertEqual(review_stage(dict(fixture.r,run_id='123'),True)['evidence_error'],
+                         'missing parent monitor')
+
+    def test_pressure_attribution(self):
+        from unittest.mock import patch
+        from stage_review import memory_envelope
+        def metrics(maximum):
+            return {'memory.events':f'oom 0\noom_kill 0\nmax {maximum}'}
+        def point(maximum):
+            return dict(raw={'memory.events.local':metrics(maximum)['memory.events']})
+        zero=dict(counters=metrics(0))
+        r=dict(parent_start=zero,parent_end=dict(counters=metrics(4)),
+               anchor_before=zero,anchor_after=zero,parent_watch=dict(before=point(0),after=point(1)),
+               admission_metrics=metrics(0),before_release=dict(sample=dict(metrics=metrics(0))),
+               samples=[dict(metrics=metrics(1))],leaf_watch={},reap_watch=dict(raw=dict(memory=metrics(2)['memory.events'])))
+        with patch('parent_watch.review_recorded'):
+            self.assertEqual(memory_envelope(r)['max'],dict(parent_increment=4,parent_local=1,
+                             leaf_minimum=2,unattributed=1))
+            r['parent_watch']['after']=point(3)
+            with self.assertRaisesRegex(ValueError,'exceeds descendants'):memory_envelope(r)
+            r['anchor_after']=dict(counters=metrics(1))
+            with self.assertRaisesRegex(ValueError,'memory attribution'):memory_envelope(r)

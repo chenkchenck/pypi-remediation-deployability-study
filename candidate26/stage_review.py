@@ -3,7 +3,7 @@ import base64
 import hashlib
 import json
 from admission26 import check_limits
-from event_bounds import bounds, count, EVENTS
+from event_bounds import bounds, count, EVENTS, fields
 from measurement import postflight
 from exit_evidence import observations
 from scope26 import validate_mount
@@ -79,6 +79,41 @@ def drain_observation(record, reap=False):
     return 'observed'
 
 
+def memory_envelope(record):
+    """Parent interval is an upper bound. A max charge can succeed after reclaim."""
+    from parent_watch import review_recorded
+    review_recorded(record)
+    name='memory.events'
+    start,end=[fields(record[k]['counters'][name]) for k in ('parent_start','parent_end')]
+    watch=record['parent_watch']
+    local=[fields(watch[k]['raw'][name+'.local']) for k in ('before','after')]
+    anchors=[fields(record[k]['counters'][name]) for k in ('anchor_before','anchor_after')]
+    snapshots=[record['admission_metrics'],record['before_release']['sample']['metrics']]
+    snapshots.extend(x['metrics'] for x in record['samples'])
+    leaf=[fields(x[name]) for x in snapshots]
+    for phase in ('early','metrics'):
+        if name in record['leaf_watch'].get(phase,{}):
+            leaf.append(fields(record['leaf_watch'][phase][name]))
+    reap=record['reap_watch'].get('raw',{})
+    if 'memory' in reap:
+        leaf.append(fields(reap['memory']))
+    require('max' in start and all(x.keys()==start.keys() for x in [end,*local,*anchors,*leaf]),
+            'memory inventory')
+    out={}
+    for event in ('max','high','oom_group_kill'):
+        if event not in start:
+            continue
+        total=end[event]-start[event]
+        own=local[1][event]-local[0][event]
+        require(0<=own<=total and anchors[0][event]==anchors[1][event],
+                'memory attribution')
+        floor=max(x[event] for x in leaf)
+        require(floor<=total-own,'memory exceeds descendants')
+        out[event]=dict(parent_increment=total,parent_local=own,leaf_minimum=floor,
+                        unattributed=total-own-floor)
+    return out
+
+
 def review_stage(record, cleanup):
     result = postflight(record)
     flags = set(result['signals'])
@@ -125,6 +160,14 @@ def review_stage(record, cleanup):
         observed = bounds(dict(record, cleanup=cleanup))
         require(record.get('admission_probe') is True, 'missing admission')
         evidence = result['event_floor'] = observations(record)
+        require('run_id' not in record or 'parent_watch' in record,'missing parent monitor')
+        if 'parent_watch' in record:
+            pressure=result['memory_envelope']=memory_envelope(record)
+            for event,counts in pressure.items():
+                for key in ('parent_local','leaf_minimum','unattributed'):
+                    if counts[key]:
+                        flags.add('memory_'+event+'_'+key)
+                        invalid=True
         require(record.get("peak_protocol")=="post-drain-v1","peak protocol")
         status=drain_observation(record)
         require(status!="not_recorded" or record["leaf_watch"]["status"]!="observed_empty",
@@ -166,7 +209,7 @@ def review_stage(record, cleanup):
         invalid = True
     return dict(result, signals=sorted(flags), event_windows=windows, execution_id=record.get('execution_id'),
                 raw_record_sha256=digest(record), measurement_validity='invalid' if invalid else 'INCONCLUSIVE',
-                rule='admission-diagnostic-v5')
+                rule='admission-diagnostic-v6')
 
 
 def check_fixture_report(rows, key):
