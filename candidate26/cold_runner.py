@@ -87,7 +87,14 @@ def assess(cell):
     url,size,pin=pinned(False)
     wheel=read('report/downloads/'+url.split('/')[-1])
     require(len(wheel)==size and digest(wheel)==pin,'dependency')
-    require(read('report/report.json'),'empty report')
+    from cold_review import check_objects,verify_report
+    bindings=cell['cold_manifest']['bindings']
+    expected,windows,audits=check_objects(rows,bindings,read)
+    expected.update('audit/executions/'+b['execution_id']+'.jsonl' for b in bindings)
+    expected.update(('audit/request_windows.jsonl','report/report.json',
+                     'report/downloads/'+NAME,'report/downloads/'+url.split('/')[-1]))
+    require(set(cell['evidence'])==expected,'control evidence inventory')
+    cell['review']=verify_report(read('report/report.json'),cell['proxy_ip'],cell['key'][1],windows,audits)
     cell.update(capture_complete=True,measurement_validity='INCONCLUSIVE')
 
 

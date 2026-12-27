@@ -43,3 +43,20 @@ class Lifecycle(TestCase):
             (root/'audit/link').symlink_to('/dev/null')
             with self.assertRaisesRegex(ValueError,'control evidence bounds'):
                 runner.preserve(root,{})
+
+    def test_tls_bound_to_transfer(self):
+        from cold_review import peer_record
+        from hashlib import sha256
+        url='https://pypi.org/simple/packaging/'
+        row=dict(url=url,tls='TLSv1.3',addresses=['1.1.1.1'],selected='1.1.1.1',
+                 cert_sha256=sha256(b'synthetic').hexdigest())
+        peer_record(row,url)
+        for change,reason in [
+            (dict(url=url+'other'),'TLS evidence'),
+            (dict(tls='TLSv1.0'),'TLS evidence'),
+            (dict(cert_sha256='missing'),'TLS evidence'),
+            (dict(selected='1.0.0.1'),'DNS evidence'),
+            (dict(addresses=['1.1.1.1']*2),'DNS evidence'),
+            (dict(addresses=['1.1.1.1','127.0.0.1']),'private peer')]:
+            with self.subTest(change=change),self.assertRaisesRegex(ValueError,reason):
+                peer_record(row|change,url)
