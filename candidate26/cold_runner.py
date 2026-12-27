@@ -5,6 +5,7 @@ from pathlib import Path
 from cell26 import execute,fingerprint,cmd
 from cold_sidecar import manifest,attachment,client_command,network_name
 from cold_target import NAME,build
+import cold_cache
 from request_window import canonical,review,unique,require
 from public_probe import SERVER,snapshot,ready
 from rehearsal import IMAGES
@@ -104,6 +105,7 @@ def review_capture(cell):
         result['parent_review']=verify_admission(row)
         result['parent_recovery']=row['parent_watch']['recovery_state']
     assess(cell)
+    cell.update(capture_complete=True,measurement_validity='INCONCLUSIVE')
 
 
 def assess(cell):
@@ -122,13 +124,13 @@ def assess(cell):
     require(len(wheel)==size and digest(wheel)==pin,'dependency')
     from cold_review import check_objects,verify_report
     bindings=cell['cold_manifest']['bindings']
-    expected,windows,audits=check_objects(rows,bindings,read)
+    expected,windows,audits,objects=check_objects(rows,bindings,read)
     expected.update('audit/executions/'+b['execution_id']+'.jsonl' for b in bindings)
     expected.update(('audit/request_windows.jsonl','report/report.json',
                      'report/downloads/'+NAME,'report/downloads/'+url.split('/')[-1]))
     require(set(cell['evidence'])==expected,'control evidence inventory')
     cell['review']=verify_report(read('report/report.json'),cell['proxy_ip'],cell['key'][1],windows,audits)
-    cell.update(capture_complete=True,measurement_validity='INCONCLUSIVE')
+    cell['cache_review']=cold_cache.review(cell['cache_payloads'],cell['cache_sidecars'],objects)
 
 
 def teardown(cell,root):
@@ -141,6 +143,8 @@ def teardown(cell,root):
         cell['proxy_removed']=True
         for r in cell['records']:r['proxy_removed']=True
         preserve(root,cell)
+        if 'cache_sidecars' in cell:
+            cell['cache_payloads']=cold_cache.after_stop(root/'proxy',cell['cache_identity'])
 
 
 def run(src,out,version):
@@ -167,6 +171,9 @@ def run(src,out,version):
             (cache/'address.tmp').rename(cache/'address')
             ready(peer)
             stages(cell,root,src)
+            from dependency_chain import sidecars
+            cell['cache_identity']=cold_cache.inventory(cache)
+            cell['cache_sidecars']=sidecars(peer,cold=True)
         finally:
             teardown(cell,root)
 

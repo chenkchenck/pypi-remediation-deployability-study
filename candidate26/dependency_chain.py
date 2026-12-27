@@ -79,7 +79,7 @@ def resolution(report,deps,ip):
         expected[name]=dict(name=name,version='1',url=url,filename=file,sha256=PINS[file],kind='runtime')
     check(len(set(d['name'] for d in deps))==2 and {d['name']:d for d in deps}==expected,'resolved manifest')
 
-def sidecars(proxy):
+def sidecars(proxy,*,cold=False):
     from runtime26 import cmd
     # Only names generated from the fixture constants reach this probe.
     script="""import os,sys,stat,base64,json
@@ -95,7 +95,12 @@ for key in sys.argv[1:]:
         out[key]=base64.b64encode(data).decode()
 print(json.dumps(out))
 """
-    names=[group+'/'+file for group,file,_ in sources().values()]
+    check(type(cold) is bool,'sidecar mode')
+    if cold:
+        from cold_cache import layout
+        names=list(layout())
+    else:
+        names=[group+'/'+file for group,file,_ in sources().values()]
     return json.loads(cmd('docker','exec','--user=65534:65534',proxy,'python','-I','-S','-B','-c',script,*names),
                       object_pairs_hook=unique)
 

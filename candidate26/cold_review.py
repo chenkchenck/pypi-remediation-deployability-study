@@ -51,7 +51,7 @@ def check_objects(rows,bindings,read):
         windows.append((row['events'],objects,hashes))
     require(list(seen)==[INDEX,pinned(True)[0],pinned(False)[0]],'cold inventory')
     audits=audit_pair(bindings,windows)
-    return expected,windows,audits
+    return expected,windows,audits,seen
 
 
 def verify_report(raw,proxy_ip,version,windows,audits):
