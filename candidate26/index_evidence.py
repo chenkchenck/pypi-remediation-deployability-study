@@ -164,7 +164,6 @@ def audit_selection(identities,windows,*,report_bytes,target,proxy_url,offline_h
     binding are separate preconditions. Missing proof blocks this evidence check.
     A resolver failure is not a successful empty selection and must not enter here.
     """
-    from email.parser import BytesHeaderParser
     from ipaddress import IPv4Address,IPv4Network
     import report_guard
     endpoint=re.fullmatch(r'http://([0-9.]+):18080',proxy_url)
@@ -172,7 +171,14 @@ def audit_selection(identities,windows,*,report_bytes,target,proxy_url,offline_h
             for block in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')),'proxy origin')
     audits=audit_pair(identities,windows)
     require(target['target_id']==identities[0]['target_id'],'report target')
-    doc=report_guard.decode(report_bytes,target,identities[0]['python_version'])
+    report_guard.decode(report_bytes,target,identities[0]['python_version'])
+    return _selection_bytes(report_bytes,proxy_url,offline_hashes,resolved_dependencies,audits,windows)
+
+
+def _selection_bytes(report_bytes,proxy_url,offline_hashes,resolved_dependencies,audits,windows):
+    """Byte comparison only. Never validates report origin or grants admission."""
+    from email.parser import BytesHeaderParser
+    doc=json.loads(report_bytes.decode("utf-8"),object_pairs_hook=unique)
     by_url={}
     inventory={}
     for phase,(audit,(_,objects,_)) in enumerate(zip(audits,windows)):
