@@ -66,3 +66,34 @@ class Scope:
         require(opening['init']['pid'] == row['pid'] and opening['init']['birth'] == row['birth'],
                 'init identity')
         return self.bind(cid, row['membership'], group[1])
+
+
+def host_preflight(record):
+    """Reject unsupported Docker backends before reserving a volume.
+
+    This is a prerequisite only. Per-stage membership, pinned inodes and
+    controller limits must still be checked against live host observations.
+    """
+    from runtime26 import cmd
+    from scope26 import hierarchy
+    proof = record['host_preflight'] = {'status':'incomplete'}
+    proof['docker'] = cmd('docker','info','--format',
+                          '{{.CgroupDriver}} {{.CgroupVersion}} {{.KernelVersion}}')
+    proof['mount'] = hierarchy()
+    check_host(proof)
+    proof['status'] = 'supported_backend'
+
+
+def check_host(proof):
+    from scope26 import validate_mount
+    fields = proof['docker'].split()
+    require(len(fields)==3 and fields[:2]==['systemd','2'], 'unsupported Docker cgroup backend')
+    validate_mount(proof['mount'])
+
+
+def verify_cell_host(cell):
+    proof=cell['host_preflight']
+    check_host(proof)
+    require(proof['status']=='supported_backend' and cell['records'] and
+            all(row['hierarchy']==proof['mount']==row['parent_watch']['before']['mount']
+                for row in cell['records']), 'host hierarchy drift')

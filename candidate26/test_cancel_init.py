@@ -25,7 +25,9 @@ class Init(unittest.TestCase):
         self.active=Path(temp)/'stage2-volumes/active.json'
 
     def test_init_failure_preserved(self):
-        with patch('cell26.tempfile.mkdtemp',side_effect=OSError(28,'no space')):
+        with (patch('runtime26.cmd',return_value='systemd 2 6.14'),
+              patch('scope26.hierarchy',return_value='1 2 0:24 / /sys/fs/cgroup rw - cgroup2 cgroup rw'),
+              patch('cell26.tempfile.mkdtemp',side_effect=OSError(28,'no space'))):
             with self.assertRaisesRegex(OSError,'no space'):
                 self.c.main()
         self.execute.assert_not_called()

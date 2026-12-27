@@ -16,3 +16,38 @@ class ScopeTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'membership'):s.bind(cid,prefix+'../'+name,15)
             with self.assertRaisesRegex(ValueError,'namespace'):
                 Scope('systemd' if driver=='cgroupfs' else 'cgroupfs',parent)
+
+class HostAdmission(unittest.TestCase):
+    mount='123 1 0:24 / /sys/fs/cgroup rw - cgroup2 cgroup rw,nsdelegate'
+
+    def test_supported_prerequisite(self):
+        from unittest.mock import patch
+        from scope_binding import host_preflight
+        record={}
+        with patch('runtime26.cmd',return_value='systemd 2 6.14'),patch('scope26.hierarchy',return_value=self.mount):
+            host_preflight(record)
+        self.assertEqual(record,dict(host_preflight=dict(status='supported_backend',
+            docker='systemd 2 6.14',mount=self.mount)))
+
+    def test_no_disk_on_incompatible_host(self):
+        from unittest.mock import patch
+        from cell26 import allocated
+        for driver in ('none 2 6.18.64','systemd 1 6.14','cgroupfs 2 6.18','systemd 2',''):
+            row={'host_preflight':dict(status='supported_backend')}
+            with self.subTest(driver=driver),patch('runtime26.cmd',return_value=driver), \
+                 patch('scope26.hierarchy',return_value=self.mount),patch('cell26.tempfile.mkdtemp') as disk:
+                with self.assertRaisesRegex(ValueError,'unsupported Docker cgroup backend'):
+                    with allocated(row):self.fail('entered')
+                disk.assert_not_called()
+                self.assertEqual(row['host_preflight']['status'],'incomplete')
+                self.assertEqual(row['host_preflight']['docker'],driver)
+
+    def test_persisted_host(self):
+        from scope_binding import verify_cell_host
+        cell=dict(host_preflight=dict(status='supported_backend',docker='systemd 2 6.14',mount=self.mount),
+                  records=[dict(hierarchy=self.mount,parent_watch=dict(before=dict(mount=self.mount))) for _ in range(9)])
+        verify_cell_host(cell)
+        cell['records'][-1]['parent_watch']['before']['mount']=self.mount.replace('123','124')
+        with self.assertRaisesRegex(ValueError,'host hierarchy drift'):verify_cell_host(cell)
+        cell['host_preflight']['docker']='none 2 6.18.64'
+        with self.assertRaisesRegex(ValueError,'unsupported Docker'):verify_cell_host(cell)

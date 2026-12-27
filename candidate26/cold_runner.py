@@ -109,6 +109,8 @@ def review_capture(cell):
     from stage_review import review_stage
     from pipeline_export import verify_admission
     verify_origin(cell)
+    from scope_binding import verify_cell_host
+    verify_cell_host(cell)
     reviews=cell['reviews']=[]
     for row in cell['records']:
         result=review_stage(row,cell['cleanup'])

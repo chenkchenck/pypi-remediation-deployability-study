@@ -38,6 +38,8 @@ def scratch(r):
 
 @contextlib.contextmanager
 def allocated(r):
+    from scope_binding import host_preflight
+    host_preflight(r)
     from volume_guard import loop_device, detached
     parent=Path(tempfile.mkdtemp())
     root=parent/'fs'

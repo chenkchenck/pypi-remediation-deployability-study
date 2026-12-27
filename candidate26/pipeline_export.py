@@ -184,6 +184,8 @@ def export(temp,out,images,stages,dep):
                 and c['proxy_removed'] is True and c['commit']==os.environ['GITHUB_SHA']
                 and c['run_id']==os.environ['GITHUB_RUN_ID'] and len(c['reviews'])==9
                 and all(x['measurement_validity']=='INCONCLUSIVE' for x in c['reviews']),'host status')
+        from scope_binding import verify_cell_host
+        verify_cell_host(c)
         for row in c["records"]:
             verify_admission(row)
         verify_host_reviews(c)
