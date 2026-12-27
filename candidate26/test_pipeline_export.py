@@ -37,3 +37,20 @@ class HostReviews(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'stale host reviews'):verify_host_reviews(cell)
             cell['records'][0]['measurement_validity']='invalid'
             with self.assertRaisesRegex(ValueError,'invalid host evidence'):verify_host_reviews(cell)
+
+class ResultBinding(unittest.TestCase):
+    def test_closed_control(self):
+        from pipeline_export import verify_stage_result
+        log=dict(execution_id='a'*32,exit_code=0)
+        row=dict(execution_id=log['execution_id'],state=dict(ExitCode=0),result=dict(log,denied=[]))
+        verify_stage_result(row,log)
+        for obj,key,value,reason in [
+                (row['result'],'execution_id','b'*32,'execution binding'),
+                (row['result'],'denied',None,'denial evidence'),
+                (row['result'],'exit_code',137,'exit binding'),
+                (row['state'],'ExitCode',False,'exit binding'),
+                (log,'exit_code',0.0,'exit binding')]:
+            original=obj[key]
+            obj[key]=value
+            with self.assertRaisesRegex(ValueError,reason):verify_stage_result(row,log)
+            obj[key]=original

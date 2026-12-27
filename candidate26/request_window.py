@@ -153,6 +153,7 @@ def review(raw,rows):
             cid=event['connection']
             require(cid in windows and cid not in seen and re.fullmatch('[a-f0-9]{32}',cid),'connection binding')
             seen.add(cid)
+            require(len(windows[cid])==2,'incomplete request window')
             first,last=windows[cid]
             require(first['event_id'] is None and last['event_id']==event['event_id'],'event binding')
             for x in (first,last):

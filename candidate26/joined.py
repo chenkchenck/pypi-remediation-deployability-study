@@ -199,10 +199,8 @@ def run(temp,wheel,v,image,out):
     from network_cell import isolated
 
     def assess(cell):
-        rows=[r for r in cell['records'] if r['stage'] in NET]
-        journal=base64.b64decode(cell['audit_final']['request_windows.jsonl'],validate=True)
-        request_window.review(journal,rows)
-        check(sha(journal)==rows[-1]['window_prefix_sha256'],'late request')
+        from pipeline_export import verify_journal
+        verify_journal(cell)
         cell['reviews']=[review_stage(r,cell['cleanup']) for r in cell['records']]
         check(all(r['measurement_validity']=='INCONCLUSIVE' for r in cell['reviews']),'measurement anomaly')
         cell['complete']=True

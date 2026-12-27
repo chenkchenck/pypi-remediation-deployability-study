@@ -37,6 +37,18 @@ def verify_resolution(cell):
     resolution(doc,r['result']['deps'],cell['proxy_ip'])
 
 
+def verify_stage_result(row,log):
+    # This closed synthetic control requires success, unlike research observations.
+    import re
+    result=row['result']
+    uid=row['execution_id']
+    require(isinstance(uid,str) and re.fullmatch('[a-f0-9]{32}',uid)
+            and log['execution_id']==uid==result['execution_id'],'execution binding')
+    require(all(type(code) is int and code==0 for code in
+                (log['exit_code'],row['state']['ExitCode'],result['exit_code'])),'exit binding')
+    require(result['denied']==[],'denial evidence')
+
+
 def validate(cell,stages,dep):
     rows=cell['records']
     result=cell['pipeline']
@@ -58,8 +70,8 @@ def validate(cell,stages,dep):
         require(all(row.get(k,False) is False for k in
                     ('measurement_tool_error','audit_integrity_error','monitor_error')), 'measurement failure')
         log=logs[row['stage']]
-        require(log['execution_id']==row['execution_id'] and log['exit_code']==row['state']['ExitCode']==0
-                and log['measurement_tool_error'] is False and row['state']['OOMKilled'] is False
+        verify_stage_result(row,log)
+        require(log['measurement_tool_error'] is False and row['state']['OOMKilled'] is False
                 and row['result']['success'] is True and not row['result']['denied']
                 and log['audit_status']==row['result']['audit'] and log['report_parse_status']==row['result']['report_status']
                 and all(log[k]==row[k] for k in ('stdout','stderr')),'stage log')
@@ -103,10 +115,30 @@ def verify_host_reviews(cell):
     require(digest(derived)==digest(cell['reviews']),'stale host reviews')
 
 
+def verify_journal(cell):
+    import request_window
+    rows=cell['records'][4:6]
+    require([r['stage'] for r in rows]==['dependency_resolution','dependency_acquisition'],'journal stages')
+    files=cell['audit_final']
+    names={'executions/'+r['execution_id']+'.jsonl' for r in rows}
+    require(len(names)==2 and set(files)==names|{'request_windows.jsonl'}
+            and files==cell['audit_raw'],'audit inventory')
+    journal=base64.b64decode(files['request_windows.jsonl'],validate=True)
+    lines=journal.splitlines(keepends=True)
+    total=0
+    for i,row in enumerate(rows):
+        total+=2*len(row['events'])
+        prefix=b''.join(lines[:total])
+        request_window.review(prefix,rows[:i+1])
+        require(sha(prefix)==row['window_prefix_sha256'],'journal prefix')
+    require(total==len(lines),'late request')
+
+
 def verify_transfers(out,cell):
     """Rebuild the closed fixture inventory from pinned sources before export."""
     import re
     import dependency_chain as chain
+    verify_journal(cell)
     uid=cell['cell_id']
     require(re.fullmatch('[a-f0-9]{32}',uid) and cell['target_id']=='synthetic-'+uid,'transfer cell')
     folder=out/uid
