@@ -167,6 +167,7 @@ def verify_transfers(out,cell):
             size=item['bytes']
             require(chain.stream_cache(folder/item['member'],item['sha256'],size,sink)==size,
                     'transfer size')
+    return {item['member']:item['sha256'] for item in expected.values()}
 
 
 def export(temp,out,images,stages,dep):

@@ -2,6 +2,8 @@
 import hashlib
 import json
 import os
+import re
+from report_guard import unique
 from pathlib import Path
 from runtime26 import fingerprint
 from stage_review import review_stage, summarize
@@ -34,23 +36,70 @@ def identity(r,expected,seen):
         seen.add(token)
 
 
-def index(root,run,attempt,commit):
-    images=json.loads((Path(__file__).resolve().parents[1]/'audit25/images.json').read_bytes())
-    need(attempt=='1' and set(images)==set(VERSIONS),'baseline')
+def inventory(root):
+    """Only permit the pinned transfer members belonging to the three joined cells."""
+    from pipeline_export import verify_transfers
     expected={name for name,_,_ in plan()}|{'admitted/'+v+'.diagnostic.json' for v in VERSIONS}
-    members=[]
+    content={}
+    folders=set()
     for d in ('admitted','admission','onefile','joined'):
         need(not (root/d).is_symlink(),'directory')
         for p in (root/d).iterdir():
-            need(p.is_file() and not p.is_symlink() and p.stat().st_nlink==1,'member')
-            members.append(str(p.relative_to(root)))
-    need(set(members)==expected,'inventory')
-    content={k:(root/k).read_bytes() for k in members}
+            need(not p.is_symlink(),'member')
+            if d=='joined' and p.is_dir():
+                need(re.fullmatch('[0-9a-f]{32}',p.name),'transfer directory')
+                folders.add(p.name)
+                continue
+            name=str(p.relative_to(root))
+            need(name in expected and p.is_file() and p.stat().st_nlink==1,'member')
+            content[name]=p.read_bytes()
+    need(set(content)==expected,'inventory')
+    hashes={}
+    for v in VERSIONS:
+        cell=json.loads(content['joined/'+v+'.json'],object_pairs_hook=unique)
+        uid=cell['cell_id']
+        need(uid in folders and cell['key'][1]==v,'transfer owner')
+        folders.remove(uid)
+        for member,pin in verify_transfers(root/'joined',cell).items():
+            hashes['joined/'+uid+'/'+member]=pin
+    need(not folders,'orphan transfer')
+    return content,hashes
+
+
+def joined_export(root,content):
+    from measurement_review import evaluate, PLATFORM
+    from stage_review import digest
+    folder=root/'joined-export'
+    names={'synthetic.jsonl','synthetic.csv','measurement.json','status.json'}
+    need(not folder.is_symlink() and {p.name for p in folder.iterdir()}==names,'export inventory')
+    files={}
+    for name in names:
+        p=folder/name
+        need(not p.is_symlink() and p.is_file() and p.stat().st_nlink==1,'export member')
+        files[name]=p.read_bytes()
+    cells={}
+    for v in VERSIONS:
+        cell=json.loads(content['joined/'+v+'.json'],object_pairs_hook=unique)
+        cells[cell['key'][0],v,PLATFORM]=cell
+    report=evaluate(cells,files['synthetic.jsonl'],files['synthetic.csv'],proxy=True)
+    need(digest(json.loads(files['measurement.json'],object_pairs_hook=unique))==digest(report),
+         'measurement drift')
+    status=dict(scope='synthetic',production_eligible=False,measurement_validity='INCONCLUSIVE',
+                raw=report['source_sha256'],table=report['csv_sha256'])
+    need(digest(json.loads(files['status.json'],object_pairs_hook=unique))==digest(status),'status drift')
+    return {'joined-export/'+k:v for k,v in files.items()}
+
+
+def index(root,run,attempt,commit):
+    images=json.loads((Path(__file__).resolve().parents[1]/'audit25/images.json').read_bytes())
+    need(attempt=='1' and set(images)==set(VERSIONS),'baseline')
+    content,transfers=inventory(root)
+    content.update(joined_export(root,content))
     seen=set()
     output=[]
     intervals=[]
     for name,v,stages in plan():
-        c=json.loads(content[name])
+        c=json.loads(content[name],object_pairs_hook=unique)
         rows=c.get('records',[c])
         need(c['cleanup'] is True and [r['stage'] for r in rows]==stages,'stages')
         pins=dict(run_id=run,attempt=attempt,commit=commit,image=images[v],fingerprint=fingerprint)
@@ -83,7 +132,7 @@ def index(root,run,attempt,commit):
     need(len(output)==69 and all(a<b for a,b in intervals) and
          all(x[1]<y[0] for x,y in zip(intervals,intervals[1:])),'overlap')
     return dict(scope='synthetic',production='HOLD',run=run,attempt=attempt,commit=commit,
-                files={k:hashlib.sha256(v).hexdigest() for k,v in content.items()},rows=output)
+                files={k:hashlib.sha256(v).hexdigest() for k,v in content.items()}|transfers,rows=output)
 
 
 if __name__=='__main__':

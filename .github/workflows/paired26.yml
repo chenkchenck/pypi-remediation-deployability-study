@@ -31,6 +31,8 @@ jobs:
             ${{ runner.temp }}/admission
             ${{ runner.temp }}/admitted
             ${{ runner.temp }}/joined
+            ${{ runner.temp }}/joined-export
+            ${{ runner.temp }}/stage2-volumes
             ${{ runner.temp }}/onefile
             ${{ runner.temp }}/paired.json
           if-no-files-found: error
