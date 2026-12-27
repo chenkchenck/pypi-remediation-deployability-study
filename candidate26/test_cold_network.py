@@ -48,3 +48,38 @@ class ColdNetwork(unittest.TestCase):
         t['NetworkSettings']['Networks'][network_name(r)]['EndpointID']='f'*64
         with self.assertRaisesRegex(ValueError,'cold endpoint'):
             attachment(r,b.net,b.p,t)
+
+    def test_pinned_phase_and_client(self):
+        from cold_control import transfer_phase
+        from cold_review import check_client
+        for version,full,pip,phase in [('3.11','3.11.18','24.0',0),('3.12','3.12.16','25.0.1',0),
+                                      ('3.13','3.13.18','26.2.2',1)]:
+            self.assertEqual([transfer_phase(version,i) for i in range(3)],[0,0,phase])
+            env=dict(python_version=version,python_full_version=full,implementation_version=full)
+            doc=dict(pip_version=pip,environment=env)
+            check_client(doc,version)
+            for change in [dict(pip_version='other'),dict(environment=dict(env,python_full_version='3.12.14')),
+                           dict(environment=dict(env,implementation_version='other'))]:
+                with self.assertRaisesRegex(ValueError,'cold client version'):
+                    check_client(doc|change,version)
+        with self.assertRaisesRegex(ValueError,'cold client'):
+            transfer_phase('3.14',2)
+
+    def test_wrong_phase_denied_before_network(self):
+        from cold_control import WindowControl
+        from request_window import BOUND
+        from unittest.mock import Mock
+        for v,wrong in [('3.11',1),('3.12',1),('3.13',0)]:
+            _,rows=self.setup_pair(v)
+            ids=rows[0]['cold_manifest']['bindings']
+            get=Mock()
+            transport=WindowControl(ids,get,Mock(),1000000)
+            transport.step=2
+            token=BOUND.set(Mock(ctx=ids[wrong]))
+            try:
+                with self.assertRaisesRegex(ValueError,'wrong window'):
+                    transport.open(Mock(),timeout=10)
+                get.assert_not_called()
+                self.assertEqual(transport.step,-1)
+            finally:
+                BOUND.reset(token)

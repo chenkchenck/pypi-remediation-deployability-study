@@ -1,6 +1,6 @@
 """Consistency checks only. TLS logs do not establish independent authority."""
 import ipaddress,json,re
-from cold_control import INDEX
+from cold_control import INDEX,CLIENTS,transfer_phase
 from cold_target import NAME,build
 from index_evidence import audit_pair,_selection_bytes,digest
 from onefile import pinned
@@ -20,11 +20,18 @@ def peer_record(peer,url):
                 'private peer')
 
 
+def check_client(doc,version):
+    full,pip,_=CLIENTS[version]
+    env=doc['environment']
+    require(doc['pip_version']==pip and env['python_version']==version and
+            env['python_full_version']==env['implementation_version']==full,'cold client version')
+
+
 def check_objects(rows,bindings,read):
     windows=[]
     seen={}
     expected=set()
-    for row,identity in zip(rows,bindings,strict=True):
+    for phase,(row,identity) in enumerate(zip(rows,bindings,strict=True)):
         ctx=row['context']
         require(ctx['active'] is True and all(ctx[k]==v for k,v in identity.items()),'context binding')
         objects,hashes={},{}
@@ -32,6 +39,7 @@ def check_objects(rows,bindings,read):
             url=e['url']
             if e['action']=='fetched_and_cached':
                 require(e['integrity']=='fresh_verified' and url not in seen,'fresh transfer')
+                require(transfer_phase(identity['python_version'],len(seen))==phase,'cold transfer phase')
                 prefix='audit/cold/'+e['connection']
                 expected.update(prefix+suffix for suffix in ('.tls','.json','.body'))
                 window=dict(connection=e['connection'],execution_id=identity['execution_id'],
@@ -57,6 +65,7 @@ def check_objects(rows,bindings,read):
 def verify_report(raw,proxy_ip,version,windows,audits):
     doc=json.loads(raw,object_pairs_hook=unique)
     json.dumps(doc,allow_nan=False)
+    check_client(doc,version)
     env=doc['environment']
     require(doc['version']=='1' and doc['pip_version'] and env['python_version']==version
             and env['platform_machine']=='x86_64' and env['platform_system']=='Linux'

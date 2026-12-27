@@ -156,6 +156,17 @@ def restricted_transport(audit):
     return request
 
 
+# Frozen image reports from 51919156643. Only this synthetic dependency
+# follows these pinned pip request traces, never arbitrary production targets.
+CLIENTS={'3.11':('3.11.18','24.0',0),'3.12':('3.12.16','25.0.1',0),
+         '3.13':('3.13.18','26.2.2',1)}
+
+
+def transfer_phase(version,step):
+    require(version in CLIENTS and type(step) is int and step in (0,1,2),'cold client')
+    return CLIENTS[version][2] if step==2 else 0
+
+
 class WindowControl:
     """Three client-initiated misses only. Never fetch a future request eagerly."""
     def __init__(self,bindings,upstream,save,index_limit):
@@ -181,7 +192,7 @@ class WindowControl:
             require(i in (0,1,2),'closed control')
             window=BOUND.get()
             window.current()
-            binding=self.bindings[int(i==2)]
+            binding=self.bindings[transfer_phase(self.bindings[0]["python_version"],i)]
             require(all(window.ctx[k]==v for k,v in binding.items()),'wrong window')
             url=(INDEX,pinned(True)[0],pinned(False)[0])[i]
             require(req.get_method()=='GET' and req.data is None and req.full_url==url and

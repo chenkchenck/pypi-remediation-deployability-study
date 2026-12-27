@@ -62,6 +62,8 @@ def stages(cell,root,src):
         if ident['stage']=='dependency_resolution':
             from cold_parser import parse
             raw=report_guard.collect(root/'report',r,cold_target.identity(),ident['python_version'])
+            from cold_review import check_client
+            check_client(r['report'],ident['python_version'])
             r['frozen_dependencies']=parse(raw,r['proxy_ip'])
         r['proxy_after']=snapshot(r,root)
         require(r['removed'] and r['anchor_removed'] and r['state']['OOMKilled'] is False
