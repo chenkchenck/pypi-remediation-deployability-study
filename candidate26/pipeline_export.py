@@ -181,6 +181,8 @@ def export(temp,out,images,stages,dep):
         from report_guard import unique
         c=json.loads((out/(v+'.json')).read_bytes(),object_pairs_hook=unique)
         validate(c,stages,dep)
+        import offline_snapshot
+        offline_snapshot.review(c["records"],stages,dep)
         require(c['key'][1]==v and c['image']==image and c['complete'] is c['cleanup'] is c['network_removed'] is True
                 and c['proxy_removed'] is True and c['commit']==os.environ['GITHUB_SHA']
                 and c['run_id']==os.environ['GITHUB_RUN_ID'] and len(c['reviews'])==9

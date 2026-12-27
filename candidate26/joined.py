@@ -65,10 +65,14 @@ def exercise(temp,root,cell,v,image,ip,net):
     from stage2_framework.sandbox_runner import SandboxConfig
     from stage2_framework.proxy_audit import execution_audit_log_path
     cache=root/'proxy'
+    import offline_snapshot
+    offline_snapshot.seal(root/'empty',{},{})
+    sizes={}
     target_dir=root/'inputs'
     path=target_dir/'consumer-1-py3-none-any.whl'
     with path.open('xb') as out:
         out.write(chain.wheel('consumer'))
+        os.fchmod(out.fileno(),0o444)
     check(sha(capture(path))==chain.TARGET,'consumer pin')
     target=dict(target_id=cell['target_id'],canonical_name='consumer',canonical_version='1',
                 artifact_filename=path.name,artifact_sha256=sha(path.read_bytes()))
@@ -95,11 +99,13 @@ def exercise(temp,root,cell,v,image,ip,net):
             r['context']=ctx
             extra+=launch_env.proxy_options(opts,ip)
         else:
+            snapshot=root/('offline' if stage in stages[6:] else 'empty')
+            r['offline_before']=offline_snapshot.verify(snapshot,offline_hashes,sizes)
             extra+=['--env=PIP_NO_INDEX=1','--env=PIP_FIND_LINKS=/mnt/offline_cache',
-                    '--volume='+str(cache/'files')+':/mnt/offline_cache:ro']
+                    '--volume='+str(snapshot)+':/mnt/offline_cache:ro']
         r['cache_sources']={'/mnt/cache':str(target_dir)}
         if not active:
-            r['cache_sources']['/mnt/offline_cache']=str(cache/'files')
+            r['cache_sources']['/mnt/offline_cache']=str(snapshot)
         r['launch']=extra+[image,*inner]
         if stage=='dependency_resolution':
             report_guard.before(root/'report',r)
@@ -128,9 +134,11 @@ def exercise(temp,root,cell,v,image,ip,net):
             data=report_guard.collect(root/'report',r,target,v)
             dest=runner._execution_report_dir(target,cfg,r['execution_id'])/'pip_report.json'
             with dest.open('xb') as f:f.write(data)
+        if not active:
+            r['offline_after']=offline_snapshot.verify(snapshot,offline_hashes,sizes)
         return proc
 
-    runner=ContainerSandboxRunner('docker',target_dir,cache/'files',site_base_dir=local/'site',
+    runner=ContainerSandboxRunner('docker',target_dir,root/'offline',site_base_dir=local/'site',
         report_base_dir=local/'reports',image_ref_map=IMAGES,proxy_context_file=cache/'context',
         run_id=cell['run_id'],proxy_audit_dir=local/'audit',exec_fn=adapter,execution_id_factory=lambda:r['execution_id'])
     # The frozen pipeline drives calls and transitions. Only the resolution
@@ -168,6 +176,10 @@ def exercise(temp,root,cell,v,image,ip,net):
         if stage=='dependency_acquisition' and result.success:
             logs=[item['events'] for item in cell['records'] if item['stage'] in NET]
             cell['cache_before_install']=chain.cache(cache,chain.sidecars(cell['proxy_id']),logs)
+            captured=cell['cache_before_install']['payloads']
+            payloads={name:base64.b64decode(captured['files/'+name],validate=True)
+                      for name in chain.PINS}
+            sizes.update(offline_snapshot.seal(root/'offline',chain.PINS,payloads))
             offline_hashes.update(chain.PINS)
             cell['offline_hashes']=dict(offline_hashes)
         return result
@@ -182,6 +194,7 @@ def exercise(temp,root,cell,v,image,ip,net):
         online,Routed(),path.name,target['artifact_sha256'],offline_cache_files=offline_hashes)
     from pipeline_export import validate
     validate(cell,stages,chain.PINS)
+    offline_snapshot.review(cell['records'],stages,chain.PINS)
     check(not (root/'audit/unassociated_events.jsonl').exists(),'unassociated events')
     logs=[item['events'] for item in cell['records'] if item['stage'] in NET]
     cell['cache_after_install']=chain.cache(cache,chain.sidecars(cell['proxy_id']),logs)
@@ -208,7 +221,7 @@ def run(temp,wheel,v,image,out):
     with isolated(cell,name,out/(v+'.json'),assess) as root:
         cache=root/'proxy'
         audit=root/'audit'
-        cmd('sudo','install','-d','-m','755','-o',str(os.getuid()),cache,root/'inputs')
+        cmd('sudo','install','-d','-m','755','-o',str(os.getuid()),cache,root/'inputs',root/'empty',root/'offline')
         cmd('sudo','install','-d','-m','755','-o','65534','-g','65534',audit,cache/'simple',cache/'files')
         cell['proxy_source']={k:sha((temp/'proxy-src'/k).read_bytes()) for k in
                               ('stage2_framework/layer_b_proxy.py','request_window.py','cache_admission.py')}

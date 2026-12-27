@@ -96,31 +96,17 @@ def offline_material(cell):
 
 def stage_offline(directory,cell):
     """Host only, on the same quota volume. Never expose the proxy tree to the installer."""
-    import os
+    import offline_snapshot
     receipt,raw=offline_material(cell)
-    require(directory.resolve(strict=True)==directory and directory.stat().st_uid==os.getuid()
-            and stat.S_IMODE(directory.stat().st_mode)==0o755 and not any(directory.iterdir()),
-            'offline directory')
     filename,=receipt['files']
-    path=directory/filename
-    with path.open('xb') as f:
-        f.write(raw)
-        f.flush()
-        os.fchmod(f.fileno(),0o444)
-    directory.chmod(0o555)
+    offline_snapshot.seal(directory,receipt['files'],{filename:raw})
     verify_offline(directory,receipt)
     return receipt
 
 
 def verify_offline(directory,receipt):
-    import os
+    import offline_snapshot
     url,size,pin=pinned(False)
     name=url.rsplit('/',1)[1]
-    path=directory/name
-    require(directory.resolve(strict=True)==directory and directory.stat().st_uid==os.getuid()
-            and stat.S_IMODE(directory.stat().st_mode)==0o555 and list(directory.iterdir())==[path]
-            and receipt['files']=={name:pin},'offline inventory')
-    info=path.lstat()
-    require(stat.S_ISREG(info.st_mode) and info.st_uid==os.getuid() and info.st_nlink==1
-            and stat.S_IMODE(info.st_mode)==0o444 and info.st_size==size
-            and digest(path.read_bytes())==pin,'offline identity')
+    require(receipt['files']=={name:pin},'offline inventory')
+    offline_snapshot.verify(directory,{name:pin},{name:size})
