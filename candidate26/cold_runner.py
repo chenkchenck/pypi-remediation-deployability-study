@@ -5,7 +5,7 @@ from pathlib import Path
 from cell26 import execute,fingerprint,cmd
 from cold_sidecar import manifest,attachment,client_command,network_name
 from cold_target import NAME,build
-import cold_cache
+import cold_cache,cold_target,report_guard
 from request_window import canonical,review,unique,require
 from public_probe import SERVER,snapshot,ready
 from rehearsal import IMAGES
@@ -50,12 +50,19 @@ def stages(cell,root,src):
             tmp=cache/'context.new'
             with tmp.open('xb') as f:f.write(canonical(dict(r['context'],active=active)))
             tmp.replace(cache/'context')
+        if ident['stage']=='dependency_resolution':
+            report_guard.before(root/'report',r)
         context(True)
         try:
             proc=execute(root,r,client_command(r),name,lifetime_image=r['image'])
             proc.check_returncode()
         finally:
             context(False)
+        cold_target.verify_input(root)
+        if ident['stage']=='dependency_resolution':
+            from cold_parser import parse
+            raw=report_guard.collect(root/'report',r,cold_target.identity(),ident['python_version'])
+            r['frozen_dependencies']=parse(raw,r['proxy_ip'])
         r['proxy_after']=snapshot(r,root)
         require(r['removed'] and r['anchor_removed'] and r['state']['OOMKilled'] is False
                 and quiet_parent(r['parent_delta']),'resource conflict')
@@ -110,6 +117,16 @@ def review_capture(cell):
     cell.update(capture_complete=True,measurement_validity='INCONCLUSIVE')
 
 
+def verify_handoff(records,raw,version):
+    first,last=records
+    require(first['stage']=='dependency_resolution' and last['stage']=='dependency_acquisition'
+            and not any(k.startswith('report') for k in last),'cold report placement')
+    require(digest(raw)==first['report_sha256'] and
+            base64.b64decode(first['report_b64'],validate=True)==raw,'cold report changed')
+    parsed=report_guard.decode(raw,cold_target.identity(),version)
+    require(canonical(parsed)==canonical(first['report']),'cold report parser drift')
+
+
 def assess(cell):
     def read(name):return base64.b64decode(cell['evidence'][name],validate=True)
     rows=[]
@@ -128,10 +145,14 @@ def assess(cell):
     bindings=cell['cold_manifest']['bindings']
     expected,windows,audits,objects=check_objects(rows,bindings,read)
     expected.update('audit/executions/'+b['execution_id']+'.jsonl' for b in bindings)
-    expected.update(('audit/request_windows.jsonl','report/report.json',
+    expected.update(('audit/request_windows.jsonl','report/pip_report.json',
                      'report/downloads/'+NAME,'report/downloads/'+url.split('/')[-1]))
     require(set(cell['evidence'])==expected,'control evidence inventory')
-    cell['review']=verify_report(read('report/report.json'),cell['proxy_ip'],cell['key'][1],windows,audits)
+    raw=read('report/pip_report.json')
+    verify_handoff(cell['records'],raw,cell['key'][1])
+    cell['review']=verify_report(raw,cell['proxy_ip'],cell['key'][1],windows,audits)
+    require(cell['review']['selected']==cell['records'][0]['frozen_dependencies'],
+            'resolution manifest drift')
     cell['cache_review']=cold_cache.review(cell['cache_payloads'],cell['cache_sidecars'],objects)
 
 
@@ -155,7 +176,8 @@ def run(src,out,version):
     with isolated(cell,name,out/(version+'.json'),review_capture) as root:
         cache=root/'proxy'
         audit=root/'audit'
-        cmd('sudo','install','-d','-m','755','-o',str(os.getuid()),cache)
+        cmd('sudo','install','-d','-m','755','-o',str(os.getuid()),cache,root/'inputs')
+        cold_target.prepare_input(root)
         cmd('sudo','install','-d','-m','755','-o','65534','-g','65534',cache/'files',cache/'simple',audit)
         (cache/'control.json').write_bytes(canonical(cell['cold_manifest']))
         require(not list((cache/'files').iterdir()) and not list((cache/'simple').iterdir()),'cold start')

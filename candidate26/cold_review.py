@@ -69,11 +69,11 @@ def verify_report(raw,proxy_ip,version,windows,audits):
             and meta['requires_dist']==['packaging==24.2'],'control target')
     dl=target['download_info']
     pin=digest(build())
-    require(dl['url']=='file:///tmp/'+NAME and dl['archive_info']['hashes']['sha256']==pin
+    require(dl['url']=='file:///mnt/cache/'+NAME and dl['archive_info']['hashes']['sha256']==pin
             and dl['archive_info'].get('hash','sha256='+pin)=='sha256='+pin,'control artifact')
     proxy='http://'+proxy_ip+':18080'
     url,_,sha=pinned(False)
     filename=url.split('/')[-1]
-    deps=[dict(name='packaging',version='24.2',filename=filename,kind='runtime',sha256=sha,
-               url=proxy+'/'+url[8:])]
+    from cold_parser import parse
+    deps=parse(raw,proxy_ip)
     return _selection_bytes(raw,proxy,{filename:sha},deps,audits,windows)

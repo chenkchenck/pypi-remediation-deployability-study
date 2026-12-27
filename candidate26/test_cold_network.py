@@ -27,6 +27,8 @@ class ColdNetwork(unittest.TestCase):
             for i,r in enumerate(rows):
                 cmd=client_command(r)
                 self.assertIn('--only-binary=:all:',cmd)
+                self.assertEqual(cmd[-1],'/mnt/cache/consumer-1-py3-none-any.whl')
+                if not i:self.assertIn('/mnt/stage2_report/pip_report.json',cmd)
                 self.assertIn('download' if i else '--dry-run',cmd)
                 with patch('cell26.cmd') as docker:
                     with self.assertRaisesRegex(ValueError,'cold launch'):

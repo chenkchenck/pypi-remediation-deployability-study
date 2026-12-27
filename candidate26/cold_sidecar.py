@@ -110,27 +110,16 @@ def client_command(row):
     """Only the metadata-only control can reach this synthetic download path."""
     from ipaddress import IPv4Address,IPv4Network
     from rehearsal import IMAGES
-    from cold_target import NAME,build
-    import base64
+    from cold_target import NAME
     network_name(row)
     ip=row['proxy_ip']
     require(any(IPv4Address(ip) in IPv4Network(block) for block in
                 ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')),'cold address')
     require(row['image']==IMAGES[row['python_version']],'cold image')
-    target='/tmp/'+NAME
-    mode=(['install','--dry-run','--ignore-installed','--report','/mnt/stage2_report/report.json']
+    target='/mnt/cache/'+NAME
+    mode=(['install','--dry-run','--ignore-installed','--report','/mnt/stage2_report/pip_report.json']
           if row['stage']=='dependency_resolution' else ['download','--dest','/mnt/stage2_report/downloads'])
-    payload=base64.b64encode(build()).decode('ascii')
-    code="""import base64,os,sys
-from pathlib import Path
-path=Path(sys.argv[1])
-body=base64.b64decode(sys.argv[2],validate=True)
-if not path.exists():
-    with path.open('xb') as f:f.write(body)
-if path.is_symlink() or path.read_bytes()!=body:raise ValueError('control bytes')
-os.execv(sys.executable,[sys.executable,'-I','-B','-m','pip',*sys.argv[3:]])
-"""
-    return [row['image'],'python','-I','-S','-B','-c',code,target,payload,
+    return [row['image'],'python','-I','-B','-m','pip',
             '--isolated','--disable-pip-version-check','--no-cache-dir','--no-input',
             '--retries','0',*mode,'--only-binary=:all:','--trusted-host',ip,
             '--index-url','http://'+ip+':18080/simple/',target]

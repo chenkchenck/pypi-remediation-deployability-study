@@ -26,3 +26,30 @@ def build():
             info.external_attr=0o100644<<16
             z.writestr(info,body)
     return buf.getvalue()
+
+
+def identity():
+    return dict(canonical_name='consumer',canonical_version='1',
+                artifact_filename=NAME,artifact_sha256=sha256(build()).hexdigest())
+
+
+def verify_input(root):
+    import stat
+    folder=root/'inputs'
+    path=folder/NAME
+    if folder.resolve(strict=True)!=folder or list(folder.iterdir())!=[path]:
+        raise ValueError('cold input inventory')
+    info=path.lstat()
+    expected=build()
+    if not (stat.S_ISREG(info.st_mode) and info.st_nlink==1 and info.st_size==len(expected)
+            and stat.S_IMODE(info.st_mode)==0o444 and path.read_bytes()==expected):
+        raise ValueError('cold input identity')
+    return folder
+
+
+def prepare_input(root):
+    path=root/'inputs'/NAME
+    with path.open('xb') as stream:
+        stream.write(build())
+    path.chmod(0o444)
+    verify_input(root)

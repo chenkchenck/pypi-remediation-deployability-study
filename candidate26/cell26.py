@@ -111,6 +111,11 @@ def _execute(root,r,args,network,parent):
     # args come from the trusted command builder, never from the package.
     mounts=['--volume='+str(root/d)+':'+dest+(':ro' if d=='site' and r['stage']=='import_smoke_test' else ':rw') for d,dest in
             [('tmp','/tmp'),('site','/mnt/site'),('report','/mnt/stage2_report')]]
+    if 'cold_manifest' in r:
+        from cold_target import verify_input
+        source=str(verify_input(root))
+        r['cache_sources']={'/mnt/cache':source}
+        mounts.append('--volume='+source+':/mnt/cache:ro')
     handshake = r.get('admission_probe') is True
     if handshake:
         from admission26 import wrap
