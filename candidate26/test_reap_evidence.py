@@ -10,6 +10,8 @@ class Second(unittest.TestCase):
         fixture.setUp()
         self.r=fixture.r
         self.w=self.r['reap_watch']
+        ident={key:self.r[key] for key in ('leaf_inode','execution_id','container')}
+        self.r['reap_peak']=dict(ident,status='unavailable',errno=19,started=7.6,finished=7.7)
         self.w.update(status='empty_at_reap',woke=6,mask=16,
                       raw=dict(before='populated 0',tasks='0',memory='oom 0\noom_kill 0',
                                pids='max 0',remaining='0',after='populated 0'))
@@ -21,7 +23,7 @@ class Second(unittest.TestCase):
         self.assertIsNone(d['import_endpoint'])
 
     def test_missing(self):
-        for key in ('exit_barrier','reap_watch'):
+        for key in ('exit_barrier','reap_watch','reap_peak'):
             row=dict(self.r)
             del row[key]
             self.assertIn('evidence_invalid',review_stage(row,True)['signals'])
@@ -48,6 +50,7 @@ class Second(unittest.TestCase):
         self.assertNotIn('evidence_invalid',d['signals'])
 
     def test_partial_oom(self):
+        del self.r['reap_peak']  # Counter read failed before the peak read was attempted.
         self.r['parent_delta'].update(oom=1,oom_kill=1)
         self.r['parent_end']['counters']['memory.events']='oom 1\noom_kill 1'
         self.w.update(status='unavailable',failed_at=self.w.pop('finished'),errno=19,error='gone',

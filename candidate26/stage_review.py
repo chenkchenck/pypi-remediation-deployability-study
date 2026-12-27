@@ -65,6 +65,17 @@ def drain_observation(record, reap=False):
     require(0<peak<=int(record['parent_end']['counters']['memory.peak'])
             and peak>=int(record['before_release']['sample']['metrics']['memory.peak']),
             'drain bounds')
+    # scope26.sample stamps completion, not start. An overlapping read
+    # cannot be ordered. Serialized samples begin after the previous stamp.
+    previous=record['released_at']
+    for sample in record['samples']:
+        finished=record['monitor_started_at']+sample['t']
+        value=int(sample['metrics']['memory.peak'])
+        if finished<p['started']:
+            require(value<=peak,'post-drain peak below completed sample')
+        if p['finished']<previous:
+            require(peak<=value,'sample peak below completed drain')
+        previous=finished
     return 'observed'
 
 
@@ -114,20 +125,19 @@ def review_stage(record, cleanup):
         observed = bounds(dict(record, cleanup=cleanup))
         require(record.get('admission_probe') is True, 'missing admission')
         evidence = result['event_floor'] = observations(record)
-        if {"peak_protocol","drain_peak","reap_peak"} & record.keys():
-            require(record.get("peak_protocol")=="post-drain-v1","peak protocol")
-            status=drain_observation(record)
-            require(status!="not_recorded" or record["leaf_watch"]["status"]!="observed_empty",
-                    "missing drain peak")
-            second=drain_observation(record,True)
-            require(second!="not_recorded" or record["reap_watch"]["status"]!="empty_at_reap",
-                    "missing reap peak")
-            result.update(drain_peak_status=status,reap_peak_status=second)
-            if status==second=="observed":
-                a,b=record["drain_peak"],record["reap_peak"]
-                for first,last in ((a,b),(b,a)):
-                    if first["finished"]<last["started"]:
-                        require(int(first["raw"])<=int(last["raw"]),"peak regression")
+        require(record.get("peak_protocol")=="post-drain-v1","peak protocol")
+        status=drain_observation(record)
+        require(status!="not_recorded" or record["leaf_watch"]["status"]!="observed_empty",
+                "missing drain peak")
+        second=drain_observation(record,True)
+        require(second!="not_recorded" or record["reap_watch"]["status"]!="empty_at_reap",
+                "missing reap peak")
+        result.update(drain_peak_status=status,reap_peak_status=second)
+        if status==second=="observed":
+            a,b=record["drain_peak"],record["reap_peak"]
+            for first,last in ((a,b),(b,a)):
+                if first["finished"]<last["started"]:
+                    require(int(first["raw"])<=int(last["raw"]),"peak regression")
         for key, event_info in evidence['counters'].items():
             if event_info['first_positive'] in ('early','metrics','reap'):
                 flags.add('late_observed_'+key)
@@ -156,7 +166,7 @@ def review_stage(record, cleanup):
         invalid = True
     return dict(result, signals=sorted(flags), event_windows=windows, execution_id=record.get('execution_id'),
                 raw_record_sha256=digest(record), measurement_validity='invalid' if invalid else 'INCONCLUSIVE',
-                rule='admission-diagnostic-v4')
+                rule='admission-diagnostic-v5')
 
 
 def check_fixture_report(rows, key):

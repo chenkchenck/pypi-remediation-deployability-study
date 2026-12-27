@@ -11,7 +11,7 @@ class Review(unittest.TestCase):
         def snapshot(t,inode):
             return dict(t=t,inode=inode,children=[] if inode==2 else ['docker-a.scope'],counters=dict(m))
         state=dict(Status='exited',Running=False,Pid=0,ExitCode=0,OOMKilled=False,Error='',Paused=False,Restarting=False,Dead=False,StartedAt='2026-01-01T00:00:00Z',FinishedAt='2026-01-01T00:00:01Z')
-        self.r=dict(memory_read_order='current_then_peak_v1',stage='build_and_installation',execution_id='fixture',samples=[dict(t=1,leaf_inode=3,metrics=dict(m))],
+        self.r=dict(peak_protocol='post-drain-v1',memory_read_order='current_then_peak_v1',stage='build_and_installation',execution_id='fixture',samples=[dict(t=1,leaf_inode=3,metrics=dict(m))],
             parent='slice',container='b',anchor='a',cgroup='/slice/docker-b.scope',leaf_inode=3,
             anchor_before=snapshot(1,2),anchor_after=snapshot(10,2),parent_start=snapshot(2,1),parent_end=snapshot(9,1),
             observed_delta={'memory.events.oom':0,'memory.events.oom_kill':0,'pids.events.max':0},
@@ -40,6 +40,12 @@ class Review(unittest.TestCase):
         self.assertEqual(result['measurement_validity'],'INCONCLUSIVE')
         self.assertIsNone(result['installation_endpoint'])
         self.assertIsNone(result['import_endpoint'])
+
+    def test_stripped_peak_protocol(self):
+        del self.r['peak_protocol']
+        review=review_stage(self.r,True)
+        self.assertEqual(review['measurement_validity'],'invalid')
+        self.assertEqual(review['evidence_error'],'peak protocol')
 
     def test_snapshot_disagreement(self):
         for key in ("attached_exit","state","state_at_read_loss"):
@@ -165,13 +171,21 @@ class Drain(unittest.TestCase):
     def test_boundaries(self):
         from stage_review import drain_observation
         ident=dict(container='b',execution_id='e',leaf_inode=321)
-        row=dict(ident,leaf_watch=dict(ident,status='observed_empty',sampled=6),
+        row=dict(ident,released_at=4,monitor_started_at=3,samples=[],
+                 leaf_watch=dict(ident,status='observed_empty',sampled=6),
                  before_release={'sample':{'metrics':{'memory.peak':'4096'}}},
                  parent_end={'t':9,'counters':{'memory.peak':'16384'}})
         self.assertEqual(drain_observation(row),'not_recorded')
         p=dict(ident,status='observed',started=7,finished=8,raw='8192')
         row['drain_peak']=p
         self.assertEqual(drain_observation(row),'observed')
+        def point(t,value):
+            return dict(t=t,metrics={'memory.peak':str(value)})
+        for sequence in ([point(3,12288)],[point(5.1,4096),point(5.2,4096)]):
+            with self.assertRaisesRegex(ValueError,'peak below completed'):
+                drain_observation(dict(row,samples=sequence))
+        for value in (4096,12288):
+            self.assertEqual(drain_observation(dict(row,samples=[point(4.5,value)])),'observed')
         for bad in [dict(container='x'),dict(execution_id='other'),dict(leaf_inode=2),
                     dict(started=5),dict(finished=10),dict(finished=6),dict(status='PASS'),
                     dict(raw='１２'),dict(raw='04096'),dict(raw='1'),dict(raw='16385'),
