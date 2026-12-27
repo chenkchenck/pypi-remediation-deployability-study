@@ -80,7 +80,7 @@ def quiet_parent(delta):
 
 def review_capture(cell):
     from stage_review import review_stage
-    from parent_watch import verify
+    from pipeline_export import verify_admission
     doc=cell['cold_manifest']
     bindings=doc['bindings']
     require(doc==manifest(cell['cell_id'],bindings) and
@@ -101,7 +101,7 @@ def review_capture(cell):
         require(result['measurement_validity']=='INCONCLUSIVE' and result['observed_exit']==0
                 and not row.get('timeout') and row['state']['OOMKilled'] is False
                 and quiet_parent(row['parent_delta']),'stage measurement')
-        result['parent_review']=verify(row)
+        result['parent_review']=verify_admission(row)
         result['parent_recovery']=row['parent_watch']['recovery_state']
     assess(cell)
 

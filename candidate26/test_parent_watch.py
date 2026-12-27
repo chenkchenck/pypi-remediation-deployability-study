@@ -126,3 +126,23 @@ class Parent(unittest.TestCase):
             self.collect(lambda delay: (self.root/'pids.events').write_text('max 2\n'))
         self.assertEqual(self.r['parent_watch']['status'],'incomplete')
         self.assertEqual(self.r['parent_watch']['recovery'][0]['raw']['pids.events'],'max 2\n')
+
+    def test_recompute_persisted_recovery(self):
+        from parent_watch import review_recorded
+        self.collect()
+        result=review_recorded(self.r)
+        self.assertEqual(result['recovery_state'],'pending')
+        self.assertEqual(result['dying_at_close'],1)
+        self.assertEqual(result['dying_controllers'],{})
+        self.assertIs(result['production_eligible'],False)
+        for change,reason in [
+            (lambda w:w.pop('close'),'missing recovery'),
+            (lambda w:w.update(status='incomplete'),'monitor incomplete'),
+            (lambda w:w.update(recovery_state='parent_reclaimed'),'recovery state'),
+            (lambda w:w['result'].update(leaf_terminal='PASS'),'review drift'),
+            (lambda w:w.update(execution_id='foreign'),'stage binding'),
+            (lambda w:w['before']['raw'].update({'memory.events':'oom 0\noom_kill 0\nmax 1'}),'counter reset')]:
+            row=copy.deepcopy(self.r)
+            change(row['parent_watch'])
+            with self.subTest(reason=reason),self.assertRaisesRegex(ValueError,reason):
+                review_recorded(row)

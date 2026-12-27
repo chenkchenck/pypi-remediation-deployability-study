@@ -83,6 +83,8 @@ def validate_export(rows,cells,source):
 
 def verify_admission(row):
     """Repeat both live checks against the recorded surviving parent."""
+    from parent_watch import review_recorded
+    recovery = review_recorded(row)
     from admission26 import check_limits
     from scope_binding import Scope
     Scope('systemd',row['parent_watch']['parent']).check_joined(row)
@@ -90,6 +92,7 @@ def verify_admission(row):
     require(type(parent) is dict, 'missing parent counters')
     check_limits(row['admission_metrics'], parent)
     check_limits(row['before_release']['sample']['metrics'], parent)
+    return recovery
 
 
 def verify_host_reviews(cell):

@@ -151,3 +151,24 @@ def recovery_state(record):
             require(fields(last['raw'][name]) == fields(point['raw'][name]), 'late event')
         last = point
     return 'pending' if dying(last) else 'parent_reclaimed'
+
+
+def review_recorded(record):
+    """Recompute persisted parent evidence. Dying groups do not imply live tasks."""
+    watch = record['parent_watch']
+    require(watch['status'] == 'recorded' and 'error_type' not in watch, 'parent monitor incomplete')
+    derived = verify(record)
+    saved = watch['result']
+    require(saved == derived and all(type(saved[k]) is type(v) for k,v in derived.items()),
+            'parent review drift')
+    for name in ('memory.events','pids.events'):
+        before, after = (fields(watch[k]['raw'][name]) for k in ('before','after'))
+        require(before.keys() == after.keys() and all(after[k] >= n for k,n in before.items()),
+                'parent counter reset')
+        for point, ref in ((before,'parent_start'),(after,'parent_end')):
+            require(point == fields(record[ref]['counters'][name]), 'parent counter drift')
+    closing = fields(watch['close']['raw']['cgroup.stat'])
+    return dict(derived, recovery_state=watch['recovery_state'],
+                dying_at_close=closing['nr_dying_descendants'],
+                dying_controllers={k.removeprefix('nr_dying_subsys_'):v for k,v in closing.items()
+                                   if k.startswith('nr_dying_subsys_')})
