@@ -60,3 +60,13 @@ class Lifecycle(TestCase):
             (dict(addresses=['1.1.1.1','127.0.0.1']),'private peer')]:
             with self.subTest(change=change),self.assertRaisesRegex(ValueError,reason):
                 peer_record(row|change,url)
+
+    def test_preflight_never_pulls(self):
+        with patch.object(runner,'cmd') as host,patch.object(runner,'run') as probe:
+            runner.main(['--preflight'])
+            with self.assertRaisesRegex(ValueError,'explicit engineering mode'):
+                runner.main(['--production'])
+            with patch.dict('os.environ',clear=True),self.assertRaisesRegex(ValueError,'engineering context'):
+                runner.main(['--synthetic-cold'])
+            host.assert_not_called()
+            probe.assert_not_called()

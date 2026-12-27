@@ -136,3 +136,38 @@ def run(src,out,version):
             stages(cell,root,src)
         finally:
             teardown(cell,root)
+
+
+def main(args):
+    import tempfile,shutil,subprocess,sys
+    from rehearsal import extract,verify
+    from cold_sidecar import install
+    require(args in (['--preflight'],['--synthetic-cold']),'explicit engineering mode')
+    with tempfile.TemporaryDirectory() as tmp:
+        release=Path(tmp)/'release'
+        extract(release)
+        verify(release)
+        src=Path(tmp)/'src'
+        shutil.copytree(release/'package/src',src)
+        install(src)
+        subprocess.run([sys.executable,'-ISB','-c',
+            "import sys;sys.path.insert(0,sys.argv[1]);from stage2_framework.layer_b_proxy import main;from cold_sidecar import create",
+            str(src)],check=True)
+        verify(release)
+        if args==['--preflight']:
+            return
+        require(os.environ.get('STAGE2_LEAF_WATCH')=='synthetic'
+                and os.environ.get('GITHUB_REPOSITORY')=='chenkchenck/pypi-remediation-deployability-study'
+                and os.environ.get('GITHUB_REF')=='refs/heads/stage2-terminal-evidence-rc6'
+                and cmd('git','rev-parse','HEAD')==os.environ['GITHUB_SHA'],'engineering context')
+        out=Path(os.environ['RUNNER_TEMP'])/'cold-probe'
+        out.mkdir()
+        for v,image in IMAGES.items():
+            cmd('docker','pull','--platform','linux/amd64',image)
+            run(src,out,v)
+        verify(release)
+
+
+if __name__=='__main__':
+    import sys
+    main(sys.argv[1:])
