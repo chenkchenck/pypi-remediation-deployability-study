@@ -2,7 +2,7 @@ name: Bounded single file acquisition
 on:
   push:
     branches: [stage2-terminal-evidence-rc6]
-    paths: ['candidate26/anchor_ready.py','candidate26/test_anchor_ready.py','candidate26/network_cell.py','candidate26/test_network_cell.py','candidate26/pipwire.py','candidate26/test_pipwire.py','candidate26/public_probe.py','candidate26/onefile.py','.github/workflows/onefile.yml']
+    paths: ['candidate26/cold_*.py','candidate26/test_cold_*.py','candidate26/anchor_ready.py','candidate26/test_anchor_ready.py','candidate26/network_cell.py','candidate26/test_network_cell.py','candidate26/pipwire.py','candidate26/test_pipwire.py','candidate26/public_probe.py','candidate26/onefile.py','.github/workflows/onefile.yml']
 permissions:
   contents: read
 jobs:
@@ -19,6 +19,8 @@ jobs:
       - run: python3 -B -m unittest discover -s candidate26 -v
       - run: python3 -B candidate26/public_probe.py --pip-download
       - run: python3 -B candidate26/public_probe.py --metadata
+      - name: Synthetic two-stage cold acquisition without installation
+        run: python3 -B candidate26/cold_runner.py --synthetic-cold
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -27,5 +29,6 @@ jobs:
           path: |
             ${{ runner.temp }}/onefile
             ${{ runner.temp }}/metadata
+            ${{ runner.temp }}/cold-probe
             ${{ runner.temp }}/stage2-volumes
           if-no-files-found: error
