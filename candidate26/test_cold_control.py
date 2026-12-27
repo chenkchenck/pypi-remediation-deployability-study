@@ -29,3 +29,19 @@ class Cold(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,'socket timeout'),get(INDEX,MEDIA,timeout=t):
                     self.fail()
             dns.assert_not_called()
+
+    def test_overlay(self):
+        from cold_control import handler_overlay
+        from rehearsal import prepare
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as td:
+            root=Path(td)
+            prepare(root)
+            original=(root/'candidate-src/stage2_framework/layer_b_proxy.py').read_text()
+            text=handler_overlay(original)
+            self.assertNotIn('urllib.request.build_opener(',text)
+            for hook in ('controls.lookup(', 'controls.receive(', 'controls.publish('):
+                self.assertEqual(text.count(hook),1)
+            with self.assertRaisesRegex(ValueError,'unexpected proxy input'):
+                handler_overlay(original+' ')

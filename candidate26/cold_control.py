@@ -223,3 +223,72 @@ class WindowControl:
             result.geturl=lambda: url
             self.step=i+1
             return result
+
+
+def handler_overlay(source):
+    """Generate an engineering handler from the hash-checked disposable proxy."""
+    from onefile import candidate_overlay
+    text=candidate_overlay(source)
+    start=text.index('    PINS = ')
+    end=text.index("\n",text.index("    opener = OnlyFile(",start))
+    text=text[:start]+'''    from cold_control import ControlCache
+    controls = ControlCache(control)
+    opener = control
+    PINS = controls.pins'''+text[end:]
+    for old,new in [
+        ('def _make_handler(\n','def _make_handler(\n    control,\n'),
+        ('raw_data=lookup(cached_path,upstream_url,pin)',
+         'raw_data=controls.lookup(cached_path,upstream_url,pin)'),
+        ('body = receive(resp,upstream_url,pin)',
+         'body = controls.receive(resp,upstream_url,pin)'),
+        ('publish(cached_path,upstream_url,pin,body)',
+         'controls.publish(cached_path,upstream_url,pin,body)')]:
+        require(text.count(old)==1,'overlay contract')
+        text=text.replace(old,new)
+    compile(text,'control-proxy','exec')
+    return text
+
+
+class ControlCache:
+    def __init__(self,control):
+        require(type(control) is WindowControl and control.step==0,'control opener')
+        self.control=control
+        self.published=set()
+        self.pins={INDEX:dict(group='simple',filename=digest((INDEX+'|json').encode())+'.cache',
+                              type=MEDIA)}
+        for metadata in (True,False):
+            url,size,sha=pinned(metadata)
+            self.pins[url]=dict(group='files',filename=url.split('/')[-1],size=size,
+                                sha256=sha,type='application/octet-stream')
+
+    def lookup(self,path,url,pin):
+        from cache_admission import lookup
+        from request_window import BOUND
+        window=BOUND.get()
+        window.current()
+        require(self.control.step>=0 and any(all(window.ctx[k]==v for k,v in b.items())
+                for b in self.control.bindings),'cache context')
+        if url not in self.published:
+            import os
+            require(not os.path.lexists(path) and not os.path.lexists(str(path)+'.sha256'),
+                    'unwitnessed cache')
+            return None
+        body=lookup(path,url,pin)
+        require(body is not None,'lost cache')
+        window.current()
+        return body
+
+    def receive(self,response,url,pin):
+        from cache_admission import receive
+        if url==INDEX:
+            require(self.control.step==1 and 'sha256' not in pin,'index state')
+            pin.update(size=len(response.getbuffer()),sha256=self.control.plan[0]['index_sha256'])
+        return receive(response,url,pin)
+
+    def publish(self,path,url,pin,body):
+        from cache_admission import publish
+        from request_window import BOUND
+        BOUND.get().current()
+        publish(path,url,pin,body)
+        BOUND.get().current()
+        self.published.add(url)
