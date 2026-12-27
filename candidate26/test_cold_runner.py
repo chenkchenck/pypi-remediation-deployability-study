@@ -1,0 +1,45 @@
+from unittest import TestCase
+from unittest.mock import patch
+from pathlib import Path
+import tempfile
+import cold_runner as runner
+from cell26 import require_removed
+
+
+class Lifecycle(TestCase):
+    def test_plan(self):
+        with patch.dict('os.environ',GITHUB_SHA='a'*40,GITHUB_RUN_ID='123',GITHUB_RUN_ATTEMPT='1'):
+            for v in runner.IMAGES:
+                cell=runner.plan(v)
+                self.assertFalse(cell['complete'] or cell['production_eligible'])
+                self.assertEqual(len(cell['cold_manifest']['bindings']),2)
+            with patch.dict('os.environ',GITHUB_RUN_ATTEMPT='2'),self.assertRaisesRegex(ValueError,'run identity'):
+                runner.plan('3.11')
+
+    def test_teardown(self):
+        for error in ('none','logs','rm','residual','capture'):
+            with self.subTest(error=error),patch('cold_runner.cmd') as cmd,patch('cold_runner.preserve') as save:
+                cell=dict(proxy_id='abc',records=[dict(proxy_id='abc')])
+                cmd.side_effect=[OSError() if error=='logs' else 'logs',
+                                 OSError() if error=='rm' else 'abc',
+                                 'abc' if error=='residual' else '']
+                if error=='capture':save.side_effect=OSError()
+                if error=='none':runner.teardown(cell,None)
+                else:
+                    with self.assertRaisesRegex(ValueError,'proxy removal') if error=='residual' else self.assertRaises(OSError):
+                        runner.teardown(cell,None)
+                self.assertEqual(cmd.call_args_list[1].args,('docker','rm','-f','abc'))
+                if error in ('rm','residual'):
+                    with self.assertRaisesRegex(RuntimeError,'quarantine'):require_removed(cell)
+                    save.assert_not_called()
+                else:
+                    require_removed(cell)
+                    save.assert_called_once()
+
+    def test_capture_escape(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            (root/'audit').mkdir()
+            (root/'audit/link').symlink_to('/dev/null')
+            with self.assertRaisesRegex(ValueError,'control evidence bounds'):
+                runner.preserve(root,{})

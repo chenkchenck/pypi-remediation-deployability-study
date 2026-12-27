@@ -25,7 +25,7 @@ def create(cache, audit):
     doc=json.loads(raw,object_pairs_hook=unique)
     require(raw==canonical(manifest(doc['cell'],doc['bindings'])),'control manifest')
     directory=audit/'cold'
-    directory.mkdir(mode=0o700,exist_ok=False)
+    directory.mkdir(mode=0o755,exist_ok=False)
 
     def write(name,data):
         path=directory/name
@@ -119,7 +119,7 @@ def client_command(row):
     require(row['image']==IMAGES[row['python_version']],'cold image')
     target='/tmp/'+NAME
     mode=(['install','--dry-run','--ignore-installed','--report','/mnt/stage2_report/report.json']
-          if row['stage']=='dependency_resolution' else ['download','--dest','/tmp/downloads'])
+          if row['stage']=='dependency_resolution' else ['download','--dest','/mnt/stage2_report/downloads'])
     payload=base64.b64encode(build()).decode('ascii')
     code="""import base64,os,sys
 from pathlib import Path

@@ -1,0 +1,131 @@
+"""Engineering-only two-stage probe. No install, no production result or grant."""
+import base64,json,os,uuid,re,stat
+from datetime import datetime,timezone
+from pathlib import Path
+from cell26 import execute,fingerprint,cmd
+from cold_sidecar import manifest,attachment,client_command,network_name
+from cold_target import NAME,build
+from request_window import canonical,review,unique,require
+from public_probe import SERVER,snapshot,ready
+from rehearsal import IMAGES
+from network_cell import isolated
+from onefile import pinned
+from index_evidence import digest
+
+
+def plan(version):
+    cell=uuid.uuid4().hex
+    ids=[dict(execution_id=uuid.uuid4().hex,run_id=os.environ['GITHUB_RUN_ID'],
+              python_version=version,target_id='synthetic-'+cell,stage=s)
+         for s in ('dependency_resolution','dependency_acquisition')]
+    doc=manifest(cell,ids)
+    common=dict(synthetic=True,production_eligible=False,admission_probe=True,
+                commit=os.environ['GITHUB_SHA'],attempt=os.environ['GITHUB_RUN_ATTEMPT'],
+                fingerprint=fingerprint,image=IMAGES[version],cold_manifest=doc)
+    require(common['attempt']=='1' and re.fullmatch('[0-9a-f]{40}',common['commit']),'run identity')
+    return dict(common,cell_id=cell,run_id=ids[0]['run_id'],records=[],
+                key=[ids[0]['target_id'],version,'linux/amd64'],complete=False)
+
+
+def stages(cell,root,src):
+    cache=root/'proxy'
+    doc=cell['cold_manifest']
+    peer=cell['proxy_id']
+    net,=json.loads(cmd('docker','network','inspect',cell['network_id']))
+    info,=json.loads(cmd('docker','inspect',peer))
+    name='fixture26-'+cell['cell_id']
+    anchor=None
+    for ident in doc['bindings']:
+        r=dict(ident,**{k:cell[k] for k in ('synthetic','production_eligible','admission_probe',
+            'commit','attempt','image','fingerprint','cold_manifest','network_id','proxy_id','proxy_ip')},
+            src=str(src))
+        cell['records'].append(r)
+        require(name==network_name(r),'network')
+        if anchor is None:anchor=attachment(r,net,info,None)
+        r['cold_attachment']=anchor
+        r['proxy_before']=snapshot(r,root)
+        r['context']=dict(ident,active=True,window_start_utc=datetime.now(timezone.utc).isoformat())
+        def context(active):
+            tmp=cache/'context.new'
+            with tmp.open('xb') as f:f.write(canonical(dict(r['context'],active=active)))
+            tmp.replace(cache/'context')
+        context(True)
+        try:
+            proc=execute(root,r,client_command(r),name,lifetime_image=r['image'])
+            proc.check_returncode()
+        finally:
+            context(False)
+        r['proxy_after']=snapshot(r,root)
+        require(r['removed'] and r['anchor_removed'] and r['state']['OOMKilled'] is False
+                and not any(r['parent_delta'].values()),'resource conflict')
+
+
+def preserve(root,cell):
+    evidence=cell['evidence']={}
+    for group in ('audit','report'):
+        for path in sorted((root/group).rglob('*')):
+            s=path.lstat()
+            if stat.S_ISDIR(s.st_mode):continue
+            require(stat.S_ISREG(s.st_mode) and s.st_nlink==1 and s.st_size<=2000000
+                    and len(evidence)<64,'control evidence bounds')
+            data=path.read_bytes()
+            require(len(data)==s.st_size,'capture changed')
+            evidence[str(path.relative_to(root))]=base64.b64encode(data).decode()
+
+
+def assess(cell):
+    def read(name):return base64.b64decode(cell['evidence'][name],validate=True)
+    rows=[]
+    for r in cell['records']:
+        events=[json.loads(line,object_pairs_hook=unique) for line in
+                read('audit/executions/'+r['execution_id']+'.jsonl').splitlines()]
+        rows.append(dict(events=events,context=r['context'],execution_id=r['execution_id'],
+                         state=r['state'],proxy_during=dict(target=r['proxy_during']['client'])))
+    require(len(rows)==2,'stage count')
+    review(read('audit/request_windows.jsonl'),rows)
+    require(read('report/downloads/'+NAME)==build(),'target')
+    url,size,pin=pinned(False)
+    wheel=read('report/downloads/'+url.split('/')[-1])
+    require(len(wheel)==size and digest(wheel)==pin,'dependency')
+    require(read('report/report.json'),'empty report')
+    cell.update(capture_complete=True,measurement_validity='INCONCLUSIVE')
+
+
+def teardown(cell,root):
+    peer=cell['proxy_id']
+    try:
+        cell['proxy_logs']=cmd('docker','logs',peer)
+    finally:
+        cmd('docker','rm','-f',peer)
+        require(not cmd('docker','ps','-aq','--no-trunc','--filter','id='+peer),'proxy removal')
+        cell['proxy_removed']=True
+        for r in cell['records']:r['proxy_removed']=True
+        preserve(root,cell)
+
+
+def run(src,out,version):
+    cell=plan(version)
+    name='fixture26-'+cell['cell_id']
+    with isolated(cell,name,out/(version+'.json'),assess) as root:
+        cache=root/'proxy'
+        audit=root/'audit'
+        cmd('sudo','install','-d','-m','755','-o',str(os.getuid()),cache)
+        cmd('sudo','install','-d','-m','755','-o','65534','-g','65534',cache/'files',cache/'simple',audit)
+        (cache/'control.json').write_bytes(canonical(cell['cold_manifest']))
+        require(not list((cache/'files').iterdir()) and not list((cache/'simple').iterdir()),'cold start')
+        peer=cell['proxy_id']=cmd('docker','create','--network=bridge','--user=65534:65534',
+            '--read-only','--ipc=none','--cap-drop=ALL','--security-opt=no-new-privileges',
+            '--pids-limit=32','--memory=256m','--memory-swap=256m','--tmpfs=/dev/mqueue:ro,nosuid,nodev,noexec,size=4096',
+            '-v',str(src)+':/src:ro','-v',str(cache)+':/cache:ro',
+            '-v',str(cache/'files')+':/cache/files:rw','-v',str(cache/'simple')+':/cache/simple:rw',
+            '-v',str(audit)+':/audit:rw',cell['image'],'python','-I','-S','-B','-c',SERVER)
+        try:
+            cmd('docker','start',peer)
+            cmd('docker','network','connect',name,peer)
+            ip=cell['proxy_ip']=json.loads(cmd('docker','inspect',peer))[0]['NetworkSettings']['Networks'][name]['IPAddress']
+            (cache/'address.tmp').write_text(ip)
+            (cache/'address.tmp').rename(cache/'address')
+            ready(peer)
+            stages(cell,root,src)
+        finally:
+            teardown(cell,root)
