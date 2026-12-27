@@ -12,6 +12,9 @@ def check(ok, message):
 
 
 def network_name(r):
+    if 'cold_manifest' in r:
+        from cold_sidecar import network_name as cold_name
+        return cold_name(r)
     uid = r['execution_id']
     if 'joined_cell' in r:
         cell=r['joined_cell']

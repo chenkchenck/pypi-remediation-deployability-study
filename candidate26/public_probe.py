@@ -87,6 +87,11 @@ def snapshot(r,root,target=None):
                 and not c['host']['ExtraHosts'] and c['address']!=r['proxy_ip'],'client network')
         require(target['Config']['Env']==peer['Config']['Env'] or
                 set(target['Config']['Env'])==set(peer['Config']['Env'])|{'HOME=/tmp','TMPDIR=/tmp'},'client env')
+    if 'cold_manifest' in r:
+        from cold_sidecar import attachment
+        observed=attachment(r,net,peer,target)
+        require(observed==r['cold_attachment'],'cold proxy drift')
+        result['cold_attachment']=observed
     return result
 
 

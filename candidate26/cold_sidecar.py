@@ -71,3 +71,66 @@ def install(src):
         with (src/(name+'.py')).open('xb') as f:
             f.write(Path(__file__).with_name(name+'.py').read_bytes())
     proxy.write_text(text)
+
+
+def network_name(row):
+    from request_window import FIELDS
+    doc=row['cold_manifest']
+    cell=doc['cell']
+    require(row['synthetic'] is True and row['admission_probe'] is True and
+            row['production_eligible'] is False and row['attempt']=='1' and
+            not {'onefile_probe','isolated_tls_fixture','joined_cell'}.intersection(row),
+            'cold scope')
+    require(doc==manifest(cell,doc['bindings']) and
+            {k:row[k] for k in FIELDS} in doc['bindings'],'cold binding')
+    return 'fixture26-'+cell
+
+
+def attachment(row,net,peer,target):
+    """Called after public_probe validates the dual-homed proxy and internal client."""
+    from proxy_contract import address_plan
+    name=network_name(row)
+    members=net['Containers']
+    plan=address_plan(net['IPAM'],members)
+    for info in [peer]+([target] if target is not None else []):
+        observed=info['NetworkSettings']['Networks'][name]
+        member=members[info['Id']]
+        require(observed['EndpointID']==member['EndpointID'] and
+                observed['IPAddress']+'/'+str(observed['IPPrefixLen'])==member['IPv4Address']
+                and not observed.get('GlobalIPv6Address'),'cold endpoint')
+    state=peer['State']
+    require(state['Running'] is True and not state['Restarting'] and
+            not state['Paused'] and peer['RestartCount']==0 and state['StartedAt'],'cold lifecycle')
+    return dict(network=net['Id'],plan=plan,proxy=peer['Id'],image=peer['Image'],
+                started=state['StartedAt'],attachments=peer['NetworkSettings']['Networks'],
+                member=members[peer['Id']])
+
+
+def client_command(row):
+    """Only the metadata-only control can reach this synthetic download path."""
+    from ipaddress import IPv4Address,IPv4Network
+    from rehearsal import IMAGES
+    from cold_target import NAME,build
+    import base64
+    network_name(row)
+    ip=row['proxy_ip']
+    require(any(IPv4Address(ip) in IPv4Network(block) for block in
+                ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')),'cold address')
+    require(row['image']==IMAGES[row['python_version']],'cold image')
+    target='/tmp/'+NAME
+    mode=(['install','--dry-run','--ignore-installed','--report','/mnt/stage2_report/report.json']
+          if row['stage']=='dependency_resolution' else ['download','--dest','/tmp/downloads'])
+    payload=base64.b64encode(build()).decode('ascii')
+    code="""import base64,os,sys
+from pathlib import Path
+path=Path(sys.argv[1])
+body=base64.b64decode(sys.argv[2],validate=True)
+if not path.exists():
+    with path.open('xb') as f:f.write(body)
+if path.is_symlink() or path.read_bytes()!=body:raise ValueError('control bytes')
+os.execv(sys.executable,[sys.executable,'-I','-B','-m','pip',*sys.argv[3:]])
+"""
+    return [row['image'],'python','-I','-S','-B','-c',code,target,payload,
+            '--isolated','--disable-pip-version-check','--no-cache-dir','--no-input',
+            '--retries','0',*mode,'--only-binary=:all:','--trusted-host',ip,
+            '--index-url','http://'+ip+':18080/simple/',target]

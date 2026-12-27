@@ -92,6 +92,10 @@ def retain_exit(cid,r):
     r['monitor_status']='confirmed_exit_incomplete_sampling'
 
 def _execute(root,r,args,network,parent):
+    if 'cold_manifest' in r:
+        from cold_sidecar import client_command,network_name
+        if network!=network_name(r) or args!=client_command(r):
+            raise ValueError('cold launch')
     if network!='none':
         info=json.loads(cmd('docker','network','inspect',network))[0]
         if not info['Internal'] or info['Driver']!='bridge' or not network.startswith('fixture26-'):
@@ -105,6 +109,7 @@ def _execute(root,r,args,network,parent):
         if network != 'none':
             from proxy_contract import network_name
             modes = [r.get(k) is True for k in ('isolated_tls_fixture','onefile_probe')]
+            modes.append('cold_manifest' in r)
             if sum(modes) != 1 or network != network_name(r):
                 raise ValueError('unbound network')
         if not parent:

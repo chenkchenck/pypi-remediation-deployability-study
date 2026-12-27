@@ -67,7 +67,7 @@ def admit_process(cid, parent, record, root):
         from proxy_contract import inspect as inspect_proxy
         record['proxy_during'] = inspect_proxy(record, root, info)
         network = record['proxy_during']['name']
-    elif record.get('onefile_probe') is True:
+    elif record.get('onefile_probe') is True or 'cold_manifest' in record:
         from public_probe import snapshot
         record['proxy_during'] = snapshot(record, root, info)
         network = record['proxy_during']['name']
