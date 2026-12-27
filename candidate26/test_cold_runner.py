@@ -70,3 +70,23 @@ class Lifecycle(TestCase):
                 runner.main(['--synthetic-cold'])
             host.assert_not_called()
             probe.assert_not_called()
+
+    def test_parent_counters_required(self):
+        clean=dict(oom=0,oom_kill=0,max=0)
+        self.assertTrue(runner.quiet_parent(clean))
+        self.assertFalse(runner.quiet_parent({}))
+        for name in clean:
+            for value in (1,False,-1,None):
+                self.assertFalse(runner.quiet_parent(clean|{name:value}))
+            self.assertFalse(runner.quiet_parent({k:0 for k in clean if k!=name}))
+
+    def test_capture_rejects_run_mix_before_transfer(self):
+        with patch.dict('os.environ',GITHUB_SHA='a'*40,GITHUB_RUN_ID='123',GITHUB_RUN_ATTEMPT='1'):
+            cell=runner.plan('3.11')
+            for key,value in [('run_id','12'),('commit','b'*40),('attempt','2'),
+                              ('image',runner.IMAGES['3.12']),('fingerprint','x')]:
+                with self.subTest(key=key),self.assertRaisesRegex(ValueError,'capture origin'):
+                    runner.review_capture(cell|{key:value})
+            cell['records']=[dict(cell['cold_manifest']['bindings'][0],run_id='456')]
+            with self.assertRaisesRegex(ValueError,'stage origin'):
+                runner.review_capture(cell)

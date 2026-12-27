@@ -57,7 +57,7 @@ def stages(cell,root,src):
             context(False)
         r['proxy_after']=snapshot(r,root)
         require(r['removed'] and r['anchor_removed'] and r['state']['OOMKilled'] is False
-                and not any(r['parent_delta'].values()),'resource conflict')
+                and quiet_parent(r['parent_delta']),'resource conflict')
 
 
 def preserve(root,cell):
@@ -71,6 +71,39 @@ def preserve(root,cell):
             data=path.read_bytes()
             require(len(data)==s.st_size,'capture changed')
             evidence[str(path.relative_to(root))]=base64.b64encode(data).decode()
+
+
+def quiet_parent(delta):
+    return (set(delta)=={'oom','oom_kill','max'}
+            and all(type(n) is int and n==0 for n in delta.values()))
+
+
+def review_capture(cell):
+    from stage_review import review_stage
+    from parent_watch import verify
+    doc=cell['cold_manifest']
+    bindings=doc['bindings']
+    require(doc==manifest(cell['cell_id'],bindings) and
+            cell['key']==[bindings[0]['target_id'],bindings[0]['python_version'],'linux/amd64']
+            and cell['run_id']==bindings[0]['run_id'] and cell['image']==IMAGES[cell['key'][1]]
+            and cell['fingerprint']==fingerprint and cell['attempt']=='1'
+            and cell['commit']==os.environ['GITHUB_SHA']
+            and cell['run_id']==os.environ['GITHUB_RUN_ID']
+            and cell['attempt']==os.environ['GITHUB_RUN_ATTEMPT'],'capture origin')
+    reviews=cell['reviews']=[]
+    for row,identity in zip(cell['records'],bindings,strict=True):
+        require(all(row[k]==v for k,v in identity.items()) and
+                all(row[k]==cell[k] for k in ('commit','attempt','fingerprint','image','cold_manifest',
+                    'network_id','proxy_id','proxy_ip','synthetic','production_eligible','admission_probe'))
+                and network_name(row)=='fixture26-'+cell['cell_id'],'stage origin')
+        result=review_stage(row,cell['cleanup'])
+        reviews.append(result)
+        require(result['measurement_validity']=='INCONCLUSIVE' and result['observed_exit']==0
+                and not row.get('timeout') and row['state']['OOMKilled'] is False
+                and quiet_parent(row['parent_delta']),'stage measurement')
+        result['parent_review']=verify(row)
+        result['parent_recovery']=row['parent_watch']['recovery_state']
+    assess(cell)
 
 
 def assess(cell):
@@ -113,7 +146,7 @@ def teardown(cell,root):
 def run(src,out,version):
     cell=plan(version)
     name='fixture26-'+cell['cell_id']
-    with isolated(cell,name,out/(version+'.json'),assess) as root:
+    with isolated(cell,name,out/(version+'.json'),review_capture) as root:
         cache=root/'proxy'
         audit=root/'audit'
         cmd('sudo','install','-d','-m','755','-o',str(os.getuid()),cache)
