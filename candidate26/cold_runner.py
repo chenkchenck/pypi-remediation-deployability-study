@@ -88,9 +88,7 @@ def quiet_parent(delta):
             and all(type(n) is int and n==0 for n in delta.values()))
 
 
-def review_capture(cell):
-    from stage_review import review_stage
-    from pipeline_export import verify_admission
+def verify_origin(cell):
     doc=cell['cold_manifest']
     bindings=doc['bindings']
     require(doc==manifest(cell['cell_id'],bindings) and
@@ -100,12 +98,19 @@ def review_capture(cell):
             and cell['commit']==os.environ['GITHUB_SHA']
             and cell['run_id']==os.environ['GITHUB_RUN_ID']
             and cell['attempt']==os.environ['GITHUB_RUN_ATTEMPT'],'capture origin')
-    reviews=cell['reviews']=[]
     for row,identity in zip(cell['records'],bindings,strict=True):
         require(all(row[k]==v for k,v in identity.items()) and
                 all(row[k]==cell[k] for k in ('commit','attempt','fingerprint','image','cold_manifest',
                     'network_id','proxy_id','proxy_ip','synthetic','production_eligible','admission_probe'))
                 and network_name(row)=='fixture26-'+cell['cell_id'],'stage origin')
+
+
+def review_capture(cell):
+    from stage_review import review_stage
+    from pipeline_export import verify_admission
+    verify_origin(cell)
+    reviews=cell['reviews']=[]
+    for row in cell['records']:
         result=review_stage(row,cell['cleanup'])
         reviews.append(result)
         require(result['measurement_validity']=='INCONCLUSIVE' and result['observed_exit']==0
@@ -116,6 +121,8 @@ def review_capture(cell):
         result['host_seconds']=partition(row)
         result['parent_recovery']=row['parent_watch']['recovery_state']
     assess(cell)
+    receipt,_=cold_cache.offline_material(cell)
+    require(canonical(cell['offline_handoff'])==canonical(receipt),'offline receipt drift')
     cell.update(capture_complete=True,measurement_validity='INCONCLUSIVE')
 
 
@@ -178,7 +185,7 @@ def run(src,out,version):
     with isolated(cell,name,out/(version+'.json'),review_capture) as root:
         cache=root/'proxy'
         audit=root/'audit'
-        cmd('sudo','install','-d','-m','755','-o',str(os.getuid()),cache,root/'inputs')
+        cmd('sudo','install','-d','-m','755','-o',str(os.getuid()),cache,root/'inputs',root/'offline')
         cold_target.prepare_input(root)
         cmd('sudo','install','-d','-m','755','-o','65534','-g','65534',cache/'files',cache/'simple',audit)
         (cache/'control.json').write_bytes(canonical(cell['cold_manifest']))
@@ -202,6 +209,11 @@ def run(src,out,version):
             cell['cache_sidecars']=sidecars(peer,cold=True)
         finally:
             teardown(cell,root)
+        # The proxy and both clients are gone. Validate before the quota volume is retired.
+        verify_origin(cell)
+        assess(cell)
+        cold_target.verify_input(root)
+        cell['offline_handoff']=cold_cache.stage_offline(root/'offline',cell)
 
 
 def main(args):

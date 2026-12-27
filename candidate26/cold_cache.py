@@ -62,3 +62,65 @@ def review(payloads,metadata,objects):
         require(meta==dict(source_urls=[url],sha256=digest(raw)),'cache source mismatch')
         summary[key]=dict(source=url,sha256=digest(raw),bytes=len(raw),sidecar_sha256=digest(side))
     return summary
+
+
+def offline_material(cell):
+    """Reconcile captured client bytes with the frozen selection and stopped proxy."""
+    url,size,pin=pinned(False)
+    filename=url.rsplit('/',1)[1]
+    key='files/'+filename
+    require(cell['proxy_removed'] is True and cell['synthetic'] is True
+            and cell['production_eligible'] is False,'offline scope')
+    resolution,acquisition=cell['records']
+    selected=cell['review']['selected']
+    require(selected==resolution['frozen_dependencies'] and len(selected)==1
+            and selected[0]['filename']==filename and selected[0]['sha256']==pin,
+            'offline selection')
+    cache=cell['cache_review'][key]
+    require(cache['source']==url and cache['sha256']==pin and cache['bytes']==size,
+            'offline cache source')
+    raw=base64.b64decode(cell['evidence']['report/downloads/'+filename],validate=True)
+    require(len(raw)==size and digest(raw)==pin and
+            raw==base64.b64decode(cell['cache_payloads'][key],validate=True),'offline bytes')
+    ids=[]
+    for row,stage in zip((resolution,acquisition),('dependency_resolution','dependency_acquisition')):
+        require(row['stage']==stage and row['removed'] is True and row['anchor_removed'] is True
+                and row['execution_id'] not in ids,'offline stage')
+        ids.append(row['execution_id'])
+    receipt={k:cell[k] for k in ('cell_id','commit','run_id','attempt','image','fingerprint')}
+    receipt.update(synthetic=True,production_eligible=False,executions=ids,
+                   report_sha256=resolution['report_sha256'],files={filename:pin},bytes=size,
+                   source=url,sidecar_sha256=cache['sidecar_sha256'])
+    return receipt,raw
+
+
+def stage_offline(directory,cell):
+    """Host only, on the same quota volume. Never expose the proxy tree to the installer."""
+    import os
+    receipt,raw=offline_material(cell)
+    require(directory.resolve(strict=True)==directory and directory.stat().st_uid==os.getuid()
+            and stat.S_IMODE(directory.stat().st_mode)==0o755 and not any(directory.iterdir()),
+            'offline directory')
+    filename,=receipt['files']
+    path=directory/filename
+    with path.open('xb') as f:
+        f.write(raw)
+        f.flush()
+        os.fchmod(f.fileno(),0o444)
+    directory.chmod(0o555)
+    verify_offline(directory,receipt)
+    return receipt
+
+
+def verify_offline(directory,receipt):
+    import os
+    url,size,pin=pinned(False)
+    name=url.rsplit('/',1)[1]
+    path=directory/name
+    require(directory.resolve(strict=True)==directory and directory.stat().st_uid==os.getuid()
+            and stat.S_IMODE(directory.stat().st_mode)==0o555 and list(directory.iterdir())==[path]
+            and receipt['files']=={name:pin},'offline inventory')
+    info=path.lstat()
+    require(stat.S_ISREG(info.st_mode) and info.st_uid==os.getuid() and info.st_nlink==1
+            and stat.S_IMODE(info.st_mode)==0o444 and info.st_size==size
+            and digest(path.read_bytes())==pin,'offline identity')

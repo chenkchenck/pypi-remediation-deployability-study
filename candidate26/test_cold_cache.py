@@ -77,3 +77,64 @@ class Handoff(unittest.TestCase):
             (self.payloads,self.side|{self.first:self.side[other]},'cache source mismatch')]:
             with self.subTest(reason=reason),self.assertRaisesRegex(ValueError,reason):
                 cold_cache.review(p,s,self.objects)
+
+
+class Offline(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder=Path(tmp.name).resolve()
+        self.folder.chmod(0o755)
+        self.addCleanup(self.folder.chmod,0o755)
+        body=b'synthetic wheel bytes'
+        pin=digest(body)
+        url='https://example.invalid/a.whl'
+        patcher=patch('cold_cache.pinned',return_value=(url,len(body),pin))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        raw=base64.b64encode(body).decode()
+        deps=[dict(filename='a.whl',sha256=pin)]
+        records=[dict(stage='dependency_'+s,execution_id=s,removed=True,anchor_removed=True)
+                 for s in ('resolution','acquisition')]
+        records[0].update(frozen_dependencies=deps,report_sha256='test')
+        self.cell=dict(proxy_removed=True,synthetic=True,production_eligible=False,
+            cell_id='control',commit='test',run_id='test',attempt='1',image='test',fingerprint='test',
+            records=records,review=dict(selected=deps),cache_payloads={'files/a.whl':raw},
+            evidence={'report/downloads/a.whl':raw},
+            cache_review={'files/a.whl':dict(source=url,sha256=pin,bytes=len(body),sidecar_sha256='test')})
+
+    def test_before_write(self):
+        import copy
+        for key,value,reason in [('proxy_removed',False,'scope'),('production_eligible',True,'scope'),
+                ('cache_payloads',{'files/a.whl':'WA=='},'bytes'),
+                ('evidence',{'report/downloads/a.whl':'WA=='},'bytes'),
+                ('review',dict(selected=[]),'selection')]:
+            with self.subTest(key=key),self.assertRaisesRegex(ValueError,'offline '+reason):
+                cold_cache.stage_offline(self.folder,self.cell|{key:value})
+        for key,value in [('anchor_removed',False),('removed',False),('execution_id','resolution')]:
+            cell=copy.deepcopy(self.cell)
+            cell['records'][1][key]=value
+            with self.assertRaisesRegex(ValueError,'offline stage'):
+                cold_cache.stage_offline(self.folder,cell)
+        self.assertEqual(list(self.folder.iterdir()),[])
+        (self.folder/'extra').touch()
+        with self.assertRaisesRegex(ValueError,'offline directory'):
+            cold_cache.stage_offline(self.folder,self.cell)
+
+    def test_readonly(self):
+        receipt=cold_cache.stage_offline(self.folder,self.cell)
+        self.assertIs(receipt['production_eligible'],False)
+        f=self.folder/'a.whl'
+        f.chmod(0o644)
+        with self.assertRaisesRegex(ValueError,'offline identity'):
+            cold_cache.verify_offline(self.folder,receipt)
+        f.write_bytes(b'X'+f.read_bytes()[1:])
+        f.chmod(0o444)
+        with self.assertRaisesRegex(ValueError,'offline identity'):
+            cold_cache.verify_offline(self.folder,receipt)
+        self.folder.chmod(0o755)
+        f.unlink()
+        f.symlink_to('/dev/null')
+        self.folder.chmod(0o555)
+        with self.assertRaisesRegex(ValueError,'offline identity'):
+            cold_cache.verify_offline(self.folder,receipt)
