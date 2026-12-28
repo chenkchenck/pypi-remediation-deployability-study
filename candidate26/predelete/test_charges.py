@@ -25,3 +25,26 @@ class Charges(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,reason):check(b,{})
             a['reads'].pop()
             with self.assertRaisesRegex(ValueError,'coverage'):check(a,{})
+
+    def test_exclusive_teardown(self):
+        from snapshot import check_teardown
+        def point(n,d,peak):
+            return {'cgroup.stat':dict(nr_descendants=n,nr_dying_descendants=d),
+                    'memory.peak':[peak,peak]}
+        h={k:[point(1,0,12),point(0,0,9)] for k in ('init','release','delete')}
+        h.update(before=point(0,0,0),after=point(0,1,12))
+        self.assertEqual(check_teardown(h,12,9),1)
+        h['after']=point(0,0,12)
+        self.assertEqual(check_teardown(h,12,9),0)
+        for k,i,bad,reason in [('before',None,point(0,1,0),'dying'),
+                               ('init',0,point(2,0,12),'live'),
+                               ('release',1,point(0,-1,9),'dying'),
+                               ('delete',1,point(0,0,10),'rollback'),
+                               ('after',None,point(1,0,12),'live'),
+                               ('after',None,point(0,2,12),'dying'),
+                               ('after',None,point(0,0,13),'drift')]:
+            a=copy.deepcopy(h)
+            if i is None:a[k]=bad
+            else:a[k][i]=bad
+            with self.subTest(k=k,i=i,reason=reason),self.assertRaisesRegex(ValueError,reason):
+                check_teardown(a,12,9)

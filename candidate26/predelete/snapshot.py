@@ -344,3 +344,23 @@ def charge_history(row,opening,entry):
             need(point['memory.peak'][0]>=read[3],'charge peak')
         output[k]=[parent_point,leaf_point]
     return output
+
+def check_teardown(history,parent_peak,leaf_peak):
+    """Exclusive parent only. Dying groups are not evidence of live tasks."""
+    def topology(point,live,maximum):
+        stat=point['cgroup.stat']
+        n,d=stat['nr_descendants'],stat['nr_dying_descendants']
+        need(type(n) is int and n==live,'unexpected live descendants')
+        need(type(d) is int and 0<=d<=maximum,'unexpected dying descendants')
+        return d
+    topology(history['before'],0,0)
+    need(history['before']['memory.peak']==[0,0],'preexisting peak')
+    for stage in ('init','release','delete'):
+        parent,leaf=history[stage]
+        topology(parent,1,0)
+        topology(leaf,0,0)
+    pending=topology(history['after'],0,1)
+    for point,peak in zip(history['delete'],(parent_peak,leaf_peak)):
+        need(point['memory.peak'][-1]<=peak,'tail peak rollback')
+    need(history['after']['memory.peak']==[parent_peak,parent_peak],'post-retention peak drift')
+    return pending
