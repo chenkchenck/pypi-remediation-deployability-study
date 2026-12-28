@@ -125,6 +125,26 @@ def review_transfers(r,events,*,metadata=False):
             and request['started_ns']<request['finished_ns'],'transfer time')
 
 
+def quiet_parent(delta):
+    return (set(delta)=={'oom','oom_kill','max'}
+            and all(type(n) is int and n==0 for n in delta.values()))
+
+
+def review_resources(row,cleanup):
+    """Reject incomplete host evidence. A valid diagnostic still cannot certify terminal events."""
+    from stage_review import review_stage
+    from pipeline_export import verify_admission
+    require(cleanup is True and quiet_parent(row['parent_delta']),'parent counters')
+    state=row['state']
+    require(type(state['ExitCode']) is int and state['ExitCode']==0 and
+            state['OOMKilled'] is False and not row.get('timeout'),'client exit')
+    result=review_stage(row,cleanup)
+    require(result['measurement_validity']=='INCONCLUSIVE' and result['observed_exit']==0,
+            'stage measurement: '+str(result.get('evidence_error',result.get('signals'))))
+    result['parent_review']=verify_admission(row)
+    return result
+
+
 def run(src,out,version,image,*,pip_client=False,metadata=False):
     asset,length,expected=pinned(metadata)
     require(not (metadata and pip_client),"metadata client")
@@ -141,8 +161,7 @@ def run(src,out,version,image,*,pip_client=False,metadata=False):
     from network_cell import isolated
 
     def assess(record):
-        require(record['state']['ExitCode']==0 and record['state']['OOMKilled'] is False
-                and not any(record['parent_delta'].values()),'unexpected resource event')
+        review_resources(record,record['cleanup'])
 
     with isolated(r,name,out/(version+'.json'),assess) as root:
         cache=root/'proxy'

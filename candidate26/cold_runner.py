@@ -7,7 +7,7 @@ from cold_sidecar import manifest,attachment,client_command,network_name
 from cold_target import NAME,build
 import cold_cache,cold_target,report_guard
 from request_window import canonical,review,unique,require
-from public_probe import SERVER,snapshot,ready
+from public_probe import SERVER,snapshot,ready,quiet_parent,review_resources
 from rehearsal import IMAGES
 from network_cell import isolated
 from onefile import pinned
@@ -83,11 +83,6 @@ def preserve(root,cell):
             evidence[str(path.relative_to(root))]=base64.b64encode(data).decode()
 
 
-def quiet_parent(delta):
-    return (set(delta)=={'oom','oom_kill','max'}
-            and all(type(n) is int and n==0 for n in delta.values()))
-
-
 def verify_origin(cell):
     doc=cell['cold_manifest']
     bindings=doc['bindings']
@@ -106,8 +101,6 @@ def verify_origin(cell):
 
 
 def review_capture(cell):
-    from stage_review import review_stage
-    from pipeline_export import verify_admission
     clients=dict(cell,records=cell['records'][:2])
     verify_origin(clients)
     require(len(cell['records'])==3,'offline probe missing')
@@ -115,12 +108,8 @@ def review_capture(cell):
     verify_cell_host(cell)
     reviews=cell['reviews']=[]
     for row in cell['records']:
-        result=review_stage(row,cell['cleanup'])
+        result=review_resources(row,cell['cleanup'])
         reviews.append(result)
-        require(result['measurement_validity']=='INCONCLUSIVE' and result['observed_exit']==0
-                and not row.get('timeout') and row['state']['OOMKilled'] is False
-                and quiet_parent(row['parent_delta']),'stage measurement')
-        result['parent_review']=verify_admission(row)
         from host_intervals import partition
         result['host_seconds']=partition(row)
         result['parent_recovery']=row['parent_watch']['recovery_state']

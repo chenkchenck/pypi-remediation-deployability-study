@@ -32,7 +32,7 @@ class Archive(unittest.TestCase):
                    fingerprint=a.fingerprint,commit=self.commit,attempt='1',synthetic=True,production_eligible=False,
                    network_id='net',proxy_id='peer',cleanup=True,detached=True,network_removed=True,
                    proxy_removed=True,network_requested_at=n*10+2,network_removed_at=n*10+3,
-                   removed=True,anchor_removed=True,state=dict(ExitCode=0,OOMKilled=False),parent_delta={'max':0},
+                   removed=True,anchor_removed=True,state=dict(ExitCode=0,OOMKilled=False),parent_delta={'max':0,'oom':0,'oom_kill':0},
                    audit={'executions/'+key+'.jsonl':base64.b64encode(log).decode()},
                    loop='7:1',quarantine='path',host_recovered=[1,2])
             ids=[key]
@@ -62,11 +62,12 @@ class Archive(unittest.TestCase):
             for k,v in self.data.items():z.writestr(k,v)
         blob=buf.getvalue()
         meta=dict(size_in_bytes=len(blob),digest='sha256:'+hashlib.sha256(blob).hexdigest())
-        with tempfile.TemporaryDirectory() as td,patch('cold_archive.verify_all') as verify,patch('cold_archive.review_transfers') as transfer:
+        with tempfile.TemporaryDirectory() as td,patch('cold_archive.verify_all') as verify,patch('cold_archive.review_transfers') as transfer,patch('cold_archive.review_resources') as resources:
             root=Path(td)
             a.unpack(blob[::-1] if drift else blob,meta,root)
             a.inspect(root,self.commit,10)
             self.assertEqual(transfer.call_count,6)
+            self.assertEqual(resources.call_count,6)
             verify.assert_called_once()
 
     def test_inventory(self):
@@ -85,3 +86,15 @@ class Archive(unittest.TestCase):
         k='cold-probe/3.12.json'
         self.data[k]=self.data[k].replace(b'000000000000000000000000000000070',b'000000000000000000000000000000060')
         with self.assertRaisesRegex(ValueError,'execution reuse'):self.check()
+
+    def test_empty_or_partial_counters_with_rebound_capture(self):
+        path='onefile/3.11.json'
+        row=json.loads(self.data[path])
+        seal='stage2-volumes/'+row['volume_guard']['binding']['id']+'.capture.json'
+        cap=json.loads(self.data[seal])
+        for delta in ({},{'max':0},{'max':False,'oom':0,'oom_kill':0}):
+            raw=json.dumps(dict(row,parent_delta=delta)).encode()
+            self.data[path]=raw
+            self.data[seal]=json.dumps(dict(cap,raw_sha256=hashlib.sha256(raw).hexdigest())).encode()
+            with self.subTest(delta=delta),self.assertRaisesRegex(ValueError,'client state'):
+                self.check()

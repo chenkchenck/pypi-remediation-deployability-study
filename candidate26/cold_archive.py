@@ -12,7 +12,7 @@ import tempfile
 import zipfile
 
 from cold_receipt import verify_all
-from public_probe import review_transfers
+from public_probe import review_transfers,review_resources,quiet_parent
 from rehearsal import IMAGES
 from request_window import require, unique
 from runtime26 import fingerprint
@@ -103,7 +103,8 @@ def inspect(root,commit,rid):
                 continue
             require(row['python_version']==version and row['removed'] is row['anchor_removed'] is True
                     and row['state']['ExitCode']==0 and row['state']['OOMKilled'] is False
-                    and not any(row['parent_delta'].values()),'client state')
+                    and quiet_parent(row['parent_delta']),'client state')
+            review_resources(row,row['cleanup'])
             events=[decode(line) for line in base64.b64decode(
                 row['audit']['executions/'+row['execution_id']+'.jsonl'],validate=True).splitlines()]
             require([e['action'] for e in events]==['network_denied','fetched_and_cached','cache_hit']
