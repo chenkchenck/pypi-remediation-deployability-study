@@ -61,3 +61,25 @@ class Second(unittest.TestCase):
         self.assertNotIn('evidence_invalid',d['signals'])
         del self.w['raw']['tasks']
         self.assertIn('evidence_invalid',review_stage(self.r,True)['signals'])
+
+    def test_partial_late_rollback(self):
+        del self.r['reap_peak']
+        self.r['parent_delta']['oom']=1
+        self.r['parent_end']['counters']['memory.events']='oom 1\noom_kill 0'
+        self.r['samples'][0]['metrics']['memory.events']='oom 1\noom_kill 0'
+        self.w.update(status='unavailable',failed_at=self.w.pop('finished'),errno=19,error='gone',
+                      raw=dict(before='populated 0',tasks='0',memory='oom 0\noom_kill 0'))
+        from exit_evidence import observations
+        with self.assertRaisesRegex(ValueError,'reap counter rollback'):
+            observations(self.r)
+        self.w['woke']=3.95
+        self.assertEqual(observations(self.r)['counters']['oom']['observed_minimum'],1)
+
+    def test_post_reap_pid_rollback(self):
+        from exit_evidence import compare_reap
+        self.r['leaf_watch'].update(woke=7.8,failed_at=8,early={'pids.events':'max 0'})
+        second={'pids.events':{'max':1}}
+        with self.assertRaisesRegex(ValueError,'reap counter rollback'):
+            compare_reap(self.r,second)
+        self.r['leaf_watch']['early']['pids.events']='max 1'
+        compare_reap(self.r,second)

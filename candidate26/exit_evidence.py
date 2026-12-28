@@ -32,6 +32,36 @@ def continuity(r, w):
                     and value.get('frozen',0)==0,'population or freeze state')
 
 
+def compare_reap(r, second):
+    """Order only disjoint windows. A partial read still preserves complete files."""
+    if not second:
+        return
+    reap = r['reap_watch']
+    end = reap.get('finished', reap.get('failed_at'))
+    leaf = r['leaf_watch']
+    windows = []
+    previous = r['released_at']
+    for sample in r['samples']:
+        completion = r['monitor_started_at'] + sample['t']
+        windows.append((previous, completion, sample['metrics']))
+        previous = completion
+    if leaf.get('early'):
+        windows.append((leaf['woke'], leaf.get('early_at', leaf.get('failed_at')), leaf['early']))
+    if leaf.get('metrics'):
+        windows.append((leaf['drained'], leaf.get('sampled', leaf.get('failed_at')), leaf['metrics']))
+    for start, stop, data in windows:
+        if stop < reap['woke']:
+            earlier = True
+        elif end < start:
+            earlier = False
+        else:
+            continue
+        for file in second.keys() & data.keys():
+            counters = fields(data[file])
+            low, high = (counters, second[file]) if earlier else (second[file], counters)
+            require(all(value <= high[key] for key, value in low.items()), 'reap counter rollback')
+
+
 def observations(r):
     w = r['leaf_watch']
     b = r['before_release']
@@ -96,6 +126,7 @@ def observations(r):
 
     from reap_evidence import validate
     second = validate(r)
+    compare_reap(r, second)
     result = {}
     for field, event in EVENTS:
         require(fields(b['sample']['metrics'][field])[event] == 0, 'pre-release event')
