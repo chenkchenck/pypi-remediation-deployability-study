@@ -1,8 +1,8 @@
-import sys,json,hashlib,zipfile
+import copy,sys,json,hashlib,zipfile
 from pathlib import Path
 src=Path(sys.argv[1]).resolve()
 sys.path[:0]=[str(src/'predelete'),str(src)]
-from receipt_diagnostics import replay_resource
+from receipt_diagnostics import replay_resource,export,lifecycle
 from closed import ONLINE
 from offline_plan import STAGES
 ONLINE=STAGES[:4]+list(ONLINE)+STAGES[4:]
@@ -13,6 +13,40 @@ for artifact,(version,digest) in sorted(pins.items()):
  if hashlib.sha256(path.read_bytes()).hexdigest()!=digest:raise ValueError('archive hash')
  with zipfile.ZipFile(path) as z:
   if not all(s+'.json' in z.namelist() for s in ONLINE):continue
+  payloads={s:z.read(s+'.json') for s in ONLINE}
+  rows=[json.loads(v) for v in payloads.values()]
+  old=json.loads(z.read('measurement.json'))
+  result=export(payloads,ONLINE,json.loads(z.read('volume')),old['identity'],z.read,z.namelist(),'cgroupfs')
+  if [s['raw'] for s in result['stages']]!=[s['raw'] for s in old['stages']]:
+   raise ValueError('classification drift')
+  print(artifact,result['lifecycle'])
+  def reject(reason,items=rows,names=None,replace=None):
+   def read(k):
+    return json.dumps(replace[k]).encode() if replace and k in replace else z.read(k)
+   try:lifecycle(items,z.namelist() if names is None else names,read,'cgroupfs')
+   except ValueError as e:
+    if str(e)!=reason:raise
+    print(artifact,'rejected',reason)
+   else:raise ValueError('accepted '+reason)
+  hidden=copy.deepcopy(rows)
+  hidden[0]['journal']['callbacks']=1
+  del hidden[0]['journal']['callback_sha256']['2']
+  reject('callback coverage',hidden)
+  files=z.namelist()
+  files.remove(rows[-1]['id']+'/2/result')
+  reject('callback coverage',names=files)
+  reject('duplicate path',names=files+[files[0]])
+  reject('shutdown',replace={'shutdown.json':dict(status=0,scope_exists=True)})
+  reject('lost callbacks',replace={'losses':['missing']})
+  end=json.loads(z.read('scope-close'))
+  end['counts']['pids.events']['max']+=1
+  reject('final scope',replace={'scope-close':end})
+  drift=copy.deepcopy(rows)
+  drift[1]['outer_before']['counts']['pids.events']['max']+=1
+  reject('outer history',drift)
+  drift=copy.deepcopy(rows)
+  drift[1]['outer_before']['at']=rows[0]['closed']['at']
+  reject('scope clock',drift)
   for stage in ONLINE:
    row=json.loads(z.read(stage+'.json'))
    if (row['stage'],row['commit'],row['run_id'],row['attempt'],row['python_version'])!=(

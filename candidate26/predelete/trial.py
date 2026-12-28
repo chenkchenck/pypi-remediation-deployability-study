@@ -281,26 +281,7 @@ def anchor_state(cid,image):
         return dict(id=cid,pid=pid,group=status(path),started=info['State']['StartedAt'],
                     membership=membership,birth=relation(proc)[1])
 
-def cumulative(rows):
-    total=None
-    parent=None
-    for r in rows:
-        before=r['outer_before']
-        if total is None:
-            parent=before['parent']
-            total={k:dict.fromkeys(fields,0) for k,fields in before['counts'].items()}
-        need(before['parent']==r['closed']['parent']==parent and before['counts']==total,'outer history')
-        delta=r['event_span']
-        need(delta.keys()==total.keys()=={'memory.events','pids.events'} and delta==r['end'],'stage counters')
-        for k,fields in total.items():
-            need(fields.keys()==delta[k].keys() and fields,'counter fields')
-            for f in fields:
-                n=delta[k][f]
-                need(type(n) is int and 0<=n<2**64-fields[f],'invalid counter')
-                fields[f]+=n
-        need(total==r['outer_after']==r['closed']['counts'],'outer sum')
-    need(total is not None,'empty stages')
-    return total
+from receipt_diagnostics import cumulative
 
 def close_scope(path,parent,counts,anchor=None,image=None):
     need(status(path)==[parent,None],'post-removal identity')
@@ -464,7 +445,8 @@ def exercise(backend_args,child,expected,barrier):
     identity=dict(image=image,python_version=os.environ['FIXTURE_PYTHON'],
                   commit=os.environ['GITHUB_SHA'],run_id=os.environ['GITHUB_RUN_ID'],
                   attempt=os.environ['GITHUB_RUN_ATTEMPT'])
-    save('measurement.json',export(retained,cases,volume,identity,lambda name:(out/name).read_bytes()))
+    save('measurement.json',export(retained,cases,volume,identity,lambda name:(out/name).read_bytes(),
+         [str(p.relative_to(out)) for p in out.rglob('*') if p.is_file()],driver))
     return retained
 if __name__=='__main__':
     def stop(*_): raise TimeoutError('bounded trial')

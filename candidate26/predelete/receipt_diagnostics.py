@@ -37,8 +37,63 @@ def project(row):
                 measurement_validity='review',production_eligible=False,
                 installation_endpoint=None,import_endpoint=None)
 
-def export(records,cases,volume,identity,read):
+def cumulative(rows):
+    total=None
+    parent=None
+    for r in rows:
+        before=r['outer_before']
+        if total is None:
+            parent=before['parent']
+            total={k:dict.fromkeys(fields,0) for k,fields in before['counts'].items()}
+        need(before['parent']==r['closed']['parent']==parent and before['counts']==total,'outer history')
+        delta=r['event_span']
+        need(delta.keys()==total.keys()=={'memory.events','pids.events'} and delta==r['end'],'stage counters')
+        for k,fields in total.items():
+            need(fields.keys()==delta[k].keys() and fields,'counter fields')
+            for f in fields:
+                n=delta[k][f]
+                need(type(n) is int and 0<=n<2**64-fields[f],'invalid counter')
+                fields[f]+=n
+        need(total==r['outer_after']==r['closed']['counts'],'outer sum')
+    need(total is not None,'empty stages')
+    return total
+
+def lifecycle(rows,names,read,driver):
+    need(driver in ('systemd','cgroupfs'),'driver')
+    need(len(names)==len(set(names)),'duplicate path')
+    expected=set()
+    last=0
+    for row in rows:
+        cid=row['id']
+        need(cid+'.start' not in expected,'reused container')
+        expected.add(cid+'.start')
+        for slot in row['journal']['callback_sha256']:
+            expected.update(cid+'/'+slot+'/'+k for k in ('entry','result'))
+        need(last<row['outer_before']['at']<row['empty_before']['begin']
+             <row['empty_after']['end']<row['closed']['at'],'scope clock')
+        last=row['closed']['at']
+    actual={n for n in names if n.endswith('.start') or
+            ('/' in n and not n.startswith('stage2-volumes/'))}
+    need(expected==actual,'callback coverage')
+    counts=cumulative(rows)
+    pins={}
+    def load(name):
+        raw=read(name)
+        pins[name]=sha256(raw).hexdigest()
+        return json.loads(raw)
+    need(load('losses')==[],'lost callbacks')
+    need(canonical(load('shutdown.json'))==canonical(dict(status=0,scope_exists=False)),'shutdown')
+    if driver=='cgroupfs':
+        end=load('scope-close')
+        need(end['at']>last and end['parent']==rows[-1]['closed']['parent']
+             and canonical(end['counts'])==canonical(counts),'final scope')
+    else:
+        need('scope-close' not in names,'driver mismatch')
+    return dict(driver=driver,files=pins,callback_files=len(actual),counts=counts)
+
+def export(records,cases,volume,identity,read,names,driver):
     need(tuple(records)==tuple(cases) and len(volume['records'])==len(cases)>0,'inventory')
+    closure=lifecycle([json.loads(records[k]) for k in cases],names,read,driver)
     cell=volume['execution_id']
     seen={cell}
     result=[]
@@ -54,7 +109,7 @@ def export(records,cases,volume,identity,read):
              and row['group_removed'] is True,'receipt')
         seen.add(uid)
         result.append(dict(project(row),resource=replay_resource(row,read),source_sha256=sha256(payload).hexdigest()))
-    return dict(scope='synthetic',identity=identity,cell=cell,resource_sha256=volume['fingerprint'],
+    return dict(scope='synthetic',lifecycle=closure,identity=identity,cell=cell,resource_sha256=volume['fingerprint'],
                 stages=result,production_eligible=False,decision='HOLD')
 
 
