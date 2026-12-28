@@ -74,8 +74,27 @@ def replay_resource(row,read):
         return json.loads(raw)
     first=read_pinned(cid+'.start',row['start_sha'])
     opening=first['opening']
-    entry,result=[read_pinned(cid+'/1/'+name,pin) for name,pin in
-                  zip(('entry','result'),journal['callback_sha256']['1'],strict=True)]
+    slots=journal['callback_sha256']
+    need(set(slots) in ({'1'},{'1','2'}) and type(journal['callbacks']) is int
+         and journal['callbacks']==len(slots),'delete inventory')
+    previous=row['released']
+    parent=opening['parent']
+    for slot in sorted(slots):
+        begin,done=[read_pinned(cid+'/'+slot+'/'+name,pin) for name,pin in
+                    zip(('entry','result'),slots[slot],strict=True)]
+        leaf=row['start']['group'] if slot=='1' else None
+        need('error' not in begin and begin['id']==cid and type(begin['slot']) is int
+             and begin['slot']==int(slot) and begin['before']==[parent,leaf]
+             and previous<begin['entered']<done['begin']<done['end']<=done['checked']<row['checked']
+             and type(done['rc']) is int and done['rc']==0 and done['after']==[parent,None],
+             'delete lifecycle')
+        if slot=='1':
+            entry,result=begin,done
+        else:
+            need('snapshot' not in begin and 'tail' not in done and
+                 begin['args'][-3:] in (['delete','--force',cid],['delete','-f',cid]),'repeat delete')
+        previous=done['checked']
+    need(row['checked']<row['empty_after']['begin'],'retained lifetime')
     final=entry['snapshot']
     tail=result['tail']
     need(first['args'][-2:]==['start',cid] and entry['id']==cid and
