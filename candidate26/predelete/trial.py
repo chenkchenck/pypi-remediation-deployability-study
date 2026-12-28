@@ -113,6 +113,8 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
         allocated=status(group)
         row['allocation']=allocated
         sample(group,row.setdefault('empty_before',{}))
+        from snapshot import charge_point
+        row["charge_before"]=charge_point(group)
         need(allocated[1]==row['empty_before']['group'],'stage replaced')
         row['anchor_before']=anchor_state(anchor,image)
         need(row['anchor_before']==json.loads((out/'anchor').read_bytes()),'anchor before')
@@ -149,8 +151,8 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
             row['disk_release']=diskprobe.point(root,volume)
             row['baseline']=parent_counts(path.parent)
             sample(path,row.setdefault('start',{}))
-            from snapshot import peak_pair,bound_peaks
-            row['peaks']=peak_pair(path)
+            from snapshot import charged_pair,bound_peaks
+            row['peaks']=charged_pair(path)
             row['initial_events']=admission_events(row['start'])
             pins=host_pins(cid)
             row['start_sha']=pins['start_sha']
@@ -213,6 +215,7 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
                 from snapshot import retained_check
                 row['inner_closed']=close_scope(path,opening['parent'],row['end'])
                 sample(group,row.setdefault('empty_after',{}))
+                row["charge_after"]=charge_point(group)
                 tail=json.loads((out/cid/'1/result').read_bytes())['tail']
                 row['retained']=retained_check(row['empty_before'],row['empty_after'],tail,span)
                 row['peak_points']=bound_peaks([allocated[1],row['start']['group']],

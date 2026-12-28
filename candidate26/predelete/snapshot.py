@@ -125,7 +125,7 @@ def before_start(scope,cid):
     sample(root,trace)
     need(init==membership(),'init changed')
     need(state==status(root) and state[1]==trace['group'],'prestart identity')
-    return dict(parent=state[0],snapshot=trace,init=init,peaks=peak_pair(root))
+    return dict(parent=state[0],snapshot=trace,init=init,peaks=charged_pair(root))
 
 def check_start(opening,start,entered,baseline,previous,pid,birth):
     early=opening['snapshot']
@@ -259,3 +259,88 @@ def bound_peaks(groups, traces, after, snapshots, released, tail):
     need(tail['group']==groups[1] and tail['entries'][4][:2]==[name,file] and
          number(tail['entries'][4][2])>=previous,'peak tail')
     return points
+
+def charge_point(root):
+    """Host-only v2 accounting. Local statistics are not a historical peak."""
+    scope=os.open(root,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:
+        record=dict(group=identity(scope),begin=time.monotonic_ns(),reads=[])
+        for name in ('memory.current','memory.peak','cgroup.stat','memory.stat.local','memory.stat',
+                     'memory.current','memory.peak'):
+            try:
+                fd=os.open(name,os.O_RDONLY|os.O_NOFOLLOW,dir_fd=scope)
+            except FileNotFoundError:
+                if name!='memory.stat.local':raise
+                record['reads'].append([name,None,None,time.monotonic_ns()])
+                continue
+            try:
+                raw=os.pread(fd,16384,0)
+                need(0<len(raw)<16384 and raw.endswith(b'\n'),'charge length')
+                record['reads'].append([name,identity(fd),raw.decode('ascii'),time.monotonic_ns()])
+            finally:os.close(fd)
+        record['end']=time.monotonic_ns()
+        return record
+    finally:os.close(scope)
+
+def charged_pair(root):
+    from journal import status
+    point=peak_pair(root)
+    point['charge']=[charge_point(root.parent),charge_point(root)]
+    need(point['groups']==status(root),'charge scope')
+    point['end']=time.monotonic_ns()
+    return point
+
+def charge_review(point,group,start,stop,files):
+    need(point['group']==group and start<point['begin']<point['end']<stop,'charge window')
+    expected=['memory.current','memory.peak','cgroup.stat','memory.stat.local','memory.stat',
+              'memory.current','memory.peak']
+    need([e[0] for e in point['reads']]==expected,'charge coverage')
+    last=point['begin']
+    values={}
+    for name,ident,raw,t in point['reads']:
+        need(type(t) is int and last<=t<=point['end'],'charge time')
+        last=t
+        need(files.setdefault(name,ident)==ident,'charge replacement')
+        if ident is None:
+            need(raw is None and name=='memory.stat.local','charge missing')
+            values[name]=None
+            continue
+        need(ident[0]==group[0] and ident!=group and raw.endswith('\n'),'charge identity')
+        if name in ('memory.current','memory.peak'):
+            values.setdefault(name,[]).append(number(raw[:-1]))
+        else:
+            fields={}
+            for line in raw.splitlines():
+                k,v=line.split()
+                need(k not in fields and re.fullmatch('-?[0-9]+',v),'charge field')
+                fields[k]=int(v)
+            required={'nr_descendants','nr_dying_descendants'} if name=='cgroup.stat' else {'anon','file','kernel'}
+            need(required<=fields.keys(),'charge fields')
+            values[name]=fields
+    ids=[tuple(i) for i in files.values() if i is not None]
+    need(len(ids)==len(set(ids)),'charge alias')
+    lo,hi=values['memory.peak']
+    need(lo<=hi and all(c<=p for c,p in zip(values['memory.current'],[lo,hi])),'charge rollback')
+    return values
+
+def charge_history(row,opening,entry):
+    parent,leaf=row['empty_before']['group'],row['start']['group']
+    files=[{},{}]
+    output={}
+    for k in ('before','after'):
+        if k=='before':
+            start,stop=row['empty_before']['end'],opening['snapshot']['begin']
+        else:
+            start,stop=row['empty_after']['end'],row['closed']['at']
+        output[k]=charge_review(row['charge_'+k],parent,start,stop,files[0])
+    for k,pair in [('init',opening['peaks']),('release',row['peaks']),('delete',entry['peaks'])]:
+        a,b=pair['charge']
+        parent_point=charge_review(a,parent,pair['reads'][-1][-1],b['begin'],files[0])
+        leaf_point=charge_review(b,leaf,a['end'],pair['end'],files[1])
+        for i,point in enumerate((parent_point,leaf_point)):
+            for off in (0,1):
+                read=pair['reads'][(6 if i==0 else 4)+off]
+                need(read[1]==files[i][read[2]],'charge file')
+            need(point['memory.peak'][0]>=read[3],'charge peak')
+        output[k]=[parent_point,leaf_point]
+    return output

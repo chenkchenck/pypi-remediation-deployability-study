@@ -201,7 +201,12 @@ def replay_resource(row,read):
         [opening['snapshot'],row['start'],final],row['released'],tail)
     need(canonical(points)==canonical(row['peak_points']),'peak projection')
     leaf=retained(tail)
-    return dict(source_sha256=hashes,events=span,leaf_tail_peak_bytes=leaf['memory.peak'],
+    from snapshot import charge_history
+    if row['commit']=='55b760ecb5cbed3e848778c9b0c4424e10022685' and row['run_id']=='51880868594':
+        charges=None  # historical fixture only, no local accounting captured
+    else:
+        charges=charge_history(row,opening,entry)
+    return dict(charges=charges,source_sha256=hashes,events=span,leaf_tail_peak_bytes=leaf['memory.peak'],
                 retained_parent_peak_bytes=derived['peak_bytes'],leaf_tail_cpu_usec=leaf['cpu.stat']['usage_usec'],
                 retained_parent_cpu_usec=derived['cpu_usec'],leaf_tail_end_ns=tail['end'],
                 delete_begin_ns=result['begin'],terminal='INCONCLUSIVE',production_eligible=False)
