@@ -51,3 +51,19 @@ class HostAdmission(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'host hierarchy drift'):verify_cell_host(cell)
         cell['host_preflight']['docker']='none 2 6.18.64'
         with self.assertRaisesRegex(ValueError,'unsupported Docker'):verify_cell_host(cell)
+
+class PrivatePreflight(unittest.TestCase):
+    def test_private_daemon_only(self):
+        import os,stat
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from scope_binding import host_preflight,check_host
+        base='/var/tmp/stage2abcdefgh'
+        r=dict(synthetic=True,production_eligible=False,key=['synthetic-private','image','linux/amd64'])
+        with patch('scope_binding.__file__',base+'/scope_binding.py'),patch('os.getuid',return_value=0),patch.dict(os.environ,dict(GITHUB_JOB='trial',RUNNER_TEMP=base+'/out')),patch('pathlib.Path.resolve',lambda p,**kw:p),patch('pathlib.Path.lstat',return_value=SimpleNamespace(st_uid=0,st_mode=stat.S_IFSOCK)),patch('scope26.hierarchy',return_value='test'),patch('runtime26.cmd',return_value='cgroupfs 2 '+os.uname().release) as cmd:
+            host_preflight(r)
+            self.assertEqual(cmd.call_args.args[1],'--host=unix://'+base+'/runtime/d.sock')
+            with self.assertRaisesRegex(ValueError,'unsupported Docker'):check_host(r['host_preflight'])
+            cmd.return_value='systemd 2 '+os.uname().release
+            with self.assertRaisesRegex(ValueError,'private backend'):host_preflight(r)
+            with self.assertRaisesRegex(ValueError,'private fixture'):host_preflight(dict(r,production_eligible=True))

@@ -77,6 +77,23 @@ def host_preflight(record):
     from runtime26 import cmd
     from scope26 import hierarchy
     proof = record['host_preflight'] = {'status':'incomplete'}
+    if record.get('key',[]) and record['key'][0]=='synthetic-private':
+        import os,stat
+        from pathlib import Path
+        base=Path(__file__).resolve().parent
+        require(record.get('synthetic') is True and record.get('production_eligible') is False
+                and os.getuid()==0 and os.environ.get('GITHUB_JOB')=='trial'
+                and re.fullmatch(r'/var/tmp/stage2[A-Za-z0-9]{8}',str(base))
+                and os.environ.get('RUNNER_TEMP')==str(base/'out'),'private fixture')
+        sock=base/'runtime/d.sock'
+        require(sock.resolve(strict=True)==sock and stat.S_ISSOCK(sock.lstat().st_mode)
+                and sock.lstat().st_uid==0,'private socket')
+        proof['docker']=cmd('/usr/bin/docker','--host=unix://'+str(sock),'info','--format',
+                            '{{.CgroupDriver}} {{.CgroupVersion}} {{.KernelVersion}}')
+        proof['mount']=hierarchy()
+        require(proof['docker'].split()==['cgroupfs','2',os.uname().release],'private backend')
+        proof.update(status='synthetic_private_only',socket=str(sock))
+        return
     proof['docker'] = cmd('docker','info','--format',
                           '{{.CgroupDriver}} {{.CgroupVersion}} {{.KernelVersion}}')
     proof['mount'] = hierarchy()

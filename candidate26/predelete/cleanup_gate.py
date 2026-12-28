@@ -32,6 +32,7 @@ def check(out, identity, image, root, disk, mounts):
             binding['execution'] == volume['execution_id'] and
             binding['cell'] == volume['key'] == ['synthetic-private', image, 'linux/amd64'],
             'volume identity')
+    require(volume.get('cleanup') is True and volume.get('detached') is True, 'volume incomplete')
     require(Path(volume['quarantine']).parent == Path(disk), 'volume directory')
     require(volume['proxy_removed'] is True, 'proxy remains')
     from cell26 import require_removed
