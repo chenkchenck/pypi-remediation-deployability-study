@@ -25,6 +25,12 @@ class ColdPrefix(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d,patch('cell26.execute') as execute:
             root=Path(d)
             (root/'inputs').mkdir()
+            (root/'offline').mkdir(mode=0o755)
+            (root/'offline').chmod(0o755)
+            (root/'offline'/'stale').touch()
+            with self.assertRaisesRegex(ValueError,'prefix contamination'):prefix.run(cell,root)
+            execute.assert_not_called()
+            (root/'offline'/'stale').unlink()
             cold_target.prepare_input(root)
             execute.side_effect=RuntimeError('aborted')
             with self.assertRaisesRegex(RuntimeError,'aborted'):prefix.run(cell,root)

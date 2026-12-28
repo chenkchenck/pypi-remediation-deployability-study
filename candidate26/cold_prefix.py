@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory() as d:
     image=IMAGES[v]
     config=SandboxConfig('ephemeral_vm_docker',image.split('@')[1],v,memory_mb=4096)
     target=dict(target_id='synthetic-cold',**cold_target.identity())
-    runner=ContainerSandboxRunner('docker',root/'inputs',root/'empty',site_base_dir=root/'site',
+    runner=ContainerSandboxRunner('docker',root/'inputs',root/'offline',site_base_dir=root/'site',
                                  report_base_dir=root/'report',image_ref_map=IMAGES)
     result={}
     for stage in stages[:4]:
@@ -44,7 +44,7 @@ with tempfile.TemporaryDirectory() as d:
 
 
 def spec(cell,root,stage,command):
-    inputs={'/mnt/cache':str(root/'inputs'),'/mnt/offline_cache':str(root/'empty')}
+    inputs={'/mnt/cache':str(root/'inputs'),'/mnt/offline_cache':str(root/'offline')}
     flags=['--volume='+src+':'+dest+':ro' for dest,src in inputs.items()]
     flags+=['--env=PIP_DISABLE_PIP_VERSION_CHECK=1','--env=PIP_NO_INDEX=1','--env=PIP_FIND_LINKS=/mnt/offline_cache']
     return dict(stage=stage,target_id=cell['key'][0],python_version=cell['key'][1],
@@ -58,7 +58,8 @@ def run(cell,root):
     from cell26 import execute
     require(cell['synthetic'] is True and cell['production_eligible'] is False
             and not cell['records'] and 'proxy_id' not in cell,'prefix scope')
-    (root/'empty').mkdir(mode=0o555)
+    from offline_snapshot import directory_ok
+    require(directory_ok(root/'offline',0o755) and not any((root/'offline').iterdir()),'prefix contamination')
     plan=commands(cell['key'][1])
     for stage in PREFIX:
         cold_target.verify_input(root)
@@ -66,7 +67,7 @@ def run(cell,root):
         cell['records'].append(row)
         execute(root,row,row['launch'],'none',lifetime_image=row['image']).check_returncode()
         cold_target.verify_input(root)
-        require(not any((root/'empty').iterdir()),'prefix contamination')
+        require(not any((root/'offline').iterdir()),'prefix contamination')
 
 
 def review(cell):
