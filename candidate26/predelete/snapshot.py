@@ -343,7 +343,16 @@ def charge_history(row,opening,entry):
                 need(read[1]==files[i][read[2]],'charge file')
             need(point['memory.peak'][0]>=read[3],'charge peak')
         output[k]=[parent_point,leaf_point]
+    check_intervals(output,row['start'],entry['snapshot'],row['peaks'],entry['peaks'])
     return output
+
+def check_intervals(history,start,final,release_pair,delete_pair):
+    # The auxiliary reads follow the interleaved peak reads in each phase.
+    # Their high-water marks must also survive into the next observation.
+    for phase,snapshot,pair in [('init',start,release_pair),('release',final,delete_pair)]:
+        parent,leaf=history[phase]
+        need(parent['memory.peak'][-1]<=pair['reads'][1][3],'parent peak lost between phases')
+        need(leaf['memory.peak'][-1]<=number(snapshot['entries'][4][2]),'leaf peak lost between phases')
 
 def check_teardown(history,parent_peak,leaf_peak):
     """Exclusive parent only. Dying groups are not evidence of live tasks."""

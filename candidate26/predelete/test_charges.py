@@ -48,3 +48,17 @@ class Charges(unittest.TestCase):
             else:a[k][i]=bad
             with self.subTest(k=k,i=i,reason=reason),self.assertRaisesRegex(ValueError,reason):
                 check_teardown(a,12,9)
+
+    def test_peak_survives_phase_transition(self):
+        from snapshot import check_intervals
+        h={phase:[{'memory.peak':[12,12]},{'memory.peak':[9,9]}]
+           for phase in ('init','release')}
+        snap={'entries':[None]*4+[['memory.peak',None,'9',0]]}
+        pair={'reads':[None,[None,None,None,12]]}
+        check_intervals(h,snap,snap,pair,pair)
+        for phase in h:
+            for i,scope in enumerate(('parent','leaf')):
+                changed=copy.deepcopy(h)
+                changed[phase][i]['memory.peak'][-1]+=1
+                with self.subTest(phase=phase,scope=scope),self.assertRaisesRegex(ValueError,scope+' peak lost'):
+                    check_intervals(changed,snap,snap,pair,pair)
