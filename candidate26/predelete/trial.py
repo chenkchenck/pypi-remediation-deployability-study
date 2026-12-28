@@ -400,8 +400,10 @@ def exercise(backend_args,child,expected,barrier):
         save('anchor',anchor_state(anchor,image))
         from diskprobe import allocate
         with allocate(out,disk,image,save,plan) as (root,volume):
-            from contextlib import nullcontext
-            with (closed.bridge(cmd,base,root,image,daemon,volume,plan,plan) if paired else nullcontext()):
+            from contextlib import ExitStack
+            with ExitStack() as proxy:
+                if paired:
+                    proxy.enter_context(closed.bridge(cmd,base,root,image,daemon,volume,plan,plan))
                 previous=None
                 for case in cases:
                     if case=='build_and_installation' and paired:
@@ -410,6 +412,9 @@ def exercise(backend_args,child,expected,barrier):
                     retained[case]=trial(case,programs[case],image,child,expected,barrier,env,previous,anchor,root,volume,plan)
                     previous=json.loads(retained[case])['closed']
                     barrier(case+':removed')
+                    if paired and case==closed.ONLINE[-1]:
+                        proxy.close()
+                        closed.confirm_shutdown(root,volume,retained)
     finally:
         try:
             if anchor:

@@ -47,6 +47,11 @@ class Closed(unittest.TestCase):
             (root/'report/pip_report.json').write_bytes(b'test')
             for name in PINS:
                 for d in ('proxy/files','tmp/deps'):(root/d/name).write_bytes(base64.b64decode(files[name]))
+            volume.update(proxy_removed=False,bridge=dict(removed=False))
+            with self.assertRaisesRegex(ValueError,'unconfirmed shutdown'):closed.promote(root,volume)
+            volume.update(proxy_removed=True,bridge=dict(removed=True,removed_at=1))
+            with self.assertRaisesRegex(ValueError,'unconfirmed shutdown'):closed.promote(root,volume)
+            volume['bridge']['shutdown']=dict(checked=2)
             chosen=next(iter(PINS))
             for d in ('tmp/deps','proxy/files'):
                 file=root/d/chosen

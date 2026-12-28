@@ -119,11 +119,12 @@ def bridge(cmd,base,root,image,daemon,volume,plan,fixture):
                 cmd('rm','-f',peer)
                 need(not cmd('ps','-aq','--filter','id='+peer),'proxy residual')
                 volume['proxy_removed']=True
+                proof['proxy_removed_at']=time.monotonic_ns()
     finally:
         proof['network_retiring']=inspect()
         cmd('network','rm',nid)
         need(not cmd('network','ls','-q','--filter','id='+nid),'bridge residual')
-        proof.update(removed=True,after=boundary(daemon.pid))
+        proof.update(removed=True,after=boundary(daemon.pid),removed_at=time.monotonic_ns())
 
 def begin(cmd,root,r,proof):
     uid=proof['cell']
@@ -159,8 +160,38 @@ def finish(cmd,root,r,proof,fixture,volume):
     request_window.review(base64.b64decode(r['window_b64']),proof['events'])
     bind_cache(proof,r,cache_snapshot(root,r["events"]))
 
+def confirm_shutdown(root,volume,records):
+    """Recheck exactly the bytes acquired by the two clients after removing the writer."""
+    proof=volume['bridge']
+    need(volume['proxy_removed'] is proof['removed'] is True and
+         proof['proxy_id']==volume['proxy_id'],'proxy still active')
+    clients=[json.loads(records[k]) for k in ONLINE]
+    need(clients[-1]['closed']['at']<proof['proxy_removed_at']<proof['removed_at'],'proxy removal order')
+    expected={'request_windows.jsonl':clients[-1]['window_b64']}
+    for stage,row in zip(ONLINE,clients):
+        need(row['stage']==stage and row['proxy_id']==proof['proxy_id'] and
+             row['network_id']==proof['network_id'] and row['joined_cell']==proof['cell'] and
+             re.fullmatch('[0-9a-f]{32}',row['execution_id']),'proxy stage binding')
+        expected['executions/'+row['execution_id']+'.jsonl']=row['event_log_b64']
+    folder=root/'audit'
+    need(len(expected)==3 and not folder.is_symlink() and not (folder/'executions').is_symlink()
+         and {p.name for p in folder.iterdir()}=={'executions','request_windows.jsonl'}
+         and {p.name for p in (folder/'executions').iterdir()}==
+             {r['execution_id']+'.jsonl' for r in clients},'final audit inventory')
+    actual={k:base64.b64encode(read(folder/k)).decode() for k in expected}
+    need(actual==expected,'final audit drift')
+    request_window.review(base64.b64decode(actual['request_windows.jsonl'],validate=True),clients)
+    objects=cache_snapshot(root,clients[-1]['events'])
+    need(objects==proof['cache_origin']['objects']==proof['cache_reuse']['objects'],'final cache drift')
+    proof['shutdown']=dict(audit=actual,cache_sha256=chain.sha(request_window.canonical(objects)),
+                           checked=time.monotonic_ns())
+
+
 def promote(root,volume):
     """Copy only the two independently pinned bytes from this cell's acquisition."""
+    proof=volume['bridge']
+    need(volume['proxy_removed'] is proof['removed'] is True and 'shutdown' in proof and
+         proof['removed_at']<proof['shutdown']['checked']<time.monotonic_ns(),'unconfirmed shutdown')
     folder=root/'offline_cache'
     need(not any(folder.iterdir()),'stale offline cache')
     need(volume['downloads']=={'consumer-1-py3-none-any.whl':chain.TARGET,**chain.PINS},'download manifest')
