@@ -8,7 +8,7 @@ from offline_plan import read
 import dependency_chain as chain
 import proxy_contract,report_guard,request_window
 
-PINS={'3.11': '23d2598ff38b94a4669b3c411f6c7a620d978fce02a4c59a853234a98ed1c3b0', '3.12': 'f9c2fe076c75facb6d612a131ab3c3c6be64ee728af158f0d1efaa0c5d9c262e', '3.13': 'd5083eca2857988192d670801b220b3bbd9db238cc380d32e932258478ed14dc'}
+PINS={'3.11': '603d9288769466f7a7d4d2885166a11ca188948f6664c2a7b7aca42ff2615fae', '3.12': 'fd29b446c7084b9a6b5d10ecd39bef82723ce94ae912596ea9101bb62bc735f3', '3.13': '08f16efd18a19ae9100fa00d200f9b496b9d3a2384a136e065c1afd68088604a'}
 IP='172.30.0.2'
 URL='http://'+IP+':18080'
 ENV=['PIP_DISABLE_PIP_VERSION_CHECK=1','PIP_INDEX_URL='+URL+'/simple/','PIP_TRUSTED_HOST='+IP,

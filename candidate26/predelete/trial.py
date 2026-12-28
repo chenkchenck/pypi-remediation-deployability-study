@@ -459,7 +459,7 @@ def exercise(backend_args,child,expected,barrier):
     identity=dict(image=image,python_version=os.environ['FIXTURE_PYTHON'],
                   commit=os.environ['GITHUB_SHA'],run_id=os.environ['GITHUB_RUN_ID'],
                   attempt=os.environ['GITHUB_RUN_ATTEMPT'])
-    save('measurement.json',export(retained,cases,volume,identity))
+    save('measurement.json',export(retained,cases,volume,identity,lambda name:(out/name).read_bytes()))
     return retained
 if __name__=='__main__':
     def stop(*_): raise TimeoutError('bounded trial')

@@ -1,6 +1,8 @@
 """Diagnostic projection after host replay. No production endpoint can be issued here."""
 from hashlib import sha256
-import json
+import json,re
+from snapshot import event_span,retained_check,bound_peaks,retained
+from journal import check_tail
 from snapshot import need
 from diagnose import diagnose
 
@@ -35,7 +37,7 @@ def project(row):
                 measurement_validity='review',production_eligible=False,
                 installation_endpoint=None,import_endpoint=None)
 
-def export(records,cases,volume,identity):
+def export(records,cases,volume,identity,read):
     need(tuple(records)==tuple(cases) and len(volume['records'])==len(cases)>0,'inventory')
     cell=volume['execution_id']
     seen={cell}
@@ -51,6 +53,55 @@ def export(records,cases,volume,identity):
              and receipt['container']==row['id'] and receipt['removed'] is row['removed'] is True
              and row['group_removed'] is True,'receipt')
         seen.add(uid)
-        result.append(dict(project(row),source_sha256=sha256(payload).hexdigest()))
+        result.append(dict(project(row),resource=replay_resource(row,read),source_sha256=sha256(payload).hexdigest()))
     return dict(scope='synthetic',identity=identity,cell=cell,resource_sha256=volume['fingerprint'],
                 stages=result,production_eligible=False,decision='HOLD')
+
+
+def canonical(value):
+    return json.dumps(value,sort_keys=True,allow_nan=False,separators=(',',':'))
+
+
+def replay_resource(row,read):
+    cid=row['id']
+    need(re.fullmatch('[a-f0-9]{64}',cid),'container id')
+    journal=row['journal']
+    hashes={}
+    def read_pinned(path,pin):
+        raw=read(path)
+        hashes[path]=sha256(raw).hexdigest()
+        need(hashes[path]==pin,'callback digest')
+        return json.loads(raw)
+    first=read_pinned(cid+'.start',row['start_sha'])
+    opening=first['opening']
+    entry,result=[read_pinned(cid+'/1/'+name,pin) for name,pin in
+                  zip(('entry','result'),journal['callback_sha256']['1'],strict=True)]
+    final=entry['snapshot']
+    tail=result['tail']
+    need(first['args'][-2:]==['start',cid] and entry['id']==cid and
+         entry['before']==[opening['parent'],row['start']['group']] and
+         row['released']<entry['entered']<=final['begin']<result['begin']<row['checked'],
+         'callback binding')
+    need(canonical(check_tail(final,result))==canonical(journal['tail_period_delta']),'tail drift')
+    span=event_span(row['start'],final,row['baseline'],row['end'])
+    need(canonical(span)==canonical(row['event_span']),'event projection')
+    outside=row['outer_before']['counts']
+    after=row['outer_after']
+    need(outside.keys()==span.keys()==after.keys(),'outer inventory')
+    for name,values in span.items():
+        a,b=outside[name],after[name]
+        need(a.keys()==b.keys()==values.keys() and
+             all(type(x) is int and x>=0 for x in (*a.values(),*b.values())) and
+             all(b[k]-a[k]==v for k,v in values.items()),'outer event drift')
+    parent=row['empty_after']
+    derived=retained_check(row['empty_before'],parent,tail,span)
+    need(canonical(derived)==canonical(row['retained']),'retained projection')
+    points=bound_peaks([parent['group'],row['start']['group']],
+        [opening['peaks'],row['peaks'],entry['peaks']],parent,
+        [opening['snapshot'],row['start'],final],row['released'],tail)
+    need(canonical(points)==canonical(row['peak_points']),'peak projection')
+    leaf=retained(tail)
+    return dict(source_sha256=hashes,events=span,leaf_tail_peak_bytes=leaf['memory.peak'],
+                retained_parent_peak_bytes=derived['peak_bytes'],leaf_tail_cpu_usec=leaf['cpu.stat']['usage_usec'],
+                retained_parent_cpu_usec=derived['cpu_usec'],leaf_tail_end_ns=tail['end'],
+                delete_begin_ns=result['begin'],terminal='INCONCLUSIVE',production_eligible=False)
