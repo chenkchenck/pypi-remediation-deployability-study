@@ -4,9 +4,9 @@ import json,re
 from snapshot import event_span,retained_check,bound_peaks,retained
 from journal import check_tail
 from snapshot import need
-from diagnose import diagnose
 
 def project(row):
+    from diagnose import diagnose
     state=row['state']
     code=row['attached']
     need(type(code) is int and type(state['ExitCode']) is int and state['Running'] is False and state['ExitCode']==code and state['Status']=='exited'

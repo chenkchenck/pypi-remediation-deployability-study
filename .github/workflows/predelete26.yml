@@ -38,14 +38,14 @@ jobs:
           id=$(docker image inspect "$img" --format '{{.Id}}')
           docker image inspect "$img" --format '{{.Id}} {{.RepoDigests}} {{.Os}}/{{.Architecture}}' > "$out/image"
           grep -F "$img" "$out/image" | grep -F linux/amd64
-          sha256sum /usr/bin/containerd /usr/bin/containerd-shim-runc-v2 /usr/bin/runc /usr/bin/dockerd observe closed.py closed.json ../proxy_contract.py ../request_window.py ../joined_origin.py offline_plan.py plan.json ../installed_chain.py ../dependency_chain.py ../report_guard.py diskprobe.py ../admission26.py ../cell26.py ../volume_guard.py ../scope26.py ../runtime26.py ../resources.json ../resource_contract.py ../mount_audit.py layout.py trial.py receipt_diagnostics.py ../diagnose.py snapshot.py journal.py lineage.py private.py ancestry.py backend.py peer.py ../anchor_ready.py ../admission_probe.py > "$out/pins"
+          sha256sum /usr/bin/containerd /usr/bin/containerd-shim-runc-v2 /usr/bin/runc /usr/bin/dockerd observe closed.py closed.json ../proxy_contract.py ../request_window.py ../joined_origin.py offline_plan.py plan.json ../installed_chain.py ../dependency_chain.py ../report_guard.py diskprobe.py ../admission26.py ../cell26.py ../volume_guard.py ../scope26.py ../runtime26.py ../resources.json ../resource_contract.py ../mount_audit.py layout.py trial.py cleanup_gate.py receipt_diagnostics.py ../diagnose.py snapshot.py journal.py lineage.py private.py ancestry.py backend.py peer.py ../anchor_ready.py ../admission_probe.py > "$out/pins"
           root=$(sudo mktemp -d /var/tmp/stage2XXXXXXXX)
           disk=$(sudo mktemp -d /var/tmp/stage2XXXXXXXX)
           sudo mkdir -m700 "$root/out"
           collect() {
             sudo cp -r "$root/out/." "$out/"
             sudo chown -R "$(id -u):$(id -g)" "$out"
-            if python3 -IS -c 'import sys,json; v=json.load(open(sys.argv[1])); sys.exit(0 if v["volume_guard"]["status"]=="released" and v["cleanup"] is True and v["detached"] is True else 1)' "$out/volume" && grep -q '"clean": true' "$out/manager-shutdown" && grep -q '"status": 0' "$out/shutdown.json" && ! grep -F "$disk" /proc/self/mountinfo && ! grep -F "$root" /proc/self/mountinfo; then
+            if python3 -IS cleanup_gate.py "$out" "$id" "$root" "$disk"; then
               sudo python3 -I -S -c 'import shutil,sys,re
           for d in sys.argv[1:]:
               if not re.fullmatch(r"/(?:run|var/tmp)/stage2[A-Za-z0-9]{8}",d): raise ValueError("scope")
