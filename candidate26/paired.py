@@ -80,6 +80,9 @@ def joined_export(root,content):
     cells={}
     for v in VERSIONS:
         cell=json.loads(content['joined/'+v+'.json'],object_pairs_hook=unique)
+        from dependency_chain import PINS
+        from offline_snapshot import review
+        review(cell["records"],STAGES,PINS,cell["loop"])
         cells[cell['key'][0],v,PLATFORM]=cell
     report=evaluate(cells,files['synthetic.jsonl'],files['synthetic.csv'],proxy=True)
     need(digest(json.loads(files['measurement.json'],object_pairs_hook=unique))==digest(report),

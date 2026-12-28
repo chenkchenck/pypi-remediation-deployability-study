@@ -153,7 +153,7 @@ def exercise(temp,root,cell,v,image,ip,net):
         active=stage in NET
         cfg=online if active else offline
         r={k:cell[k] for k in ('run_id','attempt','commit','image','target_id','fingerprint','synthetic')}
-        r.update(stage=stage,verify_joined_env=True,python_version=v,admission_probe=True,execution_id=uuid.uuid4().hex)
+        r.update(stage=stage,verify_joined_env=True,expected_loop=cell["loop"],python_version=v,admission_probe=True,execution_id=uuid.uuid4().hex)
         if active:
             r.update(isolated_tls_fixture=True,joined_cell=cell['cell_id'],proxy_id=cell['proxy_id'],
                      network_id=cell['network_id'],proxy_ip=ip)
@@ -194,7 +194,7 @@ def exercise(temp,root,cell,v,image,ip,net):
         online,Routed(),path.name,target['artifact_sha256'],offline_cache_files=offline_hashes)
     from pipeline_export import validate
     validate(cell,stages,chain.PINS)
-    offline_snapshot.review(cell['records'],stages,chain.PINS)
+    offline_snapshot.review(cell["records"],stages,chain.PINS,cell["loop"])
     check(not (root/'audit/unassociated_events.jsonl').exists(),'unassociated events')
     logs=[item['events'] for item in cell['records'] if item['stage'] in NET]
     cell['cache_after_install']=chain.cache(cache,chain.sidecars(cell['proxy_id']),logs)

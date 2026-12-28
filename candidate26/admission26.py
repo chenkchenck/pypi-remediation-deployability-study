@@ -76,6 +76,13 @@ def admit_process(cid, parent, record, root):
     record["hierarchy"] = hierarchy()
     from mount_audit import inspect
     inspect(cid,record)
+    if record.get("verify_joined_env") is True:
+        from offline_snapshot import review_binds
+        device = root.stat().st_dev
+        record["quota_device"] = f"{os.major(device)}:{os.minor(device)}"
+        if record["quota_device"] != record["expected_loop"]:
+            raise ValueError("quota device changed")
+        review_binds(record, info["Mounts"], root, record["cache_sources"])
     pid = state["Pid"]
     relative = f"/{parent}/docker-{cid}.scope"
     if Path(f"/proc/{pid}/cgroup").read_text().strip() != "0::" + relative:
