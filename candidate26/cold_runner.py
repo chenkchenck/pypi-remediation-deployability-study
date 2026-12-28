@@ -1,5 +1,5 @@
 """Engineering-only two-stage probe. No install, no production result or grant."""
-import base64,json,os,uuid,re,stat
+import base64,json,os,uuid,re,stat,time
 from datetime import datetime,timezone
 from pathlib import Path
 from cell26 import execute,fingerprint,cmd
@@ -182,6 +182,7 @@ def teardown(cell,root):
         cmd('docker','rm','-f',peer)
         require(not cmd('docker','ps','-aq','--no-trunc','--filter','id='+peer),'proxy removal')
         cell['proxy_removed']=True
+        cell['proxy_removed_at']=time.monotonic()
         for r in cell['records']:r['proxy_removed']=True
         preserve(root,cell)
         if 'cache_sidecars' in cell:
@@ -223,6 +224,7 @@ def run(src,out,version):
         assess(cell)
         cold_target.verify_input(root)
         cell['offline_handoff']=cold_cache.stage_offline(root/'offline',cell)
+        cell['offline_sealed_at']=time.monotonic()
         from offline_probe import run as probe
         probe(cell,root)
 
@@ -254,6 +256,8 @@ def main(args):
         for v,image in IMAGES.items():
             cmd('docker','pull','--platform','linux/amd64',image)
             run(src,out,v)
+        from cold_receipt import verify_all
+        verify_all(out,out.parent/'stage2-volumes',tuple(IMAGES))
         verify(release)
 
 
