@@ -108,7 +108,9 @@ def verify_origin(cell):
 def review_capture(cell):
     from stage_review import review_stage
     from pipeline_export import verify_admission
-    verify_origin(cell)
+    clients=dict(cell,records=cell['records'][:2])
+    verify_origin(clients)
+    require(len(cell['records'])==3,'offline probe missing')
     from scope_binding import verify_cell_host
     verify_cell_host(cell)
     reviews=cell['reviews']=[]
@@ -122,8 +124,13 @@ def review_capture(cell):
         from host_intervals import partition
         result['host_seconds']=partition(row)
         result['parent_recovery']=row['parent_watch']['recovery_state']
-    assess(cell)
-    receipt,_=cold_cache.offline_material(cell)
+    assess(clients)
+    receipt,_=cold_cache.offline_material(clients)
+    from offline_probe import review as check_probe
+    from host_intervals import review_sequence
+    check_probe(cell)
+    review_sequence([dict(r,host_seconds=d['host_seconds']) for r,d in zip(cell['records'],reviews,strict=True)])
+    cell.update(review=clients['review'],cache_review=clients['cache_review'])
     require(canonical(cell['offline_handoff'])==canonical(receipt),'offline receipt drift')
     cell.update(capture_complete=True,measurement_validity='INCONCLUSIVE')
 
@@ -216,6 +223,8 @@ def run(src,out,version):
         assess(cell)
         cold_target.verify_input(root)
         cell['offline_handoff']=cold_cache.stage_offline(root/'offline',cell)
+        from offline_probe import run as probe
+        probe(cell,root)
 
 
 def main(args):

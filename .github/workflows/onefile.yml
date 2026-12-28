@@ -19,7 +19,7 @@ jobs:
       - run: python3 -B -m unittest discover -s candidate26 -v
       - run: python3 -B candidate26/public_probe.py --pip-download
       - run: python3 -B candidate26/public_probe.py --metadata
-      - name: Synthetic two-stage cold acquisition without installation
+      - name: Synthetic cold acquisition and network-disabled byte verification
         run: python3 -B candidate26/cold_runner.py --synthetic-cold
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
