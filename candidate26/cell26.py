@@ -144,6 +144,12 @@ def _execute(root,r,args,network,parent):
         if r.get('verify_joined_env') is True:
             if not parent or not handshake:
                 raise ValueError('joined environment scope')
+            if r.get('cold_prefix') is True:
+                from admission26 import BOOT
+                payload=r['launch'][r['launch'].index(r['image'])+1:]
+                if info['Args']!=['-I','-S','-B','-c',BOOT,*payload]:
+                    raise ValueError('cold prefix payload')
+                r['created_payload']=info['Args'][5:]
             from launch_env import inspect_created
             r['created_environment']=inspect_created(info,r,cid)
         # Preserve final state even when /proc or the leaf vanished before discovery.

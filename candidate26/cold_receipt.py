@@ -31,7 +31,7 @@ def verify_one(path,journal,version):
             start==dict(binding=binding,opened=start['opened']),'claim binding')
     rows=cell['records']
     ids=[r['execution_id'] for r in rows]
-    require(len(ids)==len(set(ids))==3 and all(re.fullmatch('[0-9a-f]{32}',i) for i in ids)
+    require(len(ids)==len(set(ids))==len(rows) and len(rows) in (3,7) and all(re.fullmatch('[0-9a-f]{32}',i) for i in ids)
             and cap==dict(binding=binding,start_sha256=sha,raw_sha256=raw,filename=path.name,
                           at=cap['at'],network=cell['network_id'],proxy=cell['proxy_id'],executions=ids),
             'capture receipt')
@@ -48,7 +48,7 @@ def verify_one(path,journal,version):
                 and net['Containers']=={},'network receipt')
     clock=[start['opened'],cell['network_requested_at'],cell['network_admitted']['at']]
     for i,r in enumerate(rows):
-        if i==2:
+        if i==len(rows)-1:
             clock.extend([cell['proxy_removed_at'],cell['offline_sealed_at']])
         clock.extend([r['host_intervals']['begin'],r['host_intervals']['end']])
     clock.extend([cell['network_retiring']['at'],cell['network_removed_at'],cap['at'],end['closed']])

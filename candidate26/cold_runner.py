@@ -1,4 +1,4 @@
-"""Engineering-only two-stage probe. No install, no production result or grant."""
+"""Engineering-only six-stage path and byte probe. No install, no production result or grant."""
 import base64,json,os,uuid,re,stat,time
 from datetime import datetime,timezone
 from pathlib import Path
@@ -101,9 +101,14 @@ def verify_origin(cell):
 
 
 def review_capture(cell):
-    clients=dict(cell,records=cell['records'][:2])
+    rows=cell['records']
+    clients=dict(cell,records=rows[4:6] if len(rows)==7 else rows[:2])
     verify_origin(clients)
-    require(len(cell['records'])==3,'offline probe missing')
+    if cell['commit']!='7ab78b6aed19ea5f178b7c32b4a450f05b0443ba':
+        from cold_prefix import review
+        review(cell)
+    else:
+        require(len(cell['records'])==3,'historical probe coverage')
     from scope_binding import verify_cell_host
     verify_cell_host(cell)
     reviews=cell['reviews']=[]
@@ -117,7 +122,7 @@ def review_capture(cell):
     receipt,_=cold_cache.offline_material(clients)
     from offline_probe import review as check_probe
     from host_intervals import review_sequence
-    check_probe(cell)
+    check_probe(dict(cell,records=cell['records'][-3:]))
     review_sequence([dict(r,host_seconds=d['host_seconds']) for r,d in zip(cell['records'],reviews,strict=True)])
     cell.update(review=clients['review'],cache_review=clients['cache_review'])
     require(canonical(cell['offline_handoff'])==canonical(receipt),'offline receipt drift')
@@ -172,7 +177,8 @@ def teardown(cell,root):
         require(not cmd('docker','ps','-aq','--no-trunc','--filter','id='+peer),'proxy removal')
         cell['proxy_removed']=True
         cell['proxy_removed_at']=time.monotonic()
-        for r in cell['records']:r['proxy_removed']=True
+        for r in cell['records']:
+            if 'proxy_id' in r:r['proxy_removed']=True
         preserve(root,cell)
         if 'cache_sidecars' in cell:
             cell['cache_payloads']=cold_cache.after_stop(root/'proxy',cell['cache_identity'])
@@ -186,6 +192,8 @@ def run(src,out,version):
         audit=root/'audit'
         cmd('sudo','install','-d','-m','755','-o',str(os.getuid()),cache,root/'inputs',root/'offline')
         cold_target.prepare_input(root)
+        import cold_prefix
+        cold_prefix.run(cell,root)
         cmd('sudo','install','-d','-m','755','-o','65534','-g','65534',cache/'files',cache/'simple',audit)
         (cache/'control.json').write_bytes(canonical(cell['cold_manifest']))
         require(not list((cache/'files').iterdir()) and not list((cache/'simple').iterdir()),'cold start')
@@ -209,13 +217,19 @@ def run(src,out,version):
         finally:
             teardown(cell,root)
         # The proxy and both clients are gone. Validate before the quota volume is retired.
-        verify_origin(cell)
-        assess(cell)
+        clients=dict(cell,records=cell['records'][4:])
+        verify_origin(clients)
+        assess(clients)
+        cell.update(review=clients['review'],cache_review=clients['cache_review'])
         cold_target.verify_input(root)
-        cell['offline_handoff']=cold_cache.stage_offline(root/'offline',cell)
+        cell['offline_handoff']=cold_cache.stage_offline(root/'offline',clients)
         cell['offline_sealed_at']=time.monotonic()
         from offline_probe import run as probe
-        probe(cell,root)
+        tail=dict(cell,records=cell['records'][4:])
+        try:
+            probe(tail,root)
+        finally:
+            cell['records'].extend(tail['records'][2:])
 
 
 def main(args):
