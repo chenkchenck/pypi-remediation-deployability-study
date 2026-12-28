@@ -129,11 +129,37 @@ def replay_resource(row,read):
         return json.loads(raw)
     first=read_pinned(cid+'.start',row['start_sha'])
     opening=first['opening']
+    from snapshot import admission_events,check_start
+    from layout import stage_name
+    marker=read(cid+'.scope')
+    need(marker==row['execution_id'].encode('ascii'),'scope marker')
+    hashes[cid+'.scope']=sha256(marker).hexdigest()
+    anchor=row['anchor_before']
+    need(anchor==row['anchor_release']==row['anchor_final'],'anchor drift')
+    outer=anchor['membership'].rsplit('/',1)[0]
+    scope=outer+'/'+stage_name(row['execution_id'])
+    need(re.fullmatch('0::/stage2[A-Za-z0-9]{8}',outer) and
+         anchor['membership']==outer+'/'+anchor['id'] and
+         row['membership']==scope+'/'+cid and row['host']['CgroupParent']==scope[3:],
+         'stage membership')
+    need(row['limits']=={'cpu.max':'200000 100000','memory.max':'4294967296',
+                         'memory.swap.max':'0','pids.max':'128'},'stage limits')
+    parent=opening['parent']
+    need(row['allocation']==[row['outer_before']['parent'],parent]
+         and parent==row['empty_before']['group']==row['empty_after']['group']
+         and anchor['group'][0]==row['allocation'][0]
+         and len({tuple(g) for g in [*anchor['group'],parent,row['start']['group']]})==4,
+         'scope binding')
+    inner=row['inner_closed']
+    need(row['checked']<inner['at']<row['empty_after']['begin'] and inner['parent']==parent
+         and canonical(inner['counts'])==canonical(row['end']),'inner closure')
+    need(row['empty_before']['end']<first['entered'] and
+         canonical(row['initial_events'])==canonical(admission_events(row['start'])),'opening')
+    check_start(opening,row['start'],first['entered'],row['baseline'],None,row['pid'],row['birth'])
     slots=journal['callback_sha256']
     need(set(slots) in ({'1'},{'1','2'}) and type(journal['callbacks']) is int
          and journal['callbacks']==len(slots),'delete inventory')
     previous=row['released']
-    parent=opening['parent']
     for slot in sorted(slots):
         begin,done=[read_pinned(cid+'/'+slot+'/'+name,pin) for name,pin in
                     zip(('entry','result'),slots[slot],strict=True)]
