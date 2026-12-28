@@ -107,7 +107,7 @@ def attachment(row,net,peer,target):
 
 
 def client_command(row):
-    """Only the metadata-only control can reach this synthetic download path."""
+    """Only the constant-only control can reach this synthetic download path."""
     from ipaddress import IPv4Address,IPv4Network
     from rehearsal import IMAGES
     from cold_target import NAME

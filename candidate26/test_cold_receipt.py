@@ -29,7 +29,7 @@ class Receipts(unittest.TestCase):
                         inspection=dict(Id='net',Labels={OWNER:k},Name='fixture26-test',Scope='local',
                                         Internal=True,Driver='bridge',Containers={}))
         rows=[dict(execution_id=str(i)*32,removed=True,anchor_removed=True,
-                   host_intervals=dict(begin=n,end=n+1)) for i,n in enumerate((4,6,10))]
+                   host_intervals=dict(begin=n,end=n+0.1)) for i,n in enumerate((4,4.5,5,5.5,6,7,10,10.5,11,11.5))]
         self.cell=dict(records=rows,key=b['cell'],cell_id='test',cleanup=True,detached=True,loop='7:1',
             volume_guard=dict(binding=b,start_sha256=sha,status='held'),network_id='net',proxy_id='proxy',
             quarantine='vol',host_recovered=[1,2],network_requested_at=2,network_admitted=net(3),

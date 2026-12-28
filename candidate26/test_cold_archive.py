@@ -37,7 +37,7 @@ class Archive(unittest.TestCase):
                    loop='7:1',quarantine='path',host_recovered=[1,2])
             ids=[key]
             if group=='cold-probe':
-                ids=[key+str(i) for i in range(7)]
+                ids=[key+str(i) for i in range(10)]
                 r['records']=[dict(execution_id=i) for i in ids]
             raw=encode(r)
             prefix='stage2-volumes/'+key+'.'

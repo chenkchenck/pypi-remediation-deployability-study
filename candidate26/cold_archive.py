@@ -85,8 +85,7 @@ def inspect(root,commit,rid):
             start_sha=hashlib.sha256(start).hexdigest()
             start,cap,end=map(decode,(start,cap,end))
             ids=[r['execution_id'] for r in row.get('records',[row])]
-            count=3 if commit=='7ab78b6aed19ea5f178b7c32b4a450f05b0443ba' and rid==52239044242 else 7
-            require(len(set(ids))==len(ids)==(count if group=='cold-probe' else 1)
+            require(len(set(ids))==len(ids)==(10 if group=='cold-probe' else 1)
                     and not executions.intersection(ids),'execution reuse')
             executions.update(ids)
             require(start['binding']==cap['binding']==end['binding']==b and guard['status']=='held'

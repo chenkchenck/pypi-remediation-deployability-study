@@ -39,10 +39,10 @@ def audit(tree,wheels,version):
     return {k:sha(v) for k,v in files.items()}
 
 
-def capture(cell,root,row,phase):
+def capture(cell,root,row,phase,*,cold=False):
     check(cell['synthetic'] is True and cell['production_eligible'] is False
           and row['target_id']==cell['target_id'] and row['image']==cell['image'],'observer identity')
-    program=Path(__file__).with_name('site_probe.py').read_bytes()
+    program=Path(__file__).with_name('cold_site.py' if cold else 'site_probe.py').read_bytes()
     out=dict(phase=phase,execution_id=row['execution_id'],image=cell['image'],
              observer_sha256=sha(program),started=time.monotonic(),removed=False)
     cell.setdefault('site_observations',[]).append(out)
@@ -80,6 +80,12 @@ def capture(cell,root,row,phase):
         out.update(removed=True,finished=time.monotonic())
     if phase=='before':
         check(out['tree']==dict(files={},dirs=[]),'site not empty')
+    elif cold:
+        from cold_install import check_tree
+        check_tree(cell,out['tree'])
+        check(out['image_id']==row['image_id'],'observer image')
+        if phase=='imported':
+            check(out['tree']==cell['site_observations'][1]['tree'],'site changed after install')
     else:
         payloads=cell['cache_before_install']['payloads']
         wheels={k:base64.b64decode(payloads['files/'+k],validate=True) for k in PINS}

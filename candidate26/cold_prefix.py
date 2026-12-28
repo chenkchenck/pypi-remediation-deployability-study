@@ -1,4 +1,4 @@
-"""Frozen first four stages on the local metadata-only consumer. No network."""
+"""Frozen first four stages on the local constant-only consumer. No network."""
 from pathlib import Path
 import uuid
 import cold_target
@@ -9,7 +9,7 @@ from offline_snapshot import review_binds
 PREFIX=stages[:4]
 
 
-def commands(version):
+def commands(version,tail=False):
     # Build only from the checked release in a fresh interpreter, never from receipts.
     import json,subprocess,sys
     raw=subprocess.check_output([sys.executable,'-ISB','-c',"""
@@ -33,13 +33,13 @@ with tempfile.TemporaryDirectory() as d:
     runner=ContainerSandboxRunner('docker',root/'inputs',root/'offline',site_base_dir=root/'site',
                                  report_base_dir=root/'report',image_ref_map=IMAGES)
     result={}
-    for stage in stages[:4]:
+    for stage in (stages[6:] if sys.argv[3]=="tail" else stages[:4]):
         argv=runner._build_stage_command(stage,target,config,True)
         if '--network=none' not in argv:raise ValueError('prefix egress')
         result[stage]=argv[argv.index(image):]
     verify(release)
     print(json.dumps(result))
-""",str(Path(__file__).resolve().parent),version],timeout=20)
+""",str(Path(__file__).resolve().parent),version,"tail" if tail else "start"],timeout=20)
     return json.loads(raw)
 
 

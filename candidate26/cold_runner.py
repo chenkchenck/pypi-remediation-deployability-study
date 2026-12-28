@@ -1,4 +1,4 @@
-"""Engineering-only six-stage path and byte probe. No install, no production result or grant."""
+"""Engineering-only nine-stage path and byte probe. Synthetic control only, no production result or grant."""
 import base64,json,os,uuid,re,stat,time
 from datetime import datetime,timezone
 from pathlib import Path
@@ -102,13 +102,12 @@ def verify_origin(cell):
 
 def review_capture(cell):
     rows=cell['records']
-    clients=dict(cell,records=rows[4:6] if len(rows)==7 else rows[:2])
+    clients=dict(cell,records=rows[4:6] if len(rows)==10 else rows[:2])
     verify_origin(clients)
-    if cell['commit']!='7ab78b6aed19ea5f178b7c32b4a450f05b0443ba':
-        from cold_prefix import review
-        review(cell)
-    else:
-        require(len(cell['records'])==3,'historical probe coverage')
+    from cold_prefix import review
+    from cold_install import review as review_install
+    review(dict(cell,records=rows[:7]))
+    review_install(cell)
     from scope_binding import verify_cell_host
     verify_cell_host(cell)
     reviews=cell['reviews']=[]
@@ -122,7 +121,7 @@ def review_capture(cell):
     receipt,_=cold_cache.offline_material(clients)
     from offline_probe import review as check_probe
     from host_intervals import review_sequence
-    check_probe(dict(cell,records=cell['records'][-3:]))
+    check_probe(dict(cell,records=rows[4:7]))
     review_sequence([dict(r,host_seconds=d['host_seconds']) for r,d in zip(cell['records'],reviews,strict=True)])
     cell.update(review=clients['review'],cache_review=clients['cache_review'])
     require(canonical(cell['offline_handoff'])==canonical(receipt),'offline receipt drift')
@@ -230,6 +229,8 @@ def run(src,out,version):
             probe(tail,root)
         finally:
             cell['records'].extend(tail['records'][2:])
+        import cold_install
+        cold_install.run(cell,root)
 
 
 def main(args):
