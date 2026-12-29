@@ -131,3 +131,36 @@ class Schedule:
         transfer=Handoff(root,self.volume,private,upstream,peers)
         transfer.promote(self,cell,windows,observations)
         self.handoff=transfer
+
+    def run_pair(self,windows,commands,ids,execute,collect,remove):
+        """Synthetic host only. Caller owns emergency cleanup even if admission fails.
+        execute must retire one full monitored stage. collect reads exited proxies
+        before removal. No unverified client bytes may enter the offline cache.
+        """
+        from contextlib import ExitStack
+        from proxy_lifetime import monitor,release,removed,validate
+        volume,image=self.volume,self.head['image']
+        self.verify(volume,image)
+        windows.verify(self.doc)
+        require(self.cursor==4 and windows.index==0 and len(commands)==len(ids)==len(set(ids))==2
+                and 'pair_attempt' not in volume,'pair order')
+        volume['pair_attempt']=dict(schedule=self.pin,ids=list(ids),status='incomplete')
+        with ExitStack() as stack:
+            peers=[stack.enter_context(monitor(cmd,cid,image))
+                   for cmd,cid in zip(commands,ids,strict=True)]
+            require(len({p['daemon'] for p in peers})==2 and len({p['pid'] for p in peers})==2,
+                    'distinct proxy processes')
+            for i,identity in enumerate(self.doc['bindings']):
+                with windows.phase(self.doc,identity):
+                    execute(identity['stage'],self.argv[identity['stage']][1:])
+                    self.verify(volume,image)
+                    require(self.cursor==5+i,'unretired client')
+            release(windows,self,commands,peers)
+        cell,observations=collect()
+        require(cell['proxy_id']==ids[0] and cell.get('proxy_removed') is False,'premature removal claim')
+        for cmd,p in zip(commands,peers,strict=True):
+            remove(cmd,p['id'])
+            removed(cmd,p)
+            validate(p,self.retired[4][4],self.retired[5][2]['at'])
+        self.seal_outputs(windows.root,dict(cell,proxy_removed=True),windows,observations,*commands,peers)
+        volume['pair_attempt']['status']='sealed'

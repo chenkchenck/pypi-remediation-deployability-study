@@ -75,11 +75,12 @@ def validate(record,first_stage,last_stage):
 
 def release(windows,schedule,commands,peers):
     """Call once from the host after acquisition retirement, while both pidfds are held."""
-    from isolated_transfer import once
+    from isolated_transfer import once,canonical,digest
     schedule.verify(schedule.volume,schedule.head['image'])
     windows.verify(schedule.doc)
     need(schedule.cursor==6 and windows.index==2 and not os.path.lexists(windows.control/'context')
          and len(peers)==2 and len({p['daemon'] for p in peers})==2,'shutdown order')
+    need(not os.path.lexists(windows.control/'shutdown'),'shutdown replay')
     first=schedule.retired[4][4]
     last=schedule.retired[5][2]['at']
     for cmd,p in zip(commands,peers,strict=True):

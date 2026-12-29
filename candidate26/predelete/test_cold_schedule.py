@@ -87,3 +87,47 @@ class Scheduled(unittest.TestCase):
         rec.update(removed=True,container='a'*64)
         retire(s,r,rec)
         with self.assertRaisesRegex(ValueError,'stage history'):start(2)
+
+    def test_pair_routing(self):
+        from contextlib import nullcontext
+        from unittest.mock import Mock
+        for failure in ('same','retirement','exit','premature','residual','seal',None):
+            with self.subTest(failure=failure):
+                volume,image=setup('3.13')
+                s=Schedule(volume,image)
+                def run(name,argv):
+                    if failure=='retirement' and name in ONLINE:return
+                    r,rec=diskprobe.reserve(volume,name,image,schedule=s,script=argv)
+                    rec.update(removed=True,container=f'{s.cursor:064x}')
+                    retire(s,r,rec)
+                for name in ORDER[:4]:run(name,s.argv[name][1:])
+                windows=Mock(index=0)
+                windows.phase.side_effect=lambda doc,identity:nullcontext()
+                ids=['a'*64,'b'*64]
+                commands=[Mock(),Mock()]
+                def watch(cmd,cid,image):
+                    i=ids.index(cid)
+                    return nullcontext(dict(id=cid,daemon=0 if failure=='same' else i,pid=20+i))
+                collect=Mock(return_value=(dict(proxy_id=ids[0],proxy_removed=failure=='premature'),[]))
+                remove=Mock()
+                with patch('proxy_lifetime.monitor',watch),patch('proxy_lifetime.release') as release, \
+                     patch('proxy_lifetime.removed') as removed,patch('proxy_lifetime.validate') as validate, \
+                     patch.object(s,'seal_outputs') as seal:
+                    if failure=='exit':release.side_effect=ValueError('exit')
+                    if failure=='residual':removed.side_effect=ValueError('residual')
+                    if failure=='seal':seal.side_effect=ValueError('seal')
+                    def start():s.run_pair(windows,commands,ids,run,collect,remove)
+                    if failure:
+                        reason={'same':'distinct proxy','retirement':'unretired'}.get(failure,failure)
+                        with self.assertRaisesRegex(ValueError,reason):start()
+                        self.assertEqual(volume['pair_attempt']['status'],'incomplete')
+                        with self.assertRaisesRegex(ValueError,'pair order'):start()
+                        if failure!='seal':seal.assert_not_called()
+                        if failure in ('same','retirement','exit'):collect.assert_not_called()
+                        self.assertIsNone(s.handoff)
+                    else:
+                        start()
+                        self.assertEqual([windows.phase.call_count,remove.call_count,removed.call_count,
+                                          validate.call_count,seal.call_count],[2,2,2,2,1])
+                        self.assertTrue(seal.call_args.args[1]["proxy_removed"])
+                        self.assertEqual(s.cursor,6)

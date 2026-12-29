@@ -39,3 +39,63 @@ class Lifecycle(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'shutdown binding'):wait_shutdown(root,'other')
             (root/'context').touch()
             with self.assertRaisesRegex(ValueError,'shutdown binding'):wait_shutdown(root,pin)
+
+class HostRelease(unittest.TestCase):
+    """Real pidfds and shutdown files, simulated Docker state and schedule clock."""
+    def test_release(self):
+        from types import SimpleNamespace
+        from contextlib import ExitStack
+        from subprocess import Popen
+        from proxy_lifetime import monitor,release,removed
+        from transfer_host import Windows
+        from cold_sidecar import manifest
+        from unittest.mock import Mock
+        def engine(child,cid):
+            def cmd(op,*args):
+                if op=='info':return cid[:32]
+                if op=='ps':return ''
+                self.assertEqual((op,args),('inspect',(cid,)))
+                live=child.poll() is None
+                state=dict(Running=live,Paused=False,Restarting=False,Pid=child.pid if live else 0,
+                           StartedAt='start',FinishedAt='' if live else 'end',Status='running' if live else 'exited',
+                           Error='',ExitCode=child.returncode,OOMKilled=False)
+                return json.dumps([dict(Id=cid,Image='fixture',RestartCount=0,State=state)])
+            return cmd
+        with tempfile.TemporaryDirectory() as tmp, ExitStack() as cleanup:
+            root=Path(tmp)
+            for name in ('requests','responses','control'):
+                (root/'handoff'/name).mkdir(parents=True)
+            cell='c'*32
+            doc=manifest(cell,[dict(target_id='synthetic-'+cell,execution_id=str(i+1)*32,
+                run_id='123',python_version='3.12',stage=stage) for i,stage in enumerate(
+                ('dependency_resolution','dependency_acquisition'))])
+            host=Windows(root,doc)
+            host.index=2
+            schedule=SimpleNamespace(doc=doc,cursor=6,volume={},head={'image':'fixture'},verify=Mock())
+            children,commands,peers=[],[],[]
+            with ExitStack() as stack:
+                for k in ('a','b'):
+                    child=Popen([sys.executable,'-IB','-c',
+                        'import sys,time,pathlib; p=pathlib.Path(sys.argv[1]); end=time.monotonic()+5\n'
+                        'while not p.exists() and time.monotonic()<end: time.sleep(.01)\n'
+                        'sys.exit(0 if p.exists() else 1)',str(host.control/'shutdown')])
+                    cleanup.callback(child.wait)
+                    cleanup.callback(child.kill)
+                    children.append(child)
+                    cid=k*64
+                    commands.append(engine(child,cid))
+                    peers.append(stack.enter_context(monitor(commands[-1],cid,'fixture')))
+                first=time.monotonic_ns()
+                last=time.monotonic_ns()
+                schedule.retired=[None]*4+[(None,None,None,None,first),(None,None,{'at':last})]
+                with self.assertRaisesRegex(ValueError,'shutdown order'):
+                    release(host,schedule,commands,[peers[0]]*2)
+                self.assertFalse((host.control/'shutdown').exists())
+                release(host,schedule,commands,peers)
+                with self.assertRaisesRegex(ValueError,'shutdown replay'):
+                    release(host,schedule,commands,peers)
+                wait_shutdown(host.control,digest(host.raw))
+                for child in children:self.assertEqual(child.wait(timeout=3),0)
+            for cmd,p in zip(commands,peers):
+                removed(cmd,p)
+                validate(p,first,last)
