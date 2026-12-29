@@ -17,6 +17,8 @@ def bindings(root,readonly=False,network="none"):
 
 def check_mounts(info,root,readonly=False,network="none"):
     need(sorted(info['HostConfig']['Binds'])==sorted(bindings(root,readonly,network)),'bind list')
+    from transfer_mounts import target_admission
+    target_admission(root,info)
     runtime_contract(info,root,stage='import_smoke_test' if readonly else 'synthetic_disk',
                      network=network,caches={dest:root/k for k,dest in CACHES.items() if network=="none" or k=="cache"})
 
