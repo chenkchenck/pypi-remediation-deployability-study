@@ -8,7 +8,7 @@ from cold_control import CLIENTS
 from isolated_transfer import ROUTES,digest,canonical,require
 
 
-def trial(image,record,version=None):
+def trial(image,record,version=None,pip=False):
     require(re.fullmatch('sha256:[0-9a-f]{64}',image),'image')
     doc=record['cold_manifest']
     pin=digest(canonical(doc))
@@ -49,6 +49,11 @@ def trial(image,record,version=None):
                 (app/name).write_bytes(payload)
                 (app/name).chmod(0o444)
                 hashes[name]=digest(payload)
+            if pip:
+                payload=Path(__file__).with_name('pip_mailbox.py').read_bytes()
+                (app/'pip_mailbox.py').write_bytes(payload)
+                (app/'pip_mailbox.py').chmod(0o444)
+                hashes['pip_mailbox.py']=digest(payload)
             code=[str(app)+':/app:ro']
             executable='/usr/local/bin/python'
             print(json.dumps(dict(ref=ref,identity=image,version=version,source=hashes)),flush=True)
@@ -92,8 +97,19 @@ def trial(image,record,version=None):
                 print(json.dumps(dict(role=role,id=cid,mounts=info['Mounts'],network=h['NetworkMode'],
                     readonly=h['ReadonlyRootfs'],user=info['Config']['User'],caps=h['CapDrop'])),flush=True)
             docker('start',*ids.values())
+            outputs=[]
+            if pip:
+                from pip_mailbox import target
+                from isolated_transfer import once
+                until=time.monotonic()+12
+                while 'ready' not in docker('logs',ids['private']).splitlines():
+                    require(time.monotonic()<until,'proxy readiness')
+                    time.sleep(.1)
             for i,identity in enumerate(doc['bindings']):
                 with host.phase(doc,identity):
+                    if pip:
+                        outputs.append(target(root,ids,image,i,record))
+                        once(control,'done'+str(i),canonical(identity),host_readonly=True)
                     end=time.monotonic()+14
                     while 'closed-'+str(i) not in docker('logs',ids['private']).splitlines():
                         require(time.monotonic()<end and docker('inspect','-f','{{.State.Running}}',ids['private'])=='true','client stopped')
@@ -102,14 +118,23 @@ def trial(image,record,version=None):
                 require(docker('wait',cid)=='0','worker exit')
                 print(docker('inspect','-f','{{json .State}}',cid))
             observations=[]
+            audit={}
             for line in docker('logs',ids['private']).splitlines():
-                if line.startswith(('closed-','http ')):continue
+                if line.startswith('audit '):
+                    name,b64=json.loads(line[6:])
+                    require(name not in audit,'duplicate audit')
+                    audit[name]=base64.b64decode(b64,validate=True)
+                    continue
+                if line.startswith(('closed-','http ','ready')):continue
                 ctx,key,peer,sha=json.loads(line)
                 expected,body=pairs[ROUTES[len(observations)][0]]
                 require(peer==expected and sha==digest(body),'private capture')
                 observations.append((ctx,key,peer,body))
                 print(line)
             receipt=host.finish(doc,observations)
+            if pip:
+                from pip_mailbox import review
+                review(doc,host.history,audit,outputs)
             for directory in (q,p):
                 for f in sorted(directory.iterdir()):
                     require(os.access(f,os.R_OK) and not os.access(f,os.W_OK) and not f.stat().st_mode&7,'archive access')
@@ -117,7 +142,7 @@ def trial(image,record,version=None):
             print(json.dumps(dict(receipt=receipt)))
         finally:
             errors=[]
-            for cid in ids.values():
+            for cid in reversed(list(ids.values())):
                 try:
                     print(docker('logs',cid))
                 except Exception as exc:errors.append(str(exc))
@@ -137,4 +162,4 @@ if __name__=='__main__':
         version=image
         image=docker('image','inspect','-f','{{.Id}}',IMAGES[version])
     with zipfile.ZipFile(path) as z:
-        trial(image,json.loads(z.read('cold-probe/'+(version or '3.13')+'.json')),version)
+        trial(image,json.loads(z.read('cold-probe/'+(version or '3.13')+'.json')),version,sys.argv[3:]==['--pip'])

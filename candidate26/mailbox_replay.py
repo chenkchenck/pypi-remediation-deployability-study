@@ -31,6 +31,10 @@ if role=='upstream':
         return get
     cold.restricted_transport=fixture
     t.serve_cell(incoming,out,control,pin)
+elif role=='private' and Path('/app/pip_mailbox.py').exists():
+    require(not Path('/fixture').exists(),'fixture exposure')
+    from pip_mailbox import proxy
+    proxy(doc,control)
 elif role=='private' and Path('/app/mailbox_http.py').is_file():
     require(not Path('/fixture').exists(),'fixture exposure')
     from mailbox_http import run
