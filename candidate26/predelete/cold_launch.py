@@ -84,25 +84,44 @@ else: raise RuntimeError('missing listener')
 """
 
 
+@contextmanager
+def network_window(volume,pid):
+    require('private_network' not in volume,'reused network evidence')
+    trace=volume['private_network']=dict(status='incomplete',production_eligible=False)
+    trace['initial']=closed.boundary(pid)
+    try:
+        yield trace
+    finally:
+        trace['final']=closed.boundary(pid)
+        require(trace['initial']==trace['final'],'final namespace drift')
+    require(trace.get('removed') is True and trace.get('before')==trace.get('after')==trace['initial'],
+            'missing bridge closure')
+    trace['status']='synthetic-closed'
+
+
 def exercise(root,volume,image,child,expected,barrier,env,anchor,retained,private_pid,upstream,blobs):
     require(digest(cold_source.canonical(cold_source.manifest(blobs)))==cold_source.PIN,'source pin')
     ids,actual=preflight(trial.cmd,upstream,volume,root,image)
     require(actual==sorted(env),'inherited environment')
     @contextmanager
     def launch(schedule,owners):
-        trace=volume['private_network']=dict(before=closed.boundary(private_pid))
+        trace['before']=closed.boundary(private_pid)
+        require(trace['before']==trace['initial'],'prefix namespace drift')
         src,windows=cold_source.prepare(root,schedule,blobs)
         windows.verify(schedule.doc)
-        with bridge(trial.cmd,ids[0],schedule.head['cell'],trace) as nid:
-            try:
-                cold_source.verify_tree(src,cold_source.PIN)
-                link=create_private(trial.cmd,ids[0],owners,root,src,windows,schedule,nid,actual)
-                cold_upstream.start(upstream,ids[1],owners,root,src,windows,schedule,actual)
-                cold_source.verify_tree(src,cold_source.PIN)
-                yield link
-                cold_source.verify_tree(src,cold_source.PIN)
-            finally:
-                if not owners.closed:owners.cleanup()
-        trace['after']=closed.boundary(private_pid)
-        require(trace['before']==trace['after'],'namespace drift')
-    run(root,volume,image,child,expected,barrier,env,anchor,retained,launch)
+        try:
+            with bridge(trial.cmd,ids[0],schedule.head['cell'],trace) as nid:
+                try:
+                    cold_source.verify_tree(src,cold_source.PIN)
+                    link=create_private(trial.cmd,ids[0],owners,root,src,windows,schedule,nid,actual)
+                    cold_upstream.start(upstream,ids[1],owners,root,src,windows,schedule,actual)
+                    cold_source.verify_tree(src,cold_source.PIN)
+                    yield link
+                    cold_source.verify_tree(src,cold_source.PIN)
+                finally:
+                    if not owners.closed:owners.cleanup()
+        finally:
+            trace['after']=closed.boundary(private_pid)
+            require(trace['before']==trace['after'],'namespace drift')
+    with network_window(volume,private_pid) as trace:
+        run(root,volume,image,child,expected,barrier,env,anchor,retained,launch)

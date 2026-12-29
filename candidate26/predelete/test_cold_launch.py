@@ -70,3 +70,64 @@ class Launch(unittest.TestCase):
             self.assertEqual(p.log[0]['id'],fixture.pid)
             self.assertEqual(any(x[0]=='start' for x in e.ops),not corrupt)
             self.assertIn(PROGRAM,next(x for x in e.ops if x[0]=='create'))
+
+    def test_cell_network_failure_evidence(self):
+        from cold_launch import network_window
+        for case in ('normal','prefix','cancel','cleanup','lost','changed','unremoved'):
+            with self.subTest(case=case):
+                volume={}
+                facts={'net':'private'}
+                final={'net':'other'} if case=='changed' else facts
+                if case=='lost':final=ProcessLookupError('gone')
+                def exercise():
+                    with network_window(volume,123) as trace:
+                        if case=='prefix':raise TimeoutError('prefix')
+                        trace.update(before=facts,after=facts,removed=case!='unremoved')
+                        if case=='cancel':raise KeyboardInterrupt('cancel')
+                        if case=='cleanup':raise RuntimeError('cleanup')
+                with patch('closed.boundary',side_effect=[facts,final]) as observe:
+                    if case=='normal':exercise()
+                    else:
+                        cls,reason={'prefix':(TimeoutError,'prefix'),'cancel':(KeyboardInterrupt,'cancel'),
+                            'cleanup':(RuntimeError,'cleanup'),'lost':(ProcessLookupError,'gone'),
+                            'changed':(ValueError,'final namespace drift'),
+                            'unremoved':(ValueError,'missing bridge closure')}[case]
+                        with self.assertRaisesRegex(cls,reason):exercise()
+                    self.assertEqual(observe.call_count,2)
+                trace=volume['private_network']
+                self.assertEqual(trace['status'],'synthetic-closed' if case=='normal' else 'incomplete')
+                self.assertEqual('final' in trace,case!='lost')
+                with self.assertRaisesRegex(ValueError,'reused network evidence'):exercise()
+
+    def test_launcher_unwinds_before_outer_check(self):
+        import cold_launch as c
+        from types import SimpleNamespace
+        for fail in ('start','cancel','residual','none'):
+            with self.subTest(fail=fail):
+                e=Engine('a')
+                v={}
+                owners=Peers(v)
+                schedule=SimpleNamespace(head={'cell':e.id},doc={})
+                windows=SimpleNamespace(verify=lambda doc:None)
+                observations=[]
+                def boundary(pid):
+                    observations.append((owners.closed,any(a[:2]==('network','rm') for a in e.ops)))
+                    return dict(net='private')
+                def run(*args):
+                    with args[-1](schedule,owners):
+                        if fail=='cancel':raise KeyboardInterrupt('cancel')
+                        if fail=='residual':e.net['Containers']['foreign']={}
+                def invoke():c.exercise(None,v,None,None,None,None,[],None,{},1,None,{})
+                with patch.object(c.trial,'cmd',e),patch.object(c,'preflight',return_value=([e.id,'b'*32],[])), \
+                     patch.object(c.cold_source,'manifest',return_value={}), \
+                     patch.object(c.cold_source,'PIN',c.digest(c.cold_source.canonical({}))), \
+                     patch.object(c.cold_source,'prepare',return_value=(None,windows)), \
+                     patch.object(c.cold_source,'verify_tree'),patch.object(c,'create_private'), \
+                     patch.object(c.cold_upstream,'start',side_effect=RuntimeError('start') if fail=='start' else None), \
+                     patch.object(c.closed,'boundary',side_effect=boundary),patch.object(c,'run',side_effect=run):
+                    if fail=='none':invoke()
+                    else:
+                        with self.assertRaisesRegex(dict(cancel=KeyboardInterrupt,start=RuntimeError,residual=ValueError)[fail],fail):
+                            invoke()
+                self.assertEqual(observations,[(False,False)]*2+[(True,fail!='residual')]*2)
+                self.assertEqual(v['private_network']['status'],'synthetic-closed' if fail=='none' else 'incomplete')
