@@ -106,6 +106,22 @@ def export(records,cases,volume,identity,read,names,driver):
         closure['cold_network']=review(volume,{k:json.loads(v,object_pairs_hook=unique)
                                                for k,v in records.items()},identity['image'])
         need(volume['network_review']==closure['cold_network'],'network review drift')
+        from cold_collect import observations
+        from cold_destinations import check_peers,mappings
+        transfer=read('cold-before-removal.json')
+        audit=json.loads(transfer,object_pairs_hook=unique)
+        upstream=volume['upstream']
+        hosts=mappings(upstream['resolved'])
+        need(audit['cell_id']==volume['execution_id'] and audit['proxy_id']==volume['pair_attempt']['ids'][0]
+             and audit['network_id']==closure['cold_network']['network_id']
+             and [r['execution_id'] for r in audit['records']]==[volume['records'][i]['execution_id'] for i in (4,5)],
+             'archived transfer identity')
+        need(hosts==upstream['hosts'] and all(upstream[k]['hosts']==hosts and upstream[k]['dns']==['127.0.0.1']
+             and upstream[k]['id']==volume['pair_attempt']['ids'][1]
+             and upstream[k]['engine']==volume['daemon_facts'][1]['engine']
+             and upstream[k]['image']==identity['image'] for k in ('created','live')),'archived resolver')
+        check_peers(upstream['resolved'],observations(audit))
+        closure['files']['cold-before-removal.json']=sha256(transfer).hexdigest()
     cell=volume['execution_id']
     seen={cell}
     result=[]

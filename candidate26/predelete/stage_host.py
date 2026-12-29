@@ -39,7 +39,10 @@ sys.path[:0]=[str(root),str(root/'host/candidate26')]
 import trial,cold_launch,cold_source,private_network_review,diskprobe
 from cold_schedule import Schedule,CONFIG
 blobs=cold_source.build()
-cases=trial.cold_inputs('--cold-nine',lambda:None,blobs)
+class Stub:
+    def __call__(self,*args):raise AssertionError('no daemon')
+    def resolve_public(self):raise AssertionError('no DNS')
+cases=trial.cold_inputs('--cold-nine',Stub(),blobs)
 trial.anchor_program()
 for v,image in CONFIG.items():
     os.environ['FIXTURE_PYTHON']=v

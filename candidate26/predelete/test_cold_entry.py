@@ -22,6 +22,7 @@ class Entry(unittest.TestCase):
         for mode,endpoint,blobs,why in [
             ('--closed-nine',cmd,self.blobs,'unexpected cold inputs'),
             ('--cold-nine',None,self.blobs,'missing isolated upstream'),
+            ('--cold-nine',lambda:None,self.blobs,'missing isolated upstream'),
             ('--cold-nine',trial.cmd,self.blobs,'missing isolated upstream'),
             ('--cold-nine',cmd,dict(self.blobs,**{'cold_sidecar.py':b''}),'cold source drift')]:
             with self.subTest(why=why),self.assertRaisesRegex(ValueError,why):

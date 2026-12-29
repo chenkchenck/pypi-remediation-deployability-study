@@ -46,6 +46,7 @@ predelete/cleanup_gate.py
 predelete/closed.py
 predelete/cold_cell.py
 predelete/cold_collect.py
+predelete/cold_destinations.py
 predelete/cold_host.py
 predelete/cold_launch.py
 predelete/cold_link.py

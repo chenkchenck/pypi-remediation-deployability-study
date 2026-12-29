@@ -66,6 +66,8 @@ def collect(link,save):
     save('cold-before-removal.json',cell)
     assess(cell)
     result=observations(cell)
+    from cold_destinations import check_peers
+    check_peers(link.schedule.volume['upstream']['resolved'],result)
     link.windows.finish(link.schedule.doc,result)
     require(before==cold_cache.inventory(cache),'collector cache drift')
     return cell,result

@@ -10,6 +10,8 @@ from transfer_mounts import contract
 from test_cold_launch import Engine
 
 class Worker(Engine):
+    def resolve_public(self):
+        return {'pypi.org':['151.101.0.223'],'files.pythonhosted.org':['151.101.1.63']}
     def __init__(self,root):
         super().__init__('b')
         self.root=root
@@ -34,7 +36,8 @@ class Worker(Engine):
             Path=self.argv[-5],Args=self.argv[-4:],RestartCount=0,
             State=dict(Status='running' if live else 'created',Running=live,Paused=False,Restarting=False,
                        Error='',StartedAt='t'),
-            HostConfig=dict(NetworkMode='bridge',ReadonlyRootfs=True,Privileged=False,CapDrop=['ALL'],
+            HostConfig=dict(Dns=[a[6:] for a in self.argv if a.startswith('--dns=')],
+                ExtraHosts=[a[11:] for a in self.argv if a.startswith('--add-host=')],NetworkMode='bridge',ReadonlyRootfs=True,Privileged=False,CapDrop=['ALL'],
                 SecurityOpt=['no-new-privileges'],Memory=268435456,MemorySwap=268435456,PidsLimit=32,
                 NanoCpus=1000000000,IpcMode='none',RestartPolicy=dict(Name='no'),
                 Binds=[a[9:] for a in self.argv if a.startswith('--volume=')]),
@@ -82,3 +85,38 @@ class Upstream(unittest.TestCase):
         self.worker.change=lambda r:r['NetworkSettings']['Networks']['bridge'].update(EndpointID='other')
         with self.assertRaisesRegex(ValueError,'upstream endpoint'):self.launch()
         self.assertEqual(len(self.owners.log),2)
+
+    def test_missing_resolver(self):
+        self.worker.resolve_public=None
+        with self.assertRaisesRegex(ValueError,'independent upstream resolver'):self.launch()
+        self.assertFalse(hasattr(self.worker,'argv'))
+
+    def test_mixed_nonpublic(self):
+        addr=self.worker.resolve_public()
+        addr['pypi.org'].append('192.168.1.1')
+        self.worker.resolve_public=lambda:addr
+        with self.assertRaisesRegex(ValueError,'nonpublic upstream'):self.launch()
+        self.assertFalse(hasattr(self.worker,'argv'))
+
+    def test_extra_dns(self):
+        self.worker.change=lambda r:r['HostConfig']['Dns'].append('8.8.8.8')
+        with self.assertRaisesRegex(ValueError,'pinned resolver'):self.launch()
+        self.assertFalse(self.worker.started)
+
+    def test_host_override(self):
+        self.worker.change=lambda r:r['HostConfig']['ExtraHosts'].append('pypi.org:127.0.0.1')
+        with self.assertRaisesRegex(ValueError,'pinned resolver'):self.launch()
+        self.assertFalse(self.worker.started)
+
+    def test_peer_drift(self):
+        from cold_destinations import check_peers,ROUTES
+        from urllib.parse import urlsplit
+        addr=self.worker.resolve_public()
+        obs=[]
+        for url,_ in ROUTES:
+            ips=addr[urlsplit(url).hostname]
+            obs.append((None,None,dict(url=url,addresses=ips,selected=ips[0],tls='TLSv1.3',cert_sha256='a'*64),None))
+        check_peers(addr,obs)
+        with self.assertRaisesRegex(ValueError,'upstream coverage'):check_peers(addr,obs[:-1])
+        obs[-1][2].update(selected='151.101.2.63',addresses=['151.101.2.63'])
+        with self.assertRaisesRegex(ValueError,'upstream peer drift'):check_peers(addr,obs)
