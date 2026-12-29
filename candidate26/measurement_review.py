@@ -71,7 +71,27 @@ def combine(cell, result, source_hash, *, proxy):
                 measurement_validity='invalid' if issues else 'INCONCLUSIVE', statistical_endpoint=None)
 
 
+def verify_batch(cells):
+    """Require one baseline and distinct host witnesses across the whole export."""
+    require(bool(cells), 'empty batch')
+    seen = set()
+    baseline = None
+    for cell in cells.values():
+        identity = tuple(cell[k] for k in ('commit','run_id','attempt','fingerprint'))
+        if baseline is None:
+            baseline = identity
+        require(all(type(x) is str and x.strip() for x in identity)
+                and identity == baseline, 'batch baseline')
+        for row in cell['records']:
+            for field in ('container','anchor','parent','execution_id'):
+                token = row[field]
+                require(type(token) is str and token.strip() and token not in seen,
+                        'host identity reuse or missing value')
+                seen.add(token)
+
+
 def evaluate(cells, source, table, *, proxy):
+    verify_batch(cells)
     field = 'pipeline' if proxy else 'result'
     records = {k:c[field] for k,c in cells.items()}
     report = review(source,table,records)
