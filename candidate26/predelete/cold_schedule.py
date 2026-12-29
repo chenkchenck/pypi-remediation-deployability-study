@@ -1,0 +1,85 @@
+"""One host-generated synthetic schedule. Never load executable commands from evidence."""
+import os,re,uuid
+from cold_sidecar import manifest,client_command
+from cold_prefix import commands
+from offline_plan import IMAGES,STAGES
+from request_window import canonical,require
+from index_evidence import digest
+from runtime26 import fingerprint
+from offline_probe import command as byte_check
+
+CONFIG={'3.11': 'sha256:9d7e0f964ba1348eed5805424131844dd261277ec623f70cf9adbebcf3e08cac', '3.12': 'sha256:d497f3e5689c500c07dd6c13dee73cd21ed4da604e09ecd99059843c09ab8cd6', '3.13': 'sha256:1027b00b5e347f838a953a6788820eaa24d51a61a13570020011bb85b86ae598'}
+ONLINE=['dependency_resolution','dependency_acquisition']
+ORDER=STAGES[:4]+ONLINE+['offline_byte_probe']+STAGES[4:]
+
+
+def binding(volume,image):
+    version=os.environ['FIXTURE_PYTHON']
+    cell=volume['execution_id']
+    run=os.environ['GITHUB_RUN_ID']
+    commit=os.environ['GITHUB_SHA']
+    require(re.fullmatch('[a-f0-9]{32}',cell) and volume['volume_guard']['binding']['execution']==cell
+            and volume['key']==['synthetic-private',image,'linux/amd64']
+            and volume['fingerprint']==fingerprint and CONFIG[version]==image,'volume identity')
+    require(re.fullmatch('[1-9][0-9]*',run) and re.fullmatch('[a-f0-9]{40}',commit)
+            and os.environ['GITHUB_RUN_ATTEMPT']=='1','run identity')
+    return dict(cell=cell,python_version=version,image=image,manifest=IMAGES[version],run_id=run,commit=commit,
+                attempt='1',resource_sha256=fingerprint,synthetic=True,production_eligible=False)
+
+
+class Schedule:
+    def __init__(self,volume,image):
+        require(not volume['records'] and 'cold_schedule_sha256' not in volume,'used volume')
+        self.volume=volume
+        self.head=h=binding(volume,image)
+        v=h['python_version']
+        ref=h['manifest']
+        self.ids={name:uuid.uuid4().hex for name in ORDER}
+        require(len(set(self.ids.values())|{h['cell']})==len(ORDER)+1,'execution collision')
+        self.doc=manifest(h['cell'],[dict(execution_id=self.ids[name],stage=name,python_version=v,
+            run_id=h['run_id'],target_id='synthetic-'+h['cell']) for name in ONLINE])
+        self.argv=commands(v)
+        for ident in self.doc['bindings']:
+            row=dict(ident,synthetic=True,production_eligible=False,admission_probe=True,
+                     attempt='1',image=ref,proxy_ip='172.30.0.2',cold_manifest=self.doc)
+            self.argv[ident['stage']]=client_command(row)
+        self.argv['offline_byte_probe']=byte_check(ref)
+        self.argv.update(commands(v,tail=True))
+        require(list(self.argv)==ORDER and all(a[0]==ref for a in self.argv.values()),'schedule')
+        self.pin=volume['cold_schedule_sha256']=self.sha()
+        self.cursor=0
+        self.retired=[]
+
+    def sha(self):
+        return digest(canonical([self.head,self.doc,[(k,self.ids[k],self.argv[k]) for k in ORDER]]))
+
+    def verify(self,volume,image):
+        require(volume is self.volume and self.head==binding(volume,image)
+                and volume['cold_schedule_sha256']==self.pin==self.sha(),'schedule drift')
+        rows=volume['records']
+        require(len(rows)==self.cursor==len(self.retired) and [r['container'] for r in rows]==[x[0] for x in self.retired] and all(r['stage']==stage and r['execution_id']==self.ids[stage]
+                and r['removed'] is True and re.fullmatch('[0-9a-f]{64}',r['container'])
+                for r,stage in zip(rows,ORDER)) and len({r['container'] for r in rows})==len(rows),'stage history')
+
+    def take(self,volume,image,name,script):
+        self.verify(volume,image)
+        require(self.cursor<len(ORDER) and ORDER[self.cursor]==name and
+                script==self.argv[name][1:],'stage command')
+        self.cursor+=1
+        return self.ids[name]
+
+    def retire(self,row):
+        """Only after trial returned, its finally block saved the row and both groups closed."""
+        require(self.cursor==len(self.retired)+1,'retirement order')
+        name=ORDER[self.cursor-1]
+        rec=self.volume['records'][-1]
+        expected=dict(stage=name,execution_id=self.ids[name],joined_cell=self.head['cell'],
+                      target_id='synthetic-'+self.head['cell'],commit=self.head['commit'],
+                      run_id=self.head['run_id'],attempt='1',python_version=self.head['python_version'],
+                      image=self.head['image'],resource_sha256=fingerprint)
+        require(all(row[k]==v for k,v in expected.items()) and row['id']==rec['container']
+                and row['removed'] is rec['removed'] is row['group_removed'] is True
+                and row['anchor_final']==row['anchor_before'] and row['anchor_before']
+                and all(row.get(k) for k in ('closed','inner_closed','disk_after','journal','verdict')),
+                'incomplete retirement')
+        self.retired.append((rec['container'],digest(canonical(row))))

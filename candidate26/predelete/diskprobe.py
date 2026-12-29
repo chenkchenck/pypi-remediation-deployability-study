@@ -126,13 +126,14 @@ def attest(info,image,script):
     return [path,*info['Args']]
 
 
-def reserve(volume,name,image):
+def reserve(volume,name,image,*,schedule=None,script=None):
     cell=volume['execution_id']
     need(re.fullmatch('[0-9a-f]{32}',cell) and volume['volume_guard']['binding']['execution']==cell,'cell identity')
     need(volume['key']==['synthetic-private',image,'linux/amd64'] and volume['fingerprint']==fingerprint,'configuration')
     version=os.environ['FIXTURE_PYTHON']
     need(version in ('3.11','3.12','3.13'),'version')
-    uid=uuid.uuid4().hex
+    need(('cold_schedule_sha256' in volume)==(schedule is not None),'schedule required')
+    uid=uuid.uuid4().hex if schedule is None else schedule.take(volume,image,name,script)
     need(uid!=cell and all(rec['execution_id']!=uid and rec['stage']!=name and rec['removed'] is True
                            for rec in volume['records']),'stage reuse')
     row=dict(stage=name,execution_id=uid,joined_cell=cell,target_id='synthetic-'+cell,
