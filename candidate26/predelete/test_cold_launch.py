@@ -102,7 +102,7 @@ class Launch(unittest.TestCase):
     def test_launcher_unwinds_before_outer_check(self):
         import cold_launch as c
         from types import SimpleNamespace
-        for fail in ('start','cancel','residual','none'):
+        for fail in ('start','cancel','residual','review','none'):
             with self.subTest(fail=fail):
                 e=Engine('a')
                 v={}
@@ -124,10 +124,14 @@ class Launch(unittest.TestCase):
                      patch.object(c.cold_source,'prepare',return_value=(None,windows)), \
                      patch.object(c.cold_source,'verify_tree'),patch.object(c,'create_private'), \
                      patch.object(c.cold_upstream,'start',side_effect=RuntimeError('start') if fail=='start' else None), \
-                     patch.object(c.closed,'boundary',side_effect=boundary),patch.object(c,'run',side_effect=run):
+                     patch.object(c.closed,'boundary',side_effect=boundary),patch.object(c,'run',side_effect=run), \
+                     patch('private_network_review.review',return_value={'scope':'synthetic'},
+                           side_effect=ValueError('review') if fail=='review' else None) as check:
                     if fail=='none':invoke()
                     else:
-                        with self.assertRaisesRegex(dict(cancel=KeyboardInterrupt,start=RuntimeError,residual=ValueError)[fail],fail):
+                        with self.assertRaisesRegex(dict(cancel=KeyboardInterrupt,start=RuntimeError,residual=ValueError,review=ValueError)[fail],fail):
                             invoke()
                 self.assertEqual(observations,[(False,False)]*2+[(True,fail!='residual')]*2)
-                self.assertEqual(v['private_network']['status'],'synthetic-closed' if fail=='none' else 'incomplete')
+                self.assertEqual(check.call_count,int(fail in ('none','review')))
+                self.assertEqual(v['network_review'],{'scope':'synthetic'} if fail=='none' else None)
+                self.assertEqual(v['private_network']['status'],'synthetic-closed' if fail in ('none','review') else 'incomplete')

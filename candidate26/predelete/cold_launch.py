@@ -123,5 +123,10 @@ def exercise(root,volume,image,child,expected,barrier,env,anchor,retained,privat
         finally:
             trace['after']=closed.boundary(private_pid)
             require(trace['before']==trace['after'],'namespace drift')
+    from private_network_review import review
+    require('network_review' not in volume,'reused network review')
+    volume['network_review']=None
     with network_window(volume,private_pid) as trace:
         run(root,volume,image,child,expected,barrier,env,anchor,retained,launch)
+    volume['network_review']=review(volume,{k:json.loads(v,object_pairs_hook=unique)
+                                            for k,v in retained.items()},image)

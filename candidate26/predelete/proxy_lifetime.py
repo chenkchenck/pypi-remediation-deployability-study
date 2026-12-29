@@ -61,12 +61,17 @@ def removed(cmd,record):
 
 
 def validate(record,first_stage,last_stage):
+    validate_interval(record,first_stage,last_stage,
+                      Path('/proc/sys/kernel/random/boot_id').read_text().strip(),time.monotonic_ns())
+
+
+def validate_interval(record,first_stage,last_stage,boot,deadline):
     state=record['state']
-    need(record['boot']==Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+    need(record['boot']==boot
          and record['birth']>0 and record['pid']>1 and record['ppid']>0
          and record['poll_events']&select.POLLIN
          and record['at']<record['confirmed']<first_stage<last_stage<record['last_live']<record['exit_seen']
-         <record['checked']<record['absent']<time.monotonic_ns(),'proxy lifecycle')
+         <record['checked']<record['absent']<deadline,'proxy lifecycle')
     need(state['StartedAt']==record['started'] and state['Status']=='exited'
          and state['Pid']==0 and state['Running'] is False and not state['Error']
          and state['OOMKilled'] is False and state['ExitCode']==0 and state['FinishedAt'],

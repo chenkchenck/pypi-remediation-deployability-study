@@ -99,6 +99,13 @@ def export(records,cases,volume,identity,read,names,driver):
     need(host['status']=='synthetic_private_only' and host['docker'].split()[:2]==[driver,'2']
          and len(host['docker'].split())==3,'private cgroup backend')
     closure=lifecycle([json.loads(records[k]) for k in cases],names,read,driver)
+    if 'offline_byte_probe' in cases or any(k in volume for k in
+            ('cold_cell','cold_schedule_sha256','private_network','cold_seal')):
+        from private_network_review import review
+        from request_window import unique
+        closure['cold_network']=review(volume,{k:json.loads(v,object_pairs_hook=unique)
+                                               for k,v in records.items()},identity['image'])
+        need(volume['network_review']==closure['cold_network'],'network review drift')
     cell=volume['execution_id']
     seen={cell}
     result=[]
