@@ -80,6 +80,12 @@ class Handoff:
         need(self.pin is None and 'seal_attempt' not in self.volume and schedule.volume is self.volume,
              'seal already attempted')
         self.volume['seal_attempt']=time.monotonic_ns()
+        from proxy_lifetime import validate
+        from isolated_transfer import read as transfer_read
+        for peer in self.peers:
+            validate(peer,schedule.retired[4][4],schedule.retired[5][2]['at'])
+        need(transfer_read(windows.control,'shutdown',4096)==canonical(dict(
+            manifest=digest(windows.raw),action='stop')),'missing host shutdown')
         private,upstream=self.peers
         need(private['id']==cell['proxy_id'] and windows.root==self.root and
              all(p['image']==schedule.head['image'] and p['at']<schedule.retired[4][2]['at']

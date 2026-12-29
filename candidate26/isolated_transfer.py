@@ -206,3 +206,40 @@ def check_complete(requests,replies,doc,objects):
     final=canonical(dict(manifest=pin,receipts=receipts))
     require(read(replies,'complete',4096)==final,'completion')
     return digest(final)
+
+
+def wait_shutdown(control,pin):
+    """A supervised proxy stays available until both client cgroups have closed."""
+    deadline=time.monotonic()+400
+    while not os.path.lexists(control/'shutdown'):
+        if time.monotonic()>=deadline:raise TimeoutError('proxy shutdown')
+        time.sleep(.05)
+    require(not os.path.lexists(control/'context') and digest(read(control,'control.json',4096))==pin
+            and read(control,'shutdown',4096)==canonical(dict(manifest=pin,action='stop')),
+            'proxy shutdown binding')
+
+
+def supervised_upstream(requests,replies,control,pin):
+    require(not os.path.lexists(control/'shutdown'),'stale shutdown')
+    serve_cell(requests,replies,control,pin)
+    wait_shutdown(control,pin)
+
+
+def supervised_private(control,pin):
+    """For the private synthetic bridge only. Run in the verified private overlay."""
+    from pathlib import Path
+    from stage2_framework.layer_b_proxy import start_layer_b_proxy
+    require(control==Path('/transfer/control') and digest(read(control,'control.json',4096))==pin
+            and not os.path.lexists(control/'shutdown'),'private control')
+    server,thread,port=start_layer_b_proxy(Path('/cache'),Path('/audit/log'),
+        host='172.30.0.2',port=18080,context_file=control/'context')
+    try:
+        require(port==18080 and thread.is_alive(),'private startup')
+        print('ready',flush=True)
+        wait_shutdown(control,pin)
+        require(thread.is_alive(),'proxy stopped early')
+    finally:
+        if thread.is_alive():server.shutdown()
+        server.server_close()
+        thread.join(5)
+        require(not thread.is_alive(),'proxy residual')

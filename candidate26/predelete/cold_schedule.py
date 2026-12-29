@@ -99,7 +99,7 @@ class Schedule:
         if name=='offline_byte_probe':
             from offline_probe import validate
             validate(row['stdout'],self.head['python_version'])
-        self.retired.append((rec['container'],digest(payload),closed,row.get('cold_output_sha256')))
+        self.retired.append((rec['container'],digest(payload),closed,row.get('cold_output_sha256'),row['outer_before']['at']))
         return closed
 
     def capture_outputs(self,root,row):

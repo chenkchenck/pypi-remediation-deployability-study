@@ -16,7 +16,7 @@ def setup(v):
 
 
 def retire(s,r,rec):
-    row=dict(r,id=rec['container'],removed=True,group_removed=True,anchor_final='fixture',
+    row=dict(r,outer_before={'at':1},id=rec['container'],removed=True,group_removed=True,anchor_final='fixture',
                   anchor_before='fixture',closed='fixture',inner_closed='fixture',disk_after='fixture',
                   journal='fixture',verdict='fixture')
     if r['stage'] in ONLINE:
