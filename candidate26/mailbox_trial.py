@@ -105,15 +105,30 @@ def trial(image,record,version=None,pip=False):
                 while 'ready' not in docker('logs',ids['private']).splitlines():
                     require(time.monotonic()<until,'proxy readiness')
                     time.sleep(.1)
-            for i,identity in enumerate(doc['bindings']):
-                with host.phase(doc,identity):
-                    if pip:
-                        outputs.append(target(root,ids,image,i,record))
-                        once(control,'done'+str(i),canonical(identity),host_readonly=True)
-                    end=time.monotonic()+14
-                    while 'closed-'+str(i) not in docker('logs',ids['private']).splitlines():
-                        require(time.monotonic()<end and docker('inspect','-f','{{.State.Running}}',ids['private'])=='true','client stopped')
-                        time.sleep(.1)
+            from contextlib import ExitStack
+            peers={}
+            spans=[]
+            with ExitStack() as stack:
+                if pip:
+                    sys.path.insert(0,str(Path(__file__).resolve().parent/'predelete'))
+                    from proxy_lifetime import monitor,confirm_live,removed,validate
+                    for role in ('private','upstream'):
+                        peers[role]=stack.enter_context(monitor(docker,ids[role],image))
+                for i,identity in enumerate(doc['bindings']):
+                    begin=time.monotonic_ns()
+                    with host.phase(doc,identity):
+                        if pip:
+                            outputs.append(target(root,ids,image,i,record))
+                            once(control,'done'+str(i),canonical(identity),host_readonly=True)
+                        end=time.monotonic()+14
+                        while 'closed-'+str(i) not in docker('logs',ids['private']).splitlines():
+                            require(time.monotonic()<end and docker('inspect','-f','{{.State.Running}}',ids['private'])=='true','client stopped')
+                            time.sleep(.1)
+                    spans.append(dict(start=begin,end=time.monotonic_ns(),identity=identity))
+                if pip:
+                    for peer in peers.values():confirm_live(docker,peer)
+                    require(host.index==2 and not os.path.lexists(control/'context'),'active phase')
+                    once(control,'shutdown',canonical(dict(manifest=pin,action='stop')),host_readonly=True)
             for cid in ids.values():
                 require(docker('wait',cid)=='0','worker exit')
                 print(docker('inspect','-f','{{json .State}}',cid))
@@ -150,6 +165,12 @@ def trial(image,record,version=None,pip=False):
                 except Exception as exc:errors.append(str(exc))
             require(not errors and not set(ids.values()).intersection(docker('ps','-aq','--no-trunc').splitlines()),'cleanup')
             print(json.dumps(dict(removed=list(ids.values()))))
+        if pip:
+            for peer in peers.values():
+                removed(docker,peer)
+                validate(peer,spans[0]['start'],spans[-1]['end'])
+            print('lifetime '+json.dumps(dict(peers=peers,spans=spans,transfer=receipt,
+                mode='single-daemon-synthetic',production_eligible=False)),flush=True)
 
 
 if __name__=='__main__':

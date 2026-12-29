@@ -16,6 +16,7 @@ def proxy(doc,control):
             while not (control/('done'+str(i))).exists():
                 require(time.monotonic()<end,'host finish timeout')
                 time.sleep(.05)
+            require((control/('done'+str(i))).read_bytes()==canonical(identity),'completion identity')
             ctx=snapshot(path)[0]
             require(all(ctx[k]==v for k,v in identity.items()),'phase drift')
             events=(base/'executions'/(identity['execution_id']+'.jsonl')).read_text().splitlines()
@@ -30,6 +31,9 @@ def proxy(doc,control):
                     if f.is_file() and 'cache' not in f.relative_to(base).parts:
                         print('audit '+json.dumps([str(f.relative_to(base)),base64.b64encode(f.read_bytes()).decode()]),flush=True)
             print('closed-'+str(i),flush=True)
+        from isolated_transfer import wait_shutdown,digest
+        wait_shutdown(control,digest(canonical(doc)))
+        require(thread.is_alive(),'proxy ended before shutdown')
     finally:
         server.shutdown()
         server.server_close()
