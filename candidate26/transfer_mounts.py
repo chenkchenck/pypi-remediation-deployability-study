@@ -62,3 +62,22 @@ def target_admission(root,info):
         path=Path(re.sub(r'\\([0-7]{3})',lambda m:chr(int(m[1],8)),line.split()[4]))
         require(root not in path.parents,'nested mount')
     check(root,'target',info)
+
+
+def provision(root,uid_map):
+    """Fresh, host-owned cell. Grant only the two peers' uid access to mailbox contents."""
+    import os,subprocess
+    require(root.is_absolute() and root.resolve(strict=True)==root and root.stat().st_uid==os.getuid()
+            and not root.stat().st_mode & 0o022,'host-owned cell')
+    base=root/'handoff'
+    mapped,=[start+65534-first for first,start,count in uid_map if first<=65534<first+count]
+    require(0<mapped<4294967295 and mapped!=os.getuid(),"peer mapping")
+    base.mkdir(mode=0o700)
+    for name in ('requests','responses','control'):
+        path=base/name
+        path.mkdir(mode=0o700)
+        if name=='control':
+            path.chmod(0o755)
+        else:
+            subprocess.run(['setfacl','-m',f'u:{mapped}:rwx',str(path)],check=True)
+    return layout(root)
