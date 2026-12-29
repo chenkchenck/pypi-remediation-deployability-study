@@ -1,0 +1,94 @@
+"""Local synthetic Docker replay. Requires a reviewed local image, never pull."""
+import os,sys,time,json,base64,re,tempfile,zipfile
+from pathlib import Path
+from handoff_trial import docker
+from transfer_mounts import provision,binds,check
+from transfer_host import Windows
+from isolated_transfer import ROUTES,digest,canonical,require
+
+
+def trial(image,record):
+    require(re.fullmatch('sha256:[0-9a-f]{64}',image),'image')
+    doc=record['cold_manifest']
+    pin=digest(canonical(doc))
+    with tempfile.TemporaryDirectory() as tmp:
+        root=Path(tmp).resolve()
+        daemon,=[d.parent for d in Path('/proc').glob('[0-9]*/comm') if d.read_text().strip()=='dockerd']
+        mapping=[list(map(int,line.split())) for line in (daemon/'uid_map').read_text().splitlines()]
+        print(json.dumps(dict(image=image,mapping=mapping,pin=pin)),flush=True)
+        q,p,control=provision(root,mapping)
+        host=Windows(root,doc)
+        fixture=root/'fixture'
+        fixture.mkdir()
+        fixture.chmod(0o755)
+        pairs={}
+        for k,v in record['evidence'].items():
+            if k.endswith('.tls'):
+                peer=json.loads(base64.b64decode(v))['peer']
+                pairs[peer['url']]=(peer,base64.b64decode(record['evidence'][k[:-4]+'.body']))
+        for i,(url,_) in enumerate(ROUTES):
+            peer,body=pairs[url]
+            for suffix,data in [('',body),('.json',canonical(peer))]:
+                f=fixture/(str(i)+suffix)
+                f.write_bytes(data)
+                f.chmod(0o444)
+        ids={}
+        try:
+            for role in ('upstream','private'):
+                extra=['--volume='+str(fixture)+':/fixture:ro'] if role=='upstream' else [
+                    '--tmpfs=/journal:rw,noexec,nodev,nosuid,size=65536,uid=65534,gid=65534,mode=0700']
+                cid=docker('create','--pull=never','--network=none','--read-only','--ipc=none',
+                    '--cap-drop=ALL','--security-opt=no-new-privileges','--user=65534:65534',
+                    '--pids-limit=32','--memory=128m','--memory-swap=128m','--cpus=1',
+                    *['--volume='+m for m in binds(root,role)],*extra,image,'/usr/bin/python3.13',
+                    '-ISB','-c',"import sys;sys.path.insert(0,'/app');import mailbox_replay",role,pin)
+                ids[role]=cid
+                info,=json.loads(docker('inspect',cid))
+                check(root,role,info)
+                h=info['HostConfig']
+                require(info['Image']==image and info['Config']['User']=='65534:65534'
+                    and h['NetworkMode']=='none' and h['ReadonlyRootfs'] and not h['Privileged']
+                    and h['CapDrop']==['ALL'] and not h['CapAdd'] and 'no-new-privileges' in h['SecurityOpt']
+                    and sorted(h['Binds'])==sorted(binds(root,role)+([extra[0][9:]] if role=='upstream' else [])),'inspect')
+                print(json.dumps(dict(role=role,id=cid,mounts=info['Mounts'],network=h['NetworkMode'],
+                    readonly=h['ReadonlyRootfs'],user=info['Config']['User'],caps=h['CapDrop'])),flush=True)
+            docker('start',*ids.values())
+            for i,identity in enumerate(doc['bindings']):
+                with host.phase(doc,identity):
+                    end=time.monotonic()+14
+                    while 'closed-'+str(i) not in docker('logs',ids['private']).splitlines():
+                        require(time.monotonic()<end and docker('inspect','-f','{{.State.Running}}',ids['private'])=='true','client stopped')
+                        time.sleep(.1)
+            for cid in ids.values():
+                require(docker('wait',cid)=='0','worker exit')
+                print(docker('inspect','-f','{{json .State}}',cid))
+            observations=[]
+            for line in docker('logs',ids['private']).splitlines():
+                if line.startswith('closed-'):continue
+                ctx,key,peer,sha=json.loads(line)
+                expected,body=pairs[ROUTES[len(observations)][0]]
+                require(peer==expected and sha==digest(body),'private capture')
+                observations.append((ctx,key,peer,body))
+                print(line)
+            receipt=host.finish(doc,observations)
+            for directory in (q,p):
+                for f in sorted(directory.iterdir()):
+                    require(os.access(f,os.R_OK) and not os.access(f,os.W_OK) and not f.stat().st_mode&7,'archive access')
+                    print(json.dumps(dict(path=str(f.relative_to(root)),raw=base64.b64encode(f.read_bytes()).decode())))
+            print(json.dumps(dict(receipt=receipt)))
+        finally:
+            errors=[]
+            for cid in ids.values():
+                try:
+                    print(docker('logs',cid))
+                except Exception as exc:errors.append(str(exc))
+                try:require(docker('rm','-f',cid)==cid,'remove')
+                except Exception as exc:errors.append(str(exc))
+            require(not errors and not set(ids.values()).intersection(docker('ps','-aq','--no-trunc').splitlines()),'cleanup')
+            print(json.dumps(dict(removed=list(ids.values()))))
+
+
+if __name__=='__main__':
+    path=Path(sys.argv[2])
+    require(digest(path.read_bytes())=='71a4b66bc8e2ab09aa8b3221bb99b827cc3bcd07b8e27ce3d36b1d7c24573d01','pin')
+    with zipfile.ZipFile(path) as z:trial(sys.argv[1],json.loads(z.read('cold-probe/3.13.json')))

@@ -79,5 +79,5 @@ def provision(root,uid_map):
         if name=='control':
             path.chmod(0o755)
         else:
-            subprocess.run(['setfacl','-m',f'u:{mapped}:rwx',str(path)],check=True)
+            subprocess.run(['setfacl','-m',f'u:{mapped}:rwx,d:u::rwx,d:u:{os.getuid()}:r--,d:g::---,d:o::---',str(path)],check=True)
     return layout(root)
