@@ -111,6 +111,9 @@ def export(records,cases,volume,identity,read,names,driver):
         transfer=read('cold-before-removal.json')
         audit=json.loads(transfer,object_pairs_hook=unique)
         upstream=volume['upstream']
+        from cold_policy import replay
+        replay(upstream,volume['daemon_facts'][1]['engine'],volume['pair_attempt']['ids'][1],
+               volume['private_network']['before']['host'])
         hosts=mappings(upstream['resolved'])
         need(audit['cell_id']==volume['execution_id'] and audit['proxy_id']==volume['pair_attempt']['ids'][0]
              and audit['network_id']==closure['cold_network']['network_id']

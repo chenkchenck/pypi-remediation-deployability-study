@@ -119,7 +119,12 @@ def exercise(root,volume,image,child,expected,barrier,env,anchor,retained,privat
                     yield link
                     cold_source.verify_tree(src,cold_source.PIN)
                 finally:
-                    if not owners.closed:owners.cleanup()
+                    try:
+                        if not owners.closed:owners.cleanup()
+                    finally:
+                        if 'before' in volume.get('upstream',{}):
+                            from cold_policy import finish
+                            finish(upstream,ids[1],volume)
         finally:
             trace['after']=closed.boundary(private_pid)
             require(trace['before']==trace['after'],'namespace drift')

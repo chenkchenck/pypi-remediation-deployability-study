@@ -41,6 +41,7 @@ from cold_schedule import Schedule,CONFIG
 blobs=cold_source.build()
 class Stub:
     def __call__(self,*args):raise AssertionError('no daemon')
+    def read_policy(self):raise AssertionError('no firewall access')
     def resolve_public(self):raise AssertionError('no DNS')
 cases=trial.cold_inputs('--cold-nine',Stub(),blobs)
 trial.anchor_program()

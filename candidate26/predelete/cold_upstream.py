@@ -64,6 +64,9 @@ def start(cmd,engine,owners,root,src,windows,schedule,env):
     addresses=json.loads(canonical(resolver()))
     hosts=mappings(addresses)
     audit=schedule.volume['upstream']=dict(resolved=addresses,hosts=hosts)
+    from cold_policy import capture
+    host=schedule.volume['private_network']['before']['host']
+    audit['before']=capture(cmd,engine,audit,host,'before')
     cid=owners.create(cmd,engine,'--pull=never','--network=bridge','--dns=127.0.0.1',
             *['--add-host='+host for host in hosts],'--read-only','--ipc=none','--cap-drop=ALL',
             '--security-opt=no-new-privileges','--user=65534:65534','--memory=256m','--memory-swap=256m',
@@ -71,6 +74,7 @@ def start(cmd,engine,owners,root,src,windows,schedule,env):
             image,'/usr/local/bin/python','-ISB','-c',PROGRAM,pin)
     args=(cmd,engine,cid,root,src,image,env,pin,hosts)
     audit['created']=inspect(*args,False)
+    require(capture(cmd,engine,audit,host,'prestart')==audit['before'],'prestart firewall drift')
     require(cmd('start',cid)==cid,'upstream start')
     limit=time.monotonic()+12
     while not os.path.lexists(windows.paths[1]/'worker'):
@@ -78,3 +82,6 @@ def start(cmd,engine,owners,root,src,windows,schedule,env):
         time.sleep(.05)
     require(read(windows.paths[1],'worker',64)==pin.encode(),'worker manifest')
     audit['live']=inspect(*args,True)
+    audit['running']=capture(cmd,engine,audit,host,'running',cid)
+    require(audit['running']==audit['before'] and audit['running']['network']==
+            audit['live']['networks']['bridge']['NetworkID'],'live firewall drift')

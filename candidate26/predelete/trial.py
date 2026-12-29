@@ -412,6 +412,7 @@ def cold_inputs(mode,upstream,blobs):
     from ancestry import expected_cases
     from cold_schedule import ORDER
     need(callable(upstream) and upstream is not cmd and callable(getattr(upstream,'resolve_public',None))
+         and callable(getattr(upstream,'read_policy',None))
          and type(blobs) is dict
          and all(type(v) is bytes for v in blobs.values()),'missing isolated upstream')
     need(cold_source.digest(cold_source.canonical(cold_source.manifest(blobs)))==cold_source.PIN,

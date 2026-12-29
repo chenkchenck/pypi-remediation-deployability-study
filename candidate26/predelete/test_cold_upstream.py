@@ -10,6 +10,9 @@ from transfer_mounts import contract
 from test_cold_launch import Engine
 
 class Worker(Engine):
+    def read_policy(self):
+        from test_cold_policy import fixture
+        return fixture()
     def resolve_public(self):
         return {'pypi.org':['151.101.0.223'],'files.pythonhosted.org':['151.101.1.63']}
     def __init__(self,root):
@@ -27,8 +30,8 @@ class Worker(Engine):
             (self.root/'handoff/responses/worker').write_text(self.argv[-1])
             return self.cid
         if args[:2]==('network','inspect'):
-            return json.dumps([dict(Id='net',Driver='bridge',Scope='local',EnableIPv6=False,
-                Containers={self.cid:dict(EndpointID='e',IPv4Address='172.17.0.2/16')})])
+            return json.dumps([dict(Name='bridge',Options={'com.docker.network.bridge.name':'docker0'},Id='net',Driver='bridge',Scope='local',EnableIPv6=False,
+                Containers={self.cid:dict(EndpointID='e',IPv4Address='172.17.0.2/16')} if self.started else {})])
         if args[0]!='inspect':return super().__call__(*args)
         live=self.started
         mounts=dict(contract(self.root,'upstream'),**{'/src':(self.root/'src',False)})
@@ -61,7 +64,7 @@ class Upstream(unittest.TestCase):
         self.owners=Peers({})
         first=Engine('a')
         self.owners.register(first,first.id,'c'*64)
-        self.schedule=SimpleNamespace(doc={},head={'image':'image'},volume={})
+        self.schedule=SimpleNamespace(doc={},head={'image':'image'},volume={'private_network':{'before':{'host':'net:[1]'}}})
     def launch(self):
         w=SimpleNamespace(verify=Mock(),raw=b'fixture',paths=[None,self.root/'handoff/responses'])
         start(self.worker,self.worker.id,self.owners,self.root,self.root/'src',w,self.schedule,[])

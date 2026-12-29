@@ -51,6 +51,7 @@ predelete/cold_host.py
 predelete/cold_launch.py
 predelete/cold_link.py
 predelete/cold_outputs.py
+predelete/cold_policy.py
 predelete/cold_schedule.py
 predelete/cold_seal.py
 predelete/cold_source.py
