@@ -75,6 +75,15 @@ def validate(start,final,*,last_peak,last_cpu,parent_delta,docker_oom):
     need(docker_oom is (observed['memory.events']['oom_kill']>0),'OOM disagreement')
     return dict(consistent=True,production_eligible=False,terminal='INCONCLUSIVE')
 
+def exit_verdict(start,final,span,docker_oom):
+    """Recompute the same pre-deletion check during collection and replay."""
+    initial=start['entries']
+    delta={k:span[f][k] for f,k in
+           [('memory.events','oom'),('memory.events','oom_kill'),('pids.events','max')]}
+    return validate(start,final,last_peak=number(initial[4][2]),
+                    last_cpu=parse('cpu.stat',initial[5][2])['usage_usec'],
+                    parent_delta=delta,docker_oom=docker_oom)
+
 def counters(trace):
     """Preserve the kernel file name. Both memory and PID controllers use 'max'."""
     result={}

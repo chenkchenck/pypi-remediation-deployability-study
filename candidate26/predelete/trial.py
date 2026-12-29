@@ -7,7 +7,7 @@ from journal import replay,digest,status
 from lineage import parent_of,live,relation
 import layout
 from private import supervise,observe_peer,cleanup_pin,bundle
-from snapshot import sample,validate,need,parse,admission_events,event_span,check_start
+from snapshot import sample,exit_verdict,need,parse,admission_events,event_span,check_start
 out=base/'out'
 driver='cgroupfs'
 def scope_name():return layout.parent(base,driver)
@@ -197,12 +197,8 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
         if name=='short':need(stdout.strip()==b'started','payload')
         if name=='pids':need(stdout.strip()==b'limit 127','pid payload')
         span=row['event_span']=event_span(row['start'],final,row['baseline'],row['end'])
-        delta={k:span[f][k] for f,k in
-               [('memory.events','oom'),('memory.events','oom_kill'),('pids.events','max')]}
-        need((delta['max']>0)==(name=='pids'),'PID control')
-        initial=row['start']['entries']
-        row['verdict']=validate(row['start'],final,last_peak=int(initial[4][2]),
-            last_cpu=parse('cpu.stat',initial[5][2])['usage_usec'],parent_delta=delta,docker_oom=state['OOMKilled'])
+        need((span['pids.events']['max']>0)==(name=='pids'),'PID control')
+        row['verdict']=exit_verdict(row['start'],final,span,state['OOMKilled'])
         print(name,'readback consistent',flush=True)
     finally:
         try:

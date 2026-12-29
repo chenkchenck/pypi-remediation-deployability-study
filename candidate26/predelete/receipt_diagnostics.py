@@ -93,6 +93,11 @@ def lifecycle(rows,names,read,driver):
 
 def export(records,cases,volume,identity,read,names,driver):
     need(tuple(records)==tuple(cases) and len(volume['records'])==len(cases)>0,'inventory')
+    from scope26 import validate_mount
+    host=volume['host_preflight']
+    validate_mount(host['mount'])
+    need(host['status']=='synthetic_private_only' and host['docker'].split()[:2]==[driver,'2']
+         and len(host['docker'].split())==3,'private cgroup backend')
     closure=lifecycle([json.loads(records[k]) for k in cases],names,read,driver)
     cell=volume['execution_id']
     seen={cell}
@@ -185,6 +190,9 @@ def replay_resource(row,read):
     need(canonical(check_tail(final,result))==canonical(journal['tail_period_delta']),'tail drift')
     span=event_span(row['start'],final,row['baseline'],row['end'])
     need(canonical(span)==canonical(row['event_span']),'event projection')
+    from snapshot import exit_verdict
+    observed=exit_verdict(row['start'],final,span,row['state']['OOMKilled'])
+    need(canonical(observed)==canonical(row['verdict']),'terminal verdict drift')
     outside=row['outer_before']['counts']
     after=row['outer_after']
     need(outside.keys()==span.keys()==after.keys(),'outer inventory')

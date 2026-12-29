@@ -14,6 +14,16 @@ class Probe(unittest.TestCase):
         self.opts=dict(last_cpu=10,last_peak=1024,parent_delta=dict(oom=0,oom_kill=0,max=0),docker_oom=False)
     def test_normal(self):
         self.assertFalse(validate(self.a,self.b,**self.opts)['production_eligible'])
+    def test_exit_replay(self):
+        span=counters(self.b)
+        self.assertEqual(exit_verdict(self.a,self.b,span,False),
+                         dict(consistent=True,terminal='INCONCLUSIVE',production_eligible=False))
+        with self.assertRaisesRegex(ValueError,'OOM disagreement'):
+            exit_verdict(self.a,self.b,span,True)
+        bad=copy.deepcopy(self.a)
+        bad['entries'][5][2]=bad['entries'][5][2].replace('usage_usec 10','usage_usec 11')
+        with self.assertRaisesRegex(ValueError,'CPU rollback'):
+            exit_verdict(bad,self.b,span,False)
     def test_oom(self):
         for i in (2,6):self.b['entries'][i][2]=self.b['entries'][i][2].replace('oom 0','oom 1').replace('oom_kill 0','oom_kill 1')
         self.opts['parent_delta'].update(oom=1,oom_kill=1)
