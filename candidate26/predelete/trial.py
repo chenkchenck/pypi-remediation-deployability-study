@@ -390,7 +390,14 @@ def exercise(backend_args,child,expected,barrier):
                         closed.promote(root,volume)
                     barrier(case+':create')
                     retained[case]=trial(case,programs[case],image,child,expected,barrier,env,previous,anchor,root,volume,plan)
-                    previous=json.loads(retained[case])['closed']
+                    if isinstance(programs[case],list):
+                        from receipt_diagnostics import before_next
+                        identity=dict(image=image,python_version=version,commit=os.environ['GITHUB_SHA'],
+                                      run_id=os.environ['GITHUB_RUN_ID'],attempt=os.environ['GITHUB_RUN_ATTEMPT'])
+                        previous=before_next(retained[case],case,programs[case],volume['records'][-1],
+                                             identity,volume['execution_id'],previous,lambda key:(out/key).read_bytes())
+                    else:
+                        previous=json.loads(retained[case])['closed']
                     barrier(case+':removed')
                     if paired and case==closed.ONLINE[-1]:
                         proxy.close()

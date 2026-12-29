@@ -219,3 +219,36 @@ def replay_resource(row,read):
                 retained_parent_peak_bytes=derived['peak_bytes'],leaf_tail_cpu_usec=leaf['cpu.stat']['usage_usec'],
                 retained_parent_cpu_usec=derived['cpu_usec'],leaf_tail_end_ns=tail['end'],
                 delete_begin_ns=result['begin'],terminal='INCONCLUSIVE',production_eligible=False)
+
+
+def before_next(payload,stage,script,receipt,identity,cell,previous,read):
+    """Synthetic progression only. An incomplete terminal proof never yields a research endpoint."""
+    from admission26 import BOOT
+    from runtime26 import fingerprint
+    from request_window import unique
+    row=json.loads(payload,object_pairs_hook=unique)
+    need(payload==read(stage+'.json'),'stage persistence')
+    need(row['synthetic'] is True and row['production'] is False
+         and row['joined_cell']==cell and row['target_id']=='synthetic-'+cell
+         and row['resource_sha256']==fingerprint and all(row[k]==identity[k] for k in
+            ('run_id','attempt','commit','image','python_version')),'runtime binding')
+    need(row['stage']==receipt['stage']==stage and row['execution_id']==receipt['execution_id']
+         and row['id']==receipt['container'] and receipt['removed'] is row['removed'] is row['group_removed'] is True,
+         'stage receipt')
+    need(row['command']==['/usr/local/bin/python','-I','-S','-B','-c',BOOT,*script],'stage argv')
+    start=row['outer_before']
+    if previous is not None:
+        need(previous['at']<start['at'] and previous['parent']==start['parent']
+             and canonical(previous['counts'])==canonical(start['counts']),'prior closure')
+    else:
+        need(not any(n for counters in start['counts'].values() for n in counters.values()),'initial counters')
+    resource=replay_resource(row,read)
+    diag=project(row)
+    need(row['attached']==0 and not row.get('timeout') and diag['flags']==['terminal_unresolved']
+         and not any(n for counters in resource['events'].values() for n in counters.values()),
+         'synthetic stage failure')
+    need(resource['terminal']=='INCONCLUSIVE' and resource['production_eligible'] is False
+         and canonical(start['counts'])==canonical(row['closed']['counts'])
+         and row['closed']['parent']==start['parent'] and row['closed']['at']>row['empty_after']['end'],
+         'stage closure')
+    return row['closed']

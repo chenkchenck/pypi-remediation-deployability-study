@@ -68,9 +68,13 @@ class Schedule:
         self.cursor+=1
         return self.ids[name]
 
-    def retire(self,row):
+    def retire(self,payload,read):
         """Only after trial returned, its finally block saved the row and both groups closed."""
         require(self.cursor==len(self.retired)+1,'retirement order')
+        from receipt_diagnostics import before_next
+        from request_window import unique
+        import json
+        row=json.loads(payload,object_pairs_hook=unique)
         name=ORDER[self.cursor-1]
         rec=self.volume['records'][-1]
         expected=dict(stage=name,execution_id=self.ids[name],joined_cell=self.head['cell'],
@@ -82,4 +86,9 @@ class Schedule:
                 and row['anchor_final']==row['anchor_before'] and row['anchor_before']
                 and all(row.get(k) for k in ('closed','inner_closed','disk_after','journal','verdict')),
                 'incomplete retirement')
-        self.retired.append((rec['container'],digest(canonical(row))))
+        require(self.sha()==self.pin==self.volume['cold_schedule_sha256']
+                and self.head==binding(self.volume,self.head['image']),'schedule drift')
+        previous=self.retired[-1][2] if self.retired else None
+        closed=before_next(payload,name,self.argv[name][1:],rec,self.head,self.head['cell'],previous,read)
+        self.retired.append((rec['container'],digest(payload),closed))
+        return closed

@@ -1,4 +1,4 @@
-import os,sys,unittest
+import os,sys,unittest,json
 from pathlib import Path
 from unittest.mock import patch
 sys.path.append(str(Path(__file__).resolve().parents[1]))
@@ -16,9 +16,16 @@ def setup(v):
 
 
 def retire(s,r,rec):
-    s.retire(dict(r,id=rec['container'],removed=True,group_removed=True,anchor_final='fixture',
+    row=dict(r,id=rec['container'],removed=True,group_removed=True,anchor_final='fixture',
                   anchor_before='fixture',closed='fixture',inner_closed='fixture',disk_after='fixture',
-                  journal='fixture',verdict='fixture'))
+                  journal='fixture',verdict='fixture')
+    payload=json.dumps(row).encode()
+    with patch('receipt_diagnostics.before_next',side_effect=ValueError('callback missing')):
+        with unittest.TestCase().assertRaisesRegex(ValueError,'callback missing'):
+            s.retire(payload,None)
+    with patch('receipt_diagnostics.before_next',return_value={'at':1}) as gate:
+        s.retire(payload,None)
+        gate.assert_called_once()
 
 
 @patch.dict(os.environ,FIXTURE_PYTHON='3.13',GITHUB_RUN_ID='123',GITHUB_SHA='a'*40,GITHUB_RUN_ATTEMPT='1')
