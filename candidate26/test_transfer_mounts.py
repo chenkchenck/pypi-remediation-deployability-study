@@ -8,22 +8,23 @@ class Handoff(unittest.TestCase):
         d=tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
         self.root=Path(d.name).resolve()
-        for name in ['handoff','handoff/requests','handoff/responses','tmp']:
+        for name in ['handoff','handoff/requests','handoff/responses','handoff/control','tmp']:
             (self.root/name).mkdir()
         self.a=self.mount('handoff/requests','/transfer/out',True)
         self.b=self.mount('handoff/responses','/transfer/in',False)
+        self.c=self.mount('handoff/control','/transfer/control',False)
         self.tmp=self.mount('tmp','/tmp',True)
 
     def mount(self,name,dest,rw):
         return dict(Source=str(self.root/name),Destination=dest,RW=rw,Type='bind',Propagation='rprivate')
 
     def test_reciprocal(self):
-        for role,ms in [('private',[self.a,self.b]),('target',[self.tmp]),
-                        ('upstream',[dict(self.a,Source=self.b['Source']),dict(self.b,Source=self.a['Source'])])]:
+        for role,ms in [('private',[self.a,self.b,self.c]),('target',[self.tmp]),
+                        ('upstream',[self.c,dict(self.a,Source=self.b['Source']),dict(self.b,Source=self.a['Source'])])]:
             self.assertEqual(check(self.root,role,dict(Mounts=ms)),binds(self.root,role))
 
     def test_exposure(self):
-        for name in ['handoff/requests','handoff','handoff/responses','.']:
+        for name in ['handoff/requests','handoff','handoff/responses','handoff/control','.']:
             with self.subTest(name=name),self.assertRaisesRegex(ValueError,'exposed'):
                 check(self.root,'target',dict(Mounts=[self.mount(name,'/mnt/cache',False)]))
 
@@ -33,7 +34,7 @@ class Handoff(unittest.TestCase):
             check(self.root,'target',dict(Mounts=[self.mount('alias','/tmp',True)]))
 
     def test_reversal_and_shadow(self):
-        for bad in [[],[self.a],[self.a,self.a,self.b],[self.a,dict(self.b,RW=True)],
+        for bad in [[self.a,self.b],[self.a,self.b,dict(self.c,RW=True)],[],[self.a],[self.a,self.a,self.b],[self.a,dict(self.b,RW=True)],
                     [self.a,self.b,self.mount('tmp','/transfer/in/x',True)],
                     [self.a,self.b,self.mount('handoff','/cache',True)],
                     [self.a,dict(self.b,Propagation='shared')]]:

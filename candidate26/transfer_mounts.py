@@ -7,22 +7,22 @@ def layout(root):
     root=Path(root)
     require(root.is_absolute() and root.resolve(strict=True)==root and root.is_dir(),'volume root')
     base=root/'handoff'
-    paths=[base,base/'requests',base/'responses']
+    paths=[base,base/'requests',base/'responses',base/'control']
     identities=set()
     for path in paths:
         require(path.resolve(strict=True)==path and path.is_dir()
                 and path.stat().st_dev==root.stat().st_dev and not path.is_mount(),'handoff directory')
         identities.add(path.stat().st_ino)
-    require(len(identities)==3,'aliased directories')
+    require(len(identities)==4,'aliased directories')
     return paths[1:]
 
 
 def contract(root,role):
     require(role in ('private','upstream','target'),'handoff role')
-    q,p=layout(root)
+    q,p,control=layout(root)
     if role=='target':return {}
     send,receive=(q,p) if role=='private' else (p,q)
-    return {'/transfer/out':(send,True),'/transfer/in':(receive,False)}
+    return {'/transfer/control':(control,False),'/transfer/out':(send,True),'/transfer/in':(receive,False)}
 
 
 def binds(root,role):

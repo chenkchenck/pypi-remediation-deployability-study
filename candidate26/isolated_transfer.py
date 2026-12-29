@@ -13,12 +13,13 @@ from index_evidence import digest
 ROUTES=((INDEX,MEDIA),)+tuple((pinned(m)[0],'application/octet-stream') for m in (True,False))
 
 
-def once(folder,name,data):
+def once(folder,name,data,*,host_readonly=False):
     # Bind-mount the other process's directory read-only. No overwriting old receipts.
     tmp=folder/(name+'.pending')
     with tmp.open('xb') as f:
         f.write(data)
         f.flush()
+        if host_readonly:os.fchmod(f.fileno(),0o444)
         os.fsync(f.fileno())
     try:os.link(tmp,folder/name)
     finally:tmp.unlink()
@@ -140,8 +141,18 @@ def install_private(src):
             f.write(Path(__file__).with_name(module+'.py').read_bytes())
     text='from isolated_transfer import client as private_client\n'+text.replace(
         hook,"private_client(Path('/transfer/out'),Path('/transfer/in'),doc,peer)")
+    source="cache/'control.json'"
+    require(text.count(source)==1,'control directory hook')
+    text=text.replace(source,"Path('/transfer/control/control.json')")
     compile(text,'private-sidecar','exec')
     sidecar.write_text(text)
+    proxy=src/'stage2_framework/layer_b_proxy.py'
+    code=proxy.read_text()
+    site='    from cold_sidecar import create\n'
+    require(code.count(site)==1,'private context entry')
+    code=code.replace(site,site+"    if str(context_file) != '/transfer/control/context': raise ValueError('private context')\n")
+    compile(code,'private-proxy','exec')
+    proxy.write_text(code)
 
 
 def serve_cell(requests,replies,control,expected_sha256):
