@@ -94,7 +94,11 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
     env=[*env,'HOME=/tmp','TMPDIR=/tmp',*extra]
     if schedule is not None:
         from cold_schedule import ORDER
-        need(plan is None and (name in ORDER[:4] or online and link is not None),'unsupported scheduled stage')
+        need(plan is None and (name in ORDER[:4] or online and link is not None or name in ORDER[6:]),
+             'unsupported scheduled stage')
+        if name in ORDER[6:]:
+            from cold_tail import admit
+            admit(root,schedule,name)
     row,receipt=diskprobe.reserve(volume,name,image,schedule=schedule,script=script)
     if link is not None:link.begin(row)
     elif online:closed.begin(cmd,root,row,volume['bridge'])
@@ -232,7 +236,10 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
             if online and 'verdict' in row:
                 if link is not None:link.finish(row)
                 else:closed.finish(cmd,root,row,volume['bridge'],plan,volume)
-            if isinstance(script,list) and 'verdict' in row:
+            if schedule is not None and name in ORDER[6:] and 'verdict' in row:
+                from cold_tail import confirm
+                confirm(root,schedule,row)
+            elif isinstance(script,list) and 'verdict' in row:
                 from offline_plan import site
                 if name=='build_and_installation':
                     volume['installed']=site(root,plan)
@@ -314,6 +321,31 @@ def cold_clients(link,upstream,upstream_id,child,expected,barrier,env,anchor,ret
     check_receipts(4)
     schedule.run_pair(link.windows,[cmd,upstream],[link.proxy,upstream_id],execute,collect,remove)
     check_receipts(6)
+    return schedule.retired[-1][2]
+
+
+def cold_completion(schedule,root,child,expected,barrier,env,anchor,retained):
+    """Only the fixed synthetic consumer, offline. One byte probe and three final stages."""
+    from cold_schedule import ORDER
+    volume,image=schedule.volume,schedule.head['image']
+    def check():
+        schedule.verify(volume,image)
+        need(list(retained)==ORDER[:schedule.cursor] and
+             all((out/(k+'.json')).read_bytes()==v and hashlib.sha256(v).hexdigest()==schedule.retired[i][1]
+                 for i,(k,v) in enumerate(retained.items())),'tail receipt drift')
+    check()
+    need(schedule.cursor==6 and 'tail_attempt' not in volume,'tail order')
+    attempt=volume['tail_attempt']=dict(schedule=schedule.pin,status='incomplete')
+    for name in ORDER[6:]:
+        barrier(name+':create')
+        retained[name]=trial(name,schedule.argv[name][1:],image,child,expected,barrier,env,
+                             schedule.retired[-1][2],anchor,root,volume,schedule=schedule)
+        schedule.retire(retained[name],lambda key:(out/key).read_bytes())
+        barrier(name+':removed')
+        check()
+    schedule.handoff.check()
+    attempt.update(status='retired',site_sha256=json.loads(retained[ORDER[-1]])['site_sha256'],
+                   synthetic=True,production_eligible=False)
     return schedule.retired[-1][2]
 
 
