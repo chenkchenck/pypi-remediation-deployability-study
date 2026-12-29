@@ -52,6 +52,9 @@ def check_window(trace,labels):
 
 def expected_cases(mode):
     if mode=='--anchored-disk':return CASES
+    if mode=='--cold-nine':
+        nine=expected_cases('--closed-nine')
+        return nine[:6]+('offline_byte_probe',)+nine[6:]
     if mode=='--closed-nine':
         offline=expected_cases('--offline-seven')
         return offline[:4]+expected_cases('--closed-pair')+offline[4:]

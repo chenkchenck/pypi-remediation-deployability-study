@@ -401,17 +401,55 @@ def close_scope(path,parent,counts,anchor=None,image=None):
     need(status(path)==[parent,None] and observed==counts,'post-removal event')
     return dict(parent=parent,counts=observed,at=time.monotonic_ns())
 
-def exercise(backend_args,child,expected,barrier):
+def cold_inputs(mode,upstream,blobs):
+    # No default Docker endpoint and no archive-selected commands.
+    if mode!='--cold-nine':
+        need(upstream is None and blobs is None,'unexpected cold inputs')
+        return None
+    import cold_source
+    from ancestry import expected_cases
+    from cold_schedule import ORDER
+    need(callable(upstream) and upstream is not cmd and type(blobs) is dict
+         and all(type(v) is bytes for v in blobs.values()),'missing isolated upstream')
+    need(cold_source.digest(cold_source.canonical(cold_source.manifest(blobs)))==cold_source.PIN,
+         'cold source drift')
+    cases=expected_cases(mode)
+    need(tuple(ORDER)==cases,'cold supervisor order')
+    return cases
+
+
+def supervise_cold(upstream,blobs):
+    """Synthetic host adapter only. Caller must independently constrain the upstream daemon."""
+    from functools import partial
+    from closed import boundary
+    need(sys.argv[3:]==['--cold-nine'] and __name__=='trial','cold supervisor entry')
+    blobs=dict(blobs)
+    cold_inputs(sys.argv[3],upstream,blobs)
+    def stop(*_):raise TimeoutError('bounded cold trial')
+    previous=signal.signal(signal.SIGTERM,stop)
+    try:
+        save('initial-network',boundary(os.getpid()))
+        sp.run(['ip','link','set','lo','up'],check=True,timeout=5)
+        supervise(base,Path(sys.argv[2]),partial(exercise,upstream=upstream,blobs=blobs),sys.argv[3])
+    finally:
+        signal.signal(signal.SIGTERM,previous)
+
+
+def exercise(backend_args,child,expected,barrier,*,upstream=None,blobs=None):
     image=sys.argv[1]
-    need(sys.argv[3:] in (['--anchored-disk'],['--offline-seven'],['--closed-pair'],['--closed-nine']),'fixture mode')
+    need(sys.argv[3:] in (['--anchored-disk'],['--offline-seven'],['--closed-pair'],['--closed-nine'],['--cold-nine']),'fixture mode')
+    cold=cold_inputs(sys.argv[3],upstream,blobs)
     layout.select(base,driver)
     disk=Path(sys.argv[2])
-    programs=next(ast.literal_eval(n.value) for n in ast.parse((base/'admission_probe.py').read_text()).body
-                  if isinstance(n,ast.Assign) and n.targets[0].id=='programs')
-    programs['forced_stop']='import time; time.sleep(10)'
     version=os.environ.get('FIXTURE_PYTHON','3.11')
     plan=None
-    cases=['short','exit137','pids','oom','forced_stop']
+    if cold:
+        cases=cold
+    else:
+        programs=next(ast.literal_eval(n.value) for n in ast.parse((base/'admission_probe.py').read_text()).body
+                      if isinstance(n,ast.Assign) and n.targets[0].id=='programs')
+        programs['forced_stop']='import time; time.sleep(10)'
+        cases=['short','exit137','pids','oom','forced_stop']
     if sys.argv[3] in ('--offline-seven','--closed-pair','--closed-nine'):
         from offline_plan import load,STAGES
         plan=load((base/'plan.json').read_bytes(),version)
@@ -485,28 +523,36 @@ def exercise(backend_args,child,expected,barrier):
         save('anchor',anchor_state(anchor,image))
         from diskprobe import allocate
         with allocate(out,disk,image,save,plan) as (root,volume):
-            from contextlib import ExitStack
-            with ExitStack() as proxy:
-                if paired:
-                    proxy.enter_context(closed.bridge(cmd,base,root,image,daemon,volume,plan,plan))
-                previous=None
-                for case in cases:
-                    if case=='build_and_installation' and paired:
-                        closed.promote(root,volume)
-                    barrier(case+':create')
-                    retained[case]=trial(case,programs[case],image,child,expected,barrier,env,previous,anchor,root,volume,plan)
-                    if isinstance(programs[case],list):
-                        from receipt_diagnostics import before_next
-                        identity=dict(image=image,python_version=version,commit=os.environ['GITHUB_SHA'],
-                                      run_id=os.environ['GITHUB_RUN_ID'],attempt=os.environ['GITHUB_RUN_ATTEMPT'])
-                        previous=before_next(retained[case],case,programs[case],volume['records'][-1],
-                                             identity,volume['execution_id'],previous,lambda key:(out/key).read_bytes())
-                    else:
-                        previous=json.loads(retained[case])['closed']
-                    barrier(case+':removed')
-                    if paired and case==closed.ONLINE[-1]:
-                        proxy.close()
-                        closed.confirm_shutdown(root,volume,retained)
+            if cold:
+                import cold_launch
+                cold_launch.exercise(root,volume,image,child,expected,barrier,env,anchor,retained,
+                                     daemon.pid,upstream,blobs)
+                need(tuple(retained)==cases and volume.get('network_review')==dict(
+                    network_id=volume['private_network']['id'],cell=volume['execution_id'],
+                    scope='synthetic',production_eligible=False),'incomplete cold review')
+            else:
+                from contextlib import ExitStack
+                with ExitStack() as proxy:
+                    if paired:
+                        proxy.enter_context(closed.bridge(cmd,base,root,image,daemon,volume,plan,plan))
+                    previous=None
+                    for case in cases:
+                        if case=='build_and_installation' and paired:
+                            closed.promote(root,volume)
+                        barrier(case+':create')
+                        retained[case]=trial(case,programs[case],image,child,expected,barrier,env,previous,anchor,root,volume,plan)
+                        if isinstance(programs[case],list):
+                            from receipt_diagnostics import before_next
+                            identity=dict(image=image,python_version=version,commit=os.environ['GITHUB_SHA'],
+                                          run_id=os.environ['GITHUB_RUN_ID'],attempt=os.environ['GITHUB_RUN_ATTEMPT'])
+                            previous=before_next(retained[case],case,programs[case],volume['records'][-1],
+                                                 identity,volume['execution_id'],previous,lambda key:(out/key).read_bytes())
+                        else:
+                            previous=json.loads(retained[case])['closed']
+                        barrier(case+':removed')
+                        if paired and case==closed.ONLINE[-1]:
+                            proxy.close()
+                            closed.confirm_shutdown(root,volume,retained)
     finally:
         try:
             if anchor:
@@ -560,6 +606,7 @@ def exercise(backend_args,child,expected,barrier):
          [str(p.relative_to(out)) for p in out.rglob('*') if p.is_file()],driver))
     return retained
 if __name__=='__main__':
+    need('--cold-nine' not in sys.argv,'cold host adapter required')
     def stop(*_): raise TimeoutError('bounded trial')
     signal.signal(signal.SIGTERM,stop)
     if sys.argv[3] in ('--closed-pair','--closed-nine'):
