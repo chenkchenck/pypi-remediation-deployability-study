@@ -33,6 +33,22 @@ def trial(image,record,version=None):
                 (app/name).write_bytes(payload)
                 (app/name).chmod(0o444)
                 hashes[name]=digest(payload)
+            from rehearsal import extract,verify
+            from isolated_transfer import install_private
+            release=root/'release'
+            extract(release)
+            verify(release)
+            tree=release/'package/src'
+            install_private(tree)
+            (app/'stage2_framework').mkdir()
+            (app/'stage2_framework').chmod(0o755)
+            for name in ('mailbox_http.py','cold_sidecar.py','stage2_framework/__init__.py',
+                         'stage2_framework/layer_b_proxy.py','stage2_framework/proxy_audit.py'):
+                payload=(Path(__file__).with_name(name) if name=='mailbox_http.py' else tree/name).read_bytes()
+                (app/name).chmod(0o600) if (app/name).exists() else None
+                (app/name).write_bytes(payload)
+                (app/name).chmod(0o444)
+                hashes[name]=digest(payload)
             code=[str(app)+':/app:ro']
             executable='/usr/local/bin/python'
             print(json.dumps(dict(ref=ref,identity=image,version=version,source=hashes)),flush=True)
@@ -59,7 +75,7 @@ def trial(image,record,version=None):
         try:
             for role in ('upstream','private'):
                 extra=['--volume='+str(fixture)+':/fixture:ro'] if role=='upstream' else [
-                    '--tmpfs=/journal:rw,noexec,nodev,nosuid,size=65536,uid=65534,gid=65534,mode=0700']
+                    '--tmpfs=/journal:rw,noexec,nodev,nosuid,size=4194304,uid=65534,gid=65534,mode=0700']
                 cid=docker('create','--pull=never','--network=none','--read-only','--ipc=none',
                     '--cap-drop=ALL','--security-opt=no-new-privileges','--user=65534:65534',
                     '--pids-limit=32','--memory=128m','--memory-swap=128m','--cpus=1',
@@ -87,7 +103,7 @@ def trial(image,record,version=None):
                 print(docker('inspect','-f','{{json .State}}',cid))
             observations=[]
             for line in docker('logs',ids['private']).splitlines():
-                if line.startswith('closed-'):continue
+                if line.startswith(('closed-','http ')):continue
                 ctx,key,peer,sha=json.loads(line)
                 expected,body=pairs[ROUTES[len(observations)][0]]
                 require(peer==expected and sha==digest(body),'private capture')

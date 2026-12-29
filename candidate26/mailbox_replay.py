@@ -31,6 +31,10 @@ if role=='upstream':
         return get
     cold.restricted_transport=fixture
     t.serve_cell(incoming,out,control,pin)
+elif role=='private' and Path('/app/mailbox_http.py').is_file():
+    require(not Path('/fixture').exists(),'fixture exposure')
+    from mailbox_http import run
+    run(doc,control)
 else:
     require(role=='private' and not Path('/fixture').exists(),'fixture exposure')
     peers=[]
