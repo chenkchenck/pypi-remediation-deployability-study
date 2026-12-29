@@ -10,7 +10,9 @@ from request_window import BOUND,Window,require
 root=Path('/transfer')
 control=root/'control'
 doc=json.loads((control/'control.json').read_bytes())
-role,pin=sys.argv[1:]
+role,pin,*versions=sys.argv[1:]
+if versions:
+    require(versions==[".".join(map(str,sys.version_info[:3]))],"interpreter version")
 require(t.digest(t.canonical(doc))==pin,'manifest')
 incoming,out=root/'in',root/'out'
 if role=='upstream':

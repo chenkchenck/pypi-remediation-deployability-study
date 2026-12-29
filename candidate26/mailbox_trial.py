@@ -4,15 +4,38 @@ from pathlib import Path
 from handoff_trial import docker
 from transfer_mounts import provision,binds,check
 from transfer_host import Windows
+from cold_control import CLIENTS
 from isolated_transfer import ROUTES,digest,canonical,require
 
 
-def trial(image,record):
+def trial(image,record,version=None):
     require(re.fullmatch('sha256:[0-9a-f]{64}',image),'image')
     doc=record['cold_manifest']
     pin=digest(canonical(doc))
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp).resolve()
+        code=[]
+        executable='/usr/bin/python3.13'
+        if version:
+            from rehearsal import IMAGES
+            ref=IMAGES[version]
+            meta,=json.loads(docker('image','inspect',ref))
+            require(meta['Id']==image and meta['Os']=='linux' and meta['Architecture']=='amd64'
+                    and ref in meta['RepoDigests'] and record['image']==ref
+                    and doc['bindings'][0]['python_version']==version,'frozen image')
+            app=root/'app'
+            app.mkdir()
+            app.chmod(0o755)
+            hashes={}
+            for module in 'mailbox_replay isolated_transfer cold_control cold_review cold_target onefile index_evidence request_window cold_sidecar cache_admission'.split():
+                name=module+'.py'
+                payload=Path(__file__).with_name(name).read_bytes()
+                (app/name).write_bytes(payload)
+                (app/name).chmod(0o444)
+                hashes[name]=digest(payload)
+            code=[str(app)+':/app:ro']
+            executable='/usr/local/bin/python'
+            print(json.dumps(dict(ref=ref,identity=image,version=version,source=hashes)),flush=True)
         daemon,=[d.parent for d in Path('/proc').glob('[0-9]*/comm') if d.read_text().strip()=='dockerd']
         mapping=[list(map(int,line.split())) for line in (daemon/'uid_map').read_text().splitlines()]
         print(json.dumps(dict(image=image,mapping=mapping,pin=pin)),flush=True)
@@ -40,8 +63,8 @@ def trial(image,record):
                 cid=docker('create','--pull=never','--network=none','--read-only','--ipc=none',
                     '--cap-drop=ALL','--security-opt=no-new-privileges','--user=65534:65534',
                     '--pids-limit=32','--memory=128m','--memory-swap=128m','--cpus=1',
-                    *['--volume='+m for m in binds(root,role)],*extra,image,'/usr/bin/python3.13',
-                    '-ISB','-c',"import sys;sys.path.insert(0,'/app');import mailbox_replay",role,pin)
+                    *['--volume='+m for m in binds(root,role)],*extra,*['--volume='+m for m in code],image,executable,
+                    '-ISB','-c',"import sys;sys.path.insert(0,'/app');import mailbox_replay",role,pin,*([CLIENTS[version][0]] if version else []))
                 ids[role]=cid
                 info,=json.loads(docker('inspect',cid))
                 check(root,role,info)
@@ -49,7 +72,7 @@ def trial(image,record):
                 require(info['Image']==image and info['Config']['User']=='65534:65534'
                     and h['NetworkMode']=='none' and h['ReadonlyRootfs'] and not h['Privileged']
                     and h['CapDrop']==['ALL'] and not h['CapAdd'] and 'no-new-privileges' in h['SecurityOpt']
-                    and sorted(h['Binds'])==sorted(binds(root,role)+([extra[0][9:]] if role=='upstream' else [])),'inspect')
+                    and sorted(h['Binds'])==sorted(binds(root,role)+code+([extra[0][9:]] if role=='upstream' else [])),'inspect')
                 print(json.dumps(dict(role=role,id=cid,mounts=info['Mounts'],network=h['NetworkMode'],
                     readonly=h['ReadonlyRootfs'],user=info['Config']['User'],caps=h['CapDrop'])),flush=True)
             docker('start',*ids.values())
@@ -91,4 +114,11 @@ def trial(image,record):
 if __name__=='__main__':
     path=Path(sys.argv[2])
     require(digest(path.read_bytes())=='71a4b66bc8e2ab09aa8b3221bb99b827cc3bcd07b8e27ce3d36b1d7c24573d01','pin')
-    with zipfile.ZipFile(path) as z:trial(sys.argv[1],json.loads(z.read('cold-probe/3.13.json')))
+    version=None
+    image=sys.argv[1]
+    if image in ('3.11','3.12','3.13'):
+        from rehearsal import IMAGES
+        version=image
+        image=docker('image','inspect','-f','{{.Id}}',IMAGES[version])
+    with zipfile.ZipFile(path) as z:
+        trial(image,json.loads(z.read('cold-probe/'+(version or '3.13')+'.json')),version)
