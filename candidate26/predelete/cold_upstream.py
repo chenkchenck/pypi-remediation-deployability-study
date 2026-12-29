@@ -57,11 +57,10 @@ def start(cmd,engine,owners,root,src,windows,schedule,env):
     image=schedule.head['image']
     pin=digest(windows.raw)
     mounts=binds(root,'upstream')+[str(src)+':/src:ro']
-    cid=cmd('create','--pull=never','--network=bridge','--read-only','--ipc=none','--cap-drop=ALL',
+    cid=owners.create(cmd,engine,'--pull=never','--network=bridge','--read-only','--ipc=none','--cap-drop=ALL',
             '--security-opt=no-new-privileges','--user=65534:65534','--memory=256m','--memory-swap=256m',
             '--pids-limit=32','--cpus=1',*['--volume='+m for m in mounts],
             image,'/usr/local/bin/python','-ISB','-c',PROGRAM,pin)
-    owners.register(cmd,engine,cid)
     audit=schedule.volume['upstream']={}
     args=(cmd,engine,cid,root,src,image,env,pin)
     audit['created']=inspect(*args,False)

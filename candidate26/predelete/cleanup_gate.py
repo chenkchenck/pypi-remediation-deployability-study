@@ -34,7 +34,14 @@ def check(out, identity, image, root, disk, mounts):
             'volume identity')
     require(volume.get('cleanup') is True and volume.get('detached') is True, 'volume incomplete')
     require(Path(volume['quarantine']).parent == Path(disk), 'volume directory')
-    require(volume['proxy_removed'] is True, 'proxy remains')
+    if any(k in volume for k in ('cold_cell','private_network','owned_peers','pending_peer')):
+        require('proxy_removed' not in volume and volume['private_network']['removed'] is True
+                and volume['private_network']['status']=='synthetic-closed'
+                and len(volume['owned_peers'])==2 and volume['network_review']==dict(
+                    network_id=volume['private_network']['id'],cell=volume['execution_id'],
+                    scope='synthetic',production_eligible=False),'cold network incomplete')
+    else:
+        require(volume['proxy_removed'] is True, 'proxy remains')
     from cell26 import require_removed
     require_removed(volume)
     from diskprobe import journal
@@ -43,7 +50,7 @@ def check(out, identity, image, root, disk, mounts):
 
 if __name__ == '__main__':
     base = Path(__file__).resolve().parent
-    sys.path[:0] = [str(base), str(base.parent)]
+    sys.path[:0] = [str(base), str(base/'host/candidate26') if (base/'host').is_dir() else str(base.parent)]
     out, image, root, disk = sys.argv[1:]
     identity = {k:os.environ['GITHUB_'+v] for k,v in
                 [('run','RUN_ID'),('attempt','RUN_ATTEMPT'),('commit','SHA'),('job','JOB')]}

@@ -360,7 +360,9 @@ def verify_pair(before,current,opening,cid,children):
     need(current['pid']!=opening['init']['pid'],'process collision')
 
 def anchor_program():
-    tree=ast.parse((base/'anchor_ready.py').read_text())
+    source=base/'anchor_ready.py'
+    if not source.exists():source=base/'host/candidate26/anchor_ready.py'
+    tree=ast.parse(source.read_text())
     values={n.targets[0].id:ast.literal_eval(n.value) for n in tree.body
             if isinstance(n,ast.Assign) and n.targets[0].id in ('PROGRAM','MARKER')}
     need(values==dict(MARKER='anchor-ready-v1',

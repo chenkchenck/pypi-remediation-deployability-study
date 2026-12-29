@@ -17,6 +17,7 @@ OPTION='com.docker.network.bridge.gateway_mode_ipv4'
 def bridge(cmd,engine,cell,log):
     require(re.fullmatch('[a-f0-9]{32}',cell) and daemon(cmd)==engine,'bridge owner')
     name='fixture26-'+cell
+    log['removed']=False
     nid=cmd('network','create','--internal','--driver=bridge','--subnet=172.30.0.0/24',
             '--gateway=172.30.0.1','--opt='+OPTION+'=isolated','--label=stage2='+cell,name)
     log.update(name=name,id=nid,removed=False)
@@ -48,11 +49,10 @@ def create_private(cmd,engine,owners,root,src,windows,schedule,nid,env):
             str(root/'audit')+':/audit:rw']
     args=['-I','-S','-B','-c',PROGRAM,digest(windows.raw)]
     require(daemon(cmd)==engine,'private engine')
-    cid=cmd('create','--pull=never','--network='+name,'--dns=127.0.0.1','--ip=172.30.0.2',
+    cid=owners.create(cmd,engine,'--pull=never','--network='+name,'--dns=127.0.0.1','--ip=172.30.0.2',
             '--read-only','--ipc=none','--cap-drop=ALL','--security-opt=no-new-privileges',
             '--user=65534:65534','--memory=256m','--memory-swap=256m','--pids-limit=32','--cpus=1',
             *['--volume='+m for m in mounts],h['image'],'/usr/local/bin/python',*args)
-    owners.register(cmd,engine,cid)
     link=PrivateLink(cmd,root,src,schedule,windows,cid,nid,env)
     info=link.inspect('inspect',cid)
     check(root,'private',info)

@@ -12,9 +12,20 @@ class Peers:
     """Register immediately after create, before start. Cleanup uses only owned IDs."""
     def __init__(self,volume):
         require('owned_peers' not in volume,'reused peers')
+        self.volume=volume
         self.log=volume['owned_peers']=[]
         self.commands=[]
         self.closed=False
+
+    def create(self,cmd,engine,*args):
+        # A timeout may leave a container even when Docker never returned its ID.
+        require(not self.closed and len(self.log)<2 and 'pending_peer' not in self.volume
+                and all(p['daemon']!=engine for p in self.log) and daemon(cmd)==engine,'peer admission')
+        self.volume['pending_peer']=engine
+        cid=cmd('create',*args)
+        self.register(cmd,engine,cid)
+        del self.volume['pending_peer']
+        return cid
 
     def register(self,cmd,engine,cid):
         require(not self.closed and len(self.log)<2 and re.fullmatch('[a-f0-9]{64}',cid)

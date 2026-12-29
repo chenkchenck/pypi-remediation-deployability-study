@@ -4,6 +4,11 @@ from pathlib import Path
 from runtime26 import policy,fingerprint,base,observe,cmd,remove,admission,space
 
 def require_removed(cell):
+    # Never unlink a cold volume when a daemon could still hold one of its binds.
+    if ('pending_peer' in cell or any(peer.get('status')!='removed' for peer in cell.get('owned_peers',()))
+            or ('private_network' in cell and cell['private_network'].get('removed') is not True)):
+        cell.update(cleanup=False,quarantine_reason='unconfirmed cold teardown')
+        raise RuntimeError('quarantine')
     # A replay has child records; checking only the container on the outer
     # cell previously allowed unconfirmed child teardown to discard the disk.
     for row in [cell, *cell.get('records',[])]:
