@@ -2,13 +2,14 @@
 import os,sys,time,json,base64,re,tempfile,zipfile
 from pathlib import Path
 from handoff_trial import docker
+from mailbox_bridge import EMPTY_PROXY,proxy_guard
 from transfer_mounts import provision,binds,check
 from transfer_host import Windows
 from cold_control import CLIENTS
 from isolated_transfer import ROUTES,digest,canonical,require
 
 
-def trial(image,record,version=None,pip=False):
+def trial(image,record,version=None,pip=False,bridge=None):
     require(re.fullmatch('sha256:[0-9a-f]{64}',image),'image')
     doc=record['cold_manifest']
     pin=digest(canonical(doc))
@@ -81,7 +82,10 @@ def trial(image,record,version=None,pip=False):
             for role in ('upstream','private'):
                 extra=['--volume='+str(fixture)+':/fixture:ro'] if role=='upstream' else [
                     '--tmpfs=/journal:rw,noexec,nodev,nosuid,size=4194304,uid=65534,gid=65534,mode=0700']
-                cid=docker('create','--pull=never','--network=none','--read-only','--ipc=none',
+                net=bridge if role=='private' and bridge else 'none'
+                if net!='none':
+                    extra+=['--dns=127.0.0.1','--ip=172.30.0.2','--env=FIXTURE_PROXY_BIND=172.30.0.2']
+                cid=docker('create','--pull=never',*EMPTY_PROXY,'--network='+net,'--read-only','--ipc=none',
                     '--cap-drop=ALL','--security-opt=no-new-privileges','--user=65534:65534',
                     '--pids-limit=32','--memory=128m','--memory-swap=128m','--cpus=1',
                     *['--volume='+m for m in binds(root,role)],*extra,*['--volume='+m for m in code],image,executable,
@@ -89,9 +93,10 @@ def trial(image,record,version=None,pip=False):
                 ids[role]=cid
                 info,=json.loads(docker('inspect',cid))
                 check(root,role,info)
+                proxy_guard(info)
                 h=info['HostConfig']
                 require(info['Image']==image and info['Config']['User']=='65534:65534'
-                    and h['NetworkMode']=='none' and h['ReadonlyRootfs'] and not h['Privileged']
+                    and h['NetworkMode']==net and h['ReadonlyRootfs'] and not h['Privileged']
                     and h['CapDrop']==['ALL'] and not h['CapAdd'] and 'no-new-privileges' in h['SecurityOpt']
                     and sorted(h['Binds'])==sorted(binds(root,role)+code+([extra[0][9:]] if role=='upstream' else [])),'inspect')
                 print(json.dumps(dict(role=role,id=cid,mounts=info['Mounts'],network=h['NetworkMode'],
@@ -118,7 +123,7 @@ def trial(image,record,version=None,pip=False):
                     begin=time.monotonic_ns()
                     with host.phase(doc,identity):
                         if pip:
-                            outputs.append(target(root,ids,image,i,record))
+                            outputs.append(target(root,ids,image,i,record,bridge))
                             once(control,'done'+str(i),canonical(identity),host_readonly=True)
                         end=time.monotonic()+14
                         while 'closed-'+str(i) not in docker('logs',ids['private']).splitlines():
@@ -149,7 +154,7 @@ def trial(image,record,version=None,pip=False):
             receipt=host.finish(doc,observations)
             if pip:
                 from pip_mailbox import review
-                review(doc,host.history,audit,outputs)
+                review(doc,host.history,audit,outputs,bridge)
             for directory in (q,p):
                 for f in sorted(directory.iterdir()):
                     require(os.access(f,os.R_OK) and not os.access(f,os.W_OK) and not f.stat().st_mode&7,'archive access')
@@ -182,5 +187,8 @@ if __name__=='__main__':
         from rehearsal import IMAGES
         version=image
         image=docker('image','inspect','-f','{{.Id}}',IMAGES[version])
-    with zipfile.ZipFile(path) as z:
-        trial(image,json.loads(z.read('cold-probe/'+(version or '3.13')+'.json')),version,sys.argv[3:]==['--pip'])
+    from contextlib import nullcontext
+    from mailbox_bridge import isolated
+    require(sys.argv[3:] in ([],['--pip'],['--bridge']),'unknown mode')
+    with zipfile.ZipFile(path) as z, (isolated() if sys.argv[3:]==['--bridge'] else nullcontext()) as bridge:
+        trial(image,json.loads(z.read('cold-probe/'+(version or '3.13')+'.json')),version,bool(sys.argv[3:]),bridge)

@@ -1,4 +1,4 @@
-"""Isolated engineering probe. Local loopback only. No installing or importing downloads."""
+"""Isolated engineering probe. Loopback or isolated bridge. No installing or importing downloads."""
 import json,time,base64
 from pathlib import Path
 from request_window import require,canonical,snapshot
@@ -8,7 +8,10 @@ def proxy(doc,control):
     from stage2_framework.layer_b_proxy import start_layer_b_proxy
     base=Path('/journal')
     path=control/'context'
-    server,thread,port=start_layer_b_proxy(base/'cache',base/'events',port=18080,context_file=path)
+    import os
+    host=os.environ.get('FIXTURE_PROXY_BIND','127.0.0.1')
+    require(host in ('127.0.0.1','172.30.0.2'),'bind')
+    server,thread,port=start_layer_b_proxy(base/'cache',base/'events',host=host,port=18080,context_file=path)
     try:
         print('ready',flush=True)
         for i,identity in enumerate(doc['bindings']):
@@ -51,7 +54,7 @@ sys.exit(r.returncode)
 """
 
 
-def target(root,ids,image,i,record):
+def target(root,ids,image,i,record,bridge=None):
     from handoff_trial import docker
     from cold_target import NAME,build
     from transfer_mounts import target_admission
@@ -67,12 +70,15 @@ def target(root,ids,image,i,record):
     r=dict(record,**identity)
     old=record['proxy_ip']
     args=client_command(r)[1:]
-    args=['127.0.0.1' if a==old else a.replace('http://'+old+':18080/','http://127.0.0.1:18080/') for a in args]
+    ip='172.30.0.2' if bridge else '127.0.0.1'
+    args=[ip if a==old else a.replace('http://'+old+':18080/','http://'+ip+':18080/') for a in args]
     require(args[0]=='python' and '--only-binary=:all:' in args and
             (('install' in args and '--dry-run' in args) if not i else 'download' in args),'command')
-    network='container:'+ids['private']
+    network=bridge or 'container:'+ids['private']
     tmp=':rw,noexec,nodev,nosuid,size=16777216,uid=65534,gid=65534,mode=0700'
-    cid=docker('create','--pull=never','--network='+network,'--read-only','--ipc=none',
+    from mailbox_bridge import EMPTY_PROXY,proxy_guard
+    cid=docker('create','--pull=never',*EMPTY_PROXY,'--network='+network,
+        *(['--dns=127.0.0.1','--ip=172.30.0.'+str(3+i)] if bridge else []),'--read-only','--ipc=none',
         '--cap-drop=ALL','--security-opt=no-new-privileges','--user=65534:65534',
         '--pids-limit=128','--memory=512m','--memory-swap=512m','--cpus=2',
         '--tmpfs=/tmp'+tmp,'--tmpfs=/mnt/stage2_report'+tmp,
@@ -80,6 +86,7 @@ def target(root,ids,image,i,record):
     ids['client'+str(i)]=cid
     info,=json.loads(docker('inspect',cid))
     target_admission(root,info)
+    proxy_guard(info)
     h=info['HostConfig']
     require(h['NetworkMode']==network and h['ReadonlyRootfs'] and not h['Privileged']
             and h['CapDrop']==['ALL'] and not h['CapAdd'] and 'no-new-privileges' in h['SecurityOpt']
@@ -87,6 +94,9 @@ def target(root,ids,image,i,record):
             and len(info['Mounts'])==1 and info['Mounts'][0]['Source']==str(root/'input')
             and info['Mounts'][0]['RW'] is False,'pip confinement')
     docker('start',cid)
+    if bridge:
+        from mailbox_bridge import observe
+        observe(bridge,{ids['private']:2,cid:3+i})
     code=docker('wait',cid)
     output=docker('logs',cid)
     state=json.loads(docker('inspect','-f','{{json .State}}',cid))
@@ -95,7 +105,7 @@ def target(root,ids,image,i,record):
     return {k:base64.b64decode(v,validate=True) for k,v in json.loads(output)['files'].items()}
 
 
-def review(doc,history,audit,outputs):
+def review(doc,history,audit,outputs,bridge=None):
     from cold_review import check_objects,verify_report
     from cold_target import NAME,build
     from onefile import pinned
@@ -111,12 +121,12 @@ def review(doc,history,audit,outputs):
                     and all(w['execution_id']==identity['execution_id'] for w in pair)
                     and all(e[k]==v for k,v in identity.items()) and e['connection'] not in keys,'window binding')
             keys.add(e['connection'])
-        rows.append(dict(context=json.loads(raw),events=events,proxy_during={'target':{'address':'127.0.0.1'}}))
+        rows.append(dict(context=json.loads(raw),events=events,proxy_during={'target':{'address':'172.30.0.'+str(3+len(rows)) if bridge else '127.0.0.1'}}))
     require(len(windows)==2*len(keys),'extra window')
     expected,windows,audits,seen=check_objects(rows,bindings,lambda path:audit[path[6:]])
     require(expected=={'audit/'+name for name in audit if name.startswith('cold/')},'object inventory')
     require(set(outputs[0])=={'pip_report.json'},'report inventory')
-    verify_report(outputs[0]['pip_report.json'],'127.0.0.1',bindings[0]['python_version'],windows,audits)
+    verify_report(outputs[0]['pip_report.json'],'172.30.0.2' if bridge else '127.0.0.1',bindings[0]['python_version'],windows,audits)
     url=pinned(False)[0]
     require(outputs[1]=={'downloads/'+NAME:build(),'downloads/'+url.split('/')[-1]:seen[url]},'download inventory')
     print(json.dumps(dict(pip_verified=True,requests=len(keys))))
