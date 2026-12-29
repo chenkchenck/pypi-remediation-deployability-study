@@ -161,6 +161,20 @@ def replay_resource(row,read):
     need(row['empty_before']['end']<first['entered'] and
          canonical(row['initial_events'])==canonical(admission_events(row['start'])),'opening')
     check_start(opening,row['start'],first['entered'],row['baseline'],None,row['pid'],row['birth'])
+    # Reconstruct the private daemon namespace independently of callback argv.
+    from pathlib import Path
+    from journal import check_invocation
+    from private import bundle,cleanup_pin
+    base=Path('/var/tmp')/outer.split('/')[-1]
+    prefix=['--root',str(base/'runtime/exec/runtime-runc'/base.name),'--log',
+            str(bundle(base,cid)/'log.json'),'--log-format','json']
+    need(first['args']==prefix+['start',cid],'private runtime paths')
+    raw_host=read('host-pins')
+    hashes['host-pins']=sha256(raw_host).hexdigest()
+    host=json.loads(raw_host)
+    need(set(host)=={'exe','sha','runtime'} and host['exe']=='/usr/bin/containerd-shim-runc-v2'
+         and all(re.fullmatch('[0-9a-f]{64}',host[k]) for k in ('sha','runtime')),'pin format')
+    pins=dict(host,parent=row['parent'],peer=row['peer'],prefix=prefix,cleanup_sha=cleanup_pin(base,cid))
     slots=journal['callback_sha256']
     need(set(slots) in ({'1'},{'1','2'}) and type(journal['callbacks']) is int
          and journal['callbacks']==len(slots),'delete inventory')
@@ -174,6 +188,7 @@ def replay_resource(row,read):
              and previous<begin['entered']<done['begin']<done['end']<=done['checked']<row['checked']
              and type(done['rc']) is int and done['rc']==0 and done['after']==[parent,None],
              'delete lifecycle')
+        check_invocation(begin,done,int(slot),cid,pins,parent)
         if slot=='1':
             entry,result=begin,done
         else:
