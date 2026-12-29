@@ -129,6 +129,24 @@ def canonical(value):
     return json.dumps(value,sort_keys=True,allow_nan=False,separators=(',',':'))
 
 
+def terminal_window(tail,result,parent):
+    """Bound uncertainty using existing syscall timestamps, never claim exact deletion."""
+    from snapshot import parse
+    entries=tail['entries']
+    leaf=parse('cpu.stat',entries[5][2])
+    outer=parse('cpu.stat',parent['entries'][5][2])
+    delta={k:outer[k]-leaf[k] for k in ('usage_usec','user_usec','system_usec')}
+    # pread of memory.peak lies between the preceding and current sample timestamps.
+    # Absence is confirmed only after the delegate returns and status() completes.
+    lo,hi=entries[3][3],entries[4][3]
+    need(lo<=hi<tail['end']<result['begin']<result['end']<=result['checked']<parent['begin'],
+         'deletion window')
+    return dict(peak_read_to_delegate_min_ns=result['begin']-hi,
+                peak_read_to_absence_max_ns=result['checked']-lo,
+                cpu_parent_minus_leaf_usec=delta,
+                cpu_consistent=not any(delta.values()),terminal='INCONCLUSIVE')
+
+
 def replay_resource(row,read):
     cid=row['id']
     need(re.fullmatch('[a-f0-9]{64}',cid),'container id')
@@ -237,7 +255,8 @@ def replay_resource(row,read):
     else:
         charges=charge_history(row,opening,entry)
         check_teardown(charges,derived["peak_bytes"],leaf["memory.peak"])
-    return dict(charges=charges,source_sha256=hashes,events=span,leaf_tail_peak_bytes=leaf['memory.peak'],
+    return dict(charges=charges,source_sha256=hashes,events=span,
+                window=terminal_window(tail,result,parent),leaf_tail_peak_bytes=leaf['memory.peak'],
                 retained_parent_peak_bytes=derived['peak_bytes'],leaf_tail_cpu_usec=leaf['cpu.stat']['usage_usec'],
                 retained_parent_cpu_usec=derived['cpu_usec'],leaf_tail_end_ns=tail['end'],
                 delete_begin_ns=result['begin'],terminal='INCONCLUSIVE',production_eligible=False)
@@ -265,6 +284,7 @@ def before_next(payload,stage,script,receipt,identity,cell,previous,read):
     else:
         need(not any(n for counters in start['counts'].values() for n in counters.values()),'initial counters')
     resource=replay_resource(row,read)
+    need(resource['window']['cpu_consistent'] is True,'unresolved terminal CPU accounting')
     diag=project(row)
     need(row['attached']==0 and not row.get('timeout') and diag['flags']==['terminal_unresolved']
          and not any(n for counters in resource['events'].values() for n in counters.values()),
