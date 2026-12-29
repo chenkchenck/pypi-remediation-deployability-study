@@ -6,7 +6,7 @@ from io import BytesIO
 from cold_control import INDEX,MEDIA,transfer_phase
 from cold_review import peer_record
 
-from onefile import pinned,checked_body,check_type
+from onefile import pinned,checked_body,check_type,valid_media
 from request_window import BOUND,canonical,require,snapshot,unique
 from index_evidence import digest
 
@@ -142,3 +142,56 @@ def install_private(src):
         hook,"private_client(Path('/transfer/out'),Path('/transfer/in'),doc,peer)")
     compile(text,'private-sidecar','exec')
     sidecar.write_text(text)
+
+
+def serve_cell(requests,replies,control,expected_sha256):
+    """One synthetic upstream worker. Host supplies a read-only control directory and pin."""
+    from cold_control import restricted_transport
+    from cold_sidecar import manifest
+    raw=read(control,'control.json',4096)
+    require(digest(raw)==expected_sha256,'host manifest pin')
+    doc=json.loads(raw,object_pairs_hook=unique)
+    require(raw==canonical(manifest(doc['cell'],doc['bindings'])),'worker manifest')
+    require(not any(replies.iterdir()),'nonempty response directory')
+    # A restart after any interruption requires a new cell, even before the first fetch.
+    once(replies,'worker',expected_sha256.encode())
+    for step in range(3):
+        deadline=time.monotonic()+180
+        while not os.path.lexists(requests/str(step)):
+            if time.monotonic()>=deadline:raise TimeoutError('missing transfer step')
+            time.sleep(.01)
+        require(read(control,'control.json',4096)==raw,'control changed')
+        serve_one(requests,replies,control/'context',doc,step,restricted_transport)
+    require(read(control,'control.json',4096)==raw,'control changed')
+    once(replies,'complete',canonical(dict(manifest=expected_sha256,
+         receipts=[digest(read(replies,str(i)+'.done',4096)) for i in range(3)])))
+
+
+def check_complete(requests,replies,doc,objects):
+    """After both workers stop, compare with independent private proxy observations."""
+    from cold_sidecar import manifest
+    require(doc==manifest(doc['cell'],doc['bindings']) and len(objects)==3,'transfer plan')
+    pin=digest(canonical(doc))
+    require(read(replies,'worker',64)==pin.encode(),'worker identity')
+    require({f.name for f in requests.iterdir()}=={'0','1','2'} and
+            {f.name for f in replies.iterdir()}=={'worker','complete'}|
+            {str(i)+suffix for i in range(3) for suffix in ('.body','.claim','.done')},'inventory')
+    receipts=[]
+    seen=set()
+    for i,(ctx,connection,peer,body) in enumerate(objects):
+        name=str(i)
+        raw=ticket(doc,i,ctx,connection)
+        require(connection not in seen and read(requests,name,4096)==raw==
+                read(replies,name+'.claim',4096),'claim binding')
+        seen.add(connection)
+        peer_record(peer,ROUTES[i][0])
+        require(read(replies,name+'.body',1000000)==body,'private body')
+        receipt=read(replies,name+'.done',4096)
+        note=json.loads(receipt,object_pairs_hook=unique)
+        require(valid_media([note["media"]]) if i else note["media"]==MEDIA,"receipt media")
+        require(receipt==canonical(dict(request=digest(raw),peer=peer,body=digest(body),
+                                        media=note['media'])),'private receipt')
+        receipts.append(digest(receipt))
+    final=canonical(dict(manifest=pin,receipts=receipts))
+    require(read(replies,'complete',4096)==final,'completion')
+    return digest(final)

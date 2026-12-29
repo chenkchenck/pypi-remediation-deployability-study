@@ -12,7 +12,7 @@ class Transfer(unittest.TestCase):
         temp=tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root=Path(temp.name)
-        self.q,self.p,self.ctx=root/'q',root/'p',root/'ctx'
+        self.q,self.p,self.ctx=root/'q',root/'p',root/'context'
         self.q.mkdir()
         self.p.mkdir()
         cell='a'*32
@@ -78,3 +78,46 @@ class Transfer(unittest.TestCase):
             (self.p/'0.done').write_bytes(t.canonical(dict(request=t.digest(self.raw),body=t.digest(b'original'))))
         with patch.object(t.time,'sleep',respond),self.assertRaisesRegex(ValueError,'reply binding'),self.get(*t.ROUTES[0],timeout=1):
             self.fail()
+
+    def test_interrupted_worker(self):
+        from multiprocessing import get_context
+        import signal,time
+        root=self.q.parent
+        body=t.canonical(self.doc)
+        (root/'control.json').write_bytes(body)
+        pin=t.digest(body)
+        (self.q/'0').write_bytes(self.raw)
+
+        def stall(_):
+            (root/'started').touch()
+            time.sleep(10)
+            raise AssertionError('unexpected continuation')
+
+        def worker():
+            with patch('cold_control.restricted_transport',stall):
+                t.serve_cell(self.q,self.p,root,pin)
+
+        child=get_context('fork').Process(target=worker)
+        child.start()
+        try:
+            until=time.monotonic()+3
+            while not (root/'started').exists() and child.is_alive() and time.monotonic()<until:
+                time.sleep(.01)
+            self.assertTrue((root/'started').exists())
+            self.assertEqual((self.p/'0.claim').read_bytes(),self.raw)
+        finally:
+            if child.is_alive():child.kill()
+            child.join(3)
+        self.assertEqual(child.exitcode,-signal.SIGKILL)
+        with patch('cold_control.restricted_transport',self.transport):
+            with self.assertRaisesRegex(ValueError,'nonempty response directory'):
+                t.serve_cell(self.q,self.p,root,pin)
+        self.transport.assert_not_called()
+        self.assertEqual({p.name for p in self.p.iterdir()},{'worker','0.claim'})
+
+    def test_manifest_pin(self):
+        root=self.q.parent
+        (root/'control.json').write_bytes(t.canonical(self.doc))
+        with self.assertRaisesRegex(ValueError,'host manifest pin'):
+            t.serve_cell(self.q,self.p,root,'0'*64)
+        self.assertFalse(list(self.p.iterdir()))
