@@ -69,3 +69,37 @@ class Prefix(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'missing callback'):self.run_prefix()
         self.assertEqual(self.trace,[ORDER[0]+':create'])
         self.assertEqual(self.s.volume['prefix_attempt']['status'],'incomplete')
+
+    def test_cold_client_admission(self):
+        from cold_link import PrivateLink
+        from transfer_host import Windows
+        from request_window import canonical
+        from unittest.mock import Mock
+        with patch.object(trial,'trial',self.fake),patch('receipt_diagnostics.before_next',return_value={'at':2}):
+            self.run_prefix()
+        for name in ('handoff/control','handoff/requests','handoff/responses','report'):
+            (self.root/name).mkdir(parents=True)
+        windows=Windows(self.root,self.s.doc)
+        (windows.control/'context').write_bytes(canonical(dict(self.s.doc['bindings'][0],active=True,
+                                                               window_start_utc='2026-01-01T00:00:00Z')))
+        with patch.object(trial,'cmd',side_effect=RuntimeError('before client create')) as cmd:
+            link=PrivateLink(cmd,self.root,self.root/'src',self.s,windows,'e'*64,'f'*64,[])
+            def pair(w,commands,ids,execute,collect,remove):
+                self.s.volume['pair_attempt']=dict(status='incomplete',ids=ids)
+                execute(ORDER[4],self.s.argv[ORDER[4]][1:])
+            def run():
+                trial.cold_clients(link,Mock(),'d'*64,None,None,self.trace.append,[],None,self.retained,Mock(),Mock())
+            with patch.object(self.s,'run_pair',side_effect=pair),patch.object(link,'observe',return_value={}):
+                original=self.root/(ORDER[3]+'.json')
+                original.write_bytes(self.retained[ORDER[3]]+b' ')
+                with self.assertRaisesRegex(ValueError,'retained stage drift'):run()
+                cmd.assert_not_called()
+                original.write_bytes(self.retained[ORDER[3]])
+                with self.assertRaisesRegex(RuntimeError,'before client create'):run()
+            args=cmd.call_args.args
+            self.assertIn('--network='+link.name,args)
+            self.assertIn('--dns=127.0.0.1',args)
+            self.assertIn('--dry-run',args)
+            self.assertIn('--only-binary=:all:',args)
+            self.assertFalse(any('/mnt/offline_cache' in arg for arg in args))
+            self.assertEqual(self.s.volume['records'][-1]['execution_id'],self.s.ids[ORDER[4]])

@@ -76,7 +76,7 @@ def inspect_fixture(info,cid,image,env,running,*,scope=None,anchor=False,root=No
                 env_keys=[v.split('=',1)[0] for v in actual],
                 env_sha256=hashlib.sha256(json.dumps(actual).encode()).hexdigest())
 
-def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volume,plan=None,*,schedule=None):
+def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volume,plan=None,*,schedule=None,link=None):
     if name=='oom':
         free=int(next(x for x in Path('/proc/meminfo').read_text().splitlines() if x.startswith('MemAvailable:')).split()[1])
         need(free>=7*1024**2,'host reserve')
@@ -84,14 +84,20 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
     readonly=name in ('short','import_smoke_test')
     import closed
     online=name in closed.ONLINE
-    network=volume['bridge']['name'] if online else 'none'
+    if link is not None:
+        from cold_link import PrivateLink
+        need(online and schedule is not None and type(link) is PrivateLink
+             and link.schedule is schedule and link.root==root and link.cmd is cmd
+             and link.env==sorted(env) and 'bridge' not in volume,'private link scope')
+    network=(link.name if link is not None else volume['bridge']['name']) if online else 'none'
     extra=closed.ENV if online else diskprobe.OFFLINE
     env=[*env,'HOME=/tmp','TMPDIR=/tmp',*extra]
     if schedule is not None:
         from cold_schedule import ORDER
-        need(name in ORDER[:4] and not online and plan is None,'unsupported scheduled stage')
+        need(plan is None and (name in ORDER[:4] or online and link is not None),'unsupported scheduled stage')
     row,receipt=diskprobe.reserve(volume,name,image,schedule=schedule,script=script)
-    if online:closed.begin(cmd,root,row,volume['bridge'])
+    if link is not None:link.begin(row)
+    elif online:closed.begin(cmd,root,row,volume['bridge'])
     row['disk_before']=diskprobe.point(root,volume)
     unit=layout.stage_name(row['execution_id'])
     relative=scope_name()+'/'+unit
@@ -146,7 +152,7 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
             need(list(row['limits'].values())==['200000 100000','128','4294967296','0'],'limits')
             if online:
                 row['container']=cid
-                row['proxy_during']=closed.snap(cmd,row,root,info)
+                row['proxy_during']=link.observe(row,info) if link is not None else closed.snap(cmd,row,root,info)
                 row['routes']=Path('/proc',str(pid),'net/route').read_text()
                 routes=[line.split() for line in row['routes'].splitlines()[1:]]
                 need(len(routes)==1 and routes[0][1:3]==['00001EAC','00000000'] and routes[0][7]=='00FFFFFF','target routes')
@@ -224,7 +230,8 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
                 for k,fields in span.items():
                     need({n:v-row['outer_before']['counts'][k][n] for n,v in row['outer_after'][k].items()}==fields,'outer events')
             if online and 'verdict' in row:
-                closed.finish(cmd,root,row,volume['bridge'],plan,volume)
+                if link is not None:link.finish(row)
+                else:closed.finish(cmd,root,row,volume['bridge'],plan,volume)
             if isinstance(script,list) and 'verdict' in row:
                 from offline_plan import site
                 if name=='build_and_installation':
@@ -284,6 +291,30 @@ def cold_prefix(schedule,root,child,expected,barrier,env,anchor,retained):
          for name,payload in retained.items()),'prefix retention')
     attempt['status']='retired'
     return previous
+
+
+def cold_clients(link,upstream,upstream_id,child,expected,barrier,env,anchor,retained,collect,remove):
+    """Requires two already admitted synthetic daemons. Emergency cleanup stays with their owner."""
+    from cold_schedule import ORDER
+    schedule=link.schedule
+    volume=schedule.volume
+    def check_receipts(count):
+        need(list(retained)==ORDER[:count] and len(schedule.retired)==count and
+             all((out/(stage+'.json')).read_bytes()==payload and
+                 hashlib.sha256(payload).hexdigest()==schedule.retired[i][1]
+                 for i,(stage,payload) in enumerate(retained.items())),'retained stage drift')
+    def execute(name,script):
+        check_receipts(schedule.cursor)
+        barrier(name+':create')
+        retained[name]=trial(name,script,schedule.head['image'],child,expected,barrier,env,
+                            schedule.retired[-1][2],anchor,link.root,volume,schedule=schedule,link=link)
+        schedule.retire(retained[name],lambda key:(out/key).read_bytes())
+        barrier(name+':removed')
+        check_receipts(schedule.cursor)
+    check_receipts(4)
+    schedule.run_pair(link.windows,[cmd,upstream],[link.proxy,upstream_id],execute,collect,remove)
+    check_receipts(6)
+    return schedule.retired[-1][2]
 
 
 def verify_pair(before,current,opening,cid,children):
