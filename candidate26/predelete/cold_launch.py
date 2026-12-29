@@ -8,6 +8,7 @@ from cold_cell import run
 from cold_link import PrivateLink,PROGRAM,digest
 from transfer_mounts import binds,check
 import trial,closed
+import cold_source,cold_upstream
 
 OPTION='com.docker.network.bridge.gateway_mode_ipv4'
 
@@ -83,19 +84,23 @@ else: raise RuntimeError('missing listener')
 """
 
 
-def exercise(root,volume,image,child,expected,barrier,env,anchor,retained,private_pid,upstream,prepare,start_upstream):
+def exercise(root,volume,image,child,expected,barrier,env,anchor,retained,private_pid,upstream,blobs):
+    require(digest(cold_source.canonical(cold_source.manifest(blobs)))==cold_source.PIN,'source pin')
     ids,actual=preflight(trial.cmd,upstream,volume,root,image)
     require(actual==sorted(env),'inherited environment')
     @contextmanager
     def launch(schedule,owners):
         trace=volume['private_network']=dict(before=closed.boundary(private_pid))
-        src,windows=prepare(root,schedule)
+        src,windows=cold_source.prepare(root,schedule,blobs)
         windows.verify(schedule.doc)
         with bridge(trial.cmd,ids[0],schedule.head['cell'],trace) as nid:
             try:
+                cold_source.verify_tree(src,cold_source.PIN)
                 link=create_private(trial.cmd,ids[0],owners,root,src,windows,schedule,nid,actual)
-                start_upstream(upstream,ids[1],owners,root,src,windows,schedule)
+                cold_upstream.start(upstream,ids[1],owners,root,src,windows,schedule,actual)
+                cold_source.verify_tree(src,cold_source.PIN)
                 yield link
+                cold_source.verify_tree(src,cold_source.PIN)
             finally:
                 if not owners.closed:owners.cleanup()
         trace['after']=closed.boundary(private_pid)
