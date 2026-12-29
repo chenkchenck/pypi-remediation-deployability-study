@@ -50,6 +50,7 @@ class Schedule:
         self.handoff=None
         self.cursor=0
         self.retired=[]
+        self.client_receipts=[]
 
     def sha(self):
         return digest(canonical([self.head,self.doc,[(k,self.ids[k],self.argv[k]) for k in ORDER]]))
@@ -100,6 +101,7 @@ class Schedule:
             from offline_probe import validate
             validate(row['stdout'],self.head['python_version'])
         self.retired.append((rec['container'],digest(payload),closed,row.get('cold_output_sha256'),row['outer_before']['at']))
+        if name in ONLINE:self.client_receipts.append(bytes(payload))
         return closed
 
     def capture_outputs(self,root,row):
@@ -114,9 +116,28 @@ class Schedule:
         capture(root,self.volume,row,row['proxy_ip'])
         row['cold_output_sha256']=digest(canonical(self.volume['cold_outputs']))
 
+    def bind_clients(self,cell):
+        """Collector cannot substitute the client, attachment, context or runtime clock."""
+        import json
+        from request_window import unique
+        require(len(self.client_receipts)==len(cell['records'])==2,'client count')
+        for payload,receipt,identity,record in zip(self.client_receipts,self.retired[4:6],
+                self.doc['bindings'],cell['records'],strict=True):
+            require(digest(payload)==receipt[1],'retired client bytes')
+            row=json.loads(payload,object_pairs_hook=unique)
+            require(row['id']==receipt[0]==row['container']==record['container']
+                    and row['proxy_id']==cell['proxy_id']==record['proxy_id']
+                    and row['proxy_ip']==cell['proxy_ip']==record['proxy_ip']
+                    and all(row[k]==record[k]==v for k,v in identity.items()),'retired client identity')
+            for key in ('state','proxy_during','context'):
+                require(canonical(row[key])==canonical(record[key]),'retired client '+key)
+            require(row['proxy_during']['client']['id']==row['id'] and
+                    all(row['context'][k]==v for k,v in identity.items()),'client attachment')
+
     def review_outputs(self,root,cell):
         """Evidence reconciliation only. Never materialize an install input here."""
         from cold_outputs import reconcile
+        self.bind_clients(cell)
         self.verify(self.volume,self.head['image'])
         require(self.cursor==6 and cell['cold_manifest']==self.doc and self.retired[-1][3]==digest(canonical(self.volume['cold_outputs'])),'review order')
         h=self.head
@@ -141,6 +162,7 @@ class Schedule:
         from proxy_lifetime import monitor,release,removed,validate
         volume,image=self.volume,self.head['image']
         self.verify(volume,image)
+        require(volume.get('prefix_attempt')==dict(schedule=self.pin,status='retired'),'prefix not retired')
         windows.verify(self.doc)
         require(self.cursor==4 and windows.index==0 and len(commands)==len(ids)==len(set(ids))==2
                 and 'pair_attempt' not in volume,'pair order')

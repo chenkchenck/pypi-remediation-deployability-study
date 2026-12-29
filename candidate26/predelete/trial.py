@@ -76,7 +76,7 @@ def inspect_fixture(info,cid,image,env,running,*,scope=None,anchor=False,root=No
                 env_keys=[v.split('=',1)[0] for v in actual],
                 env_sha256=hashlib.sha256(json.dumps(actual).encode()).hexdigest())
 
-def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volume,plan=None):
+def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volume,plan=None,*,schedule=None):
     if name=='oom':
         free=int(next(x for x in Path('/proc/meminfo').read_text().splitlines() if x.startswith('MemAvailable:')).split()[1])
         need(free>=7*1024**2,'host reserve')
@@ -87,7 +87,10 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
     network=volume['bridge']['name'] if online else 'none'
     extra=closed.ENV if online else diskprobe.OFFLINE
     env=[*env,'HOME=/tmp','TMPDIR=/tmp',*extra]
-    row,receipt=diskprobe.reserve(volume,name,image)
+    if schedule is not None:
+        from cold_schedule import ORDER
+        need(name in ORDER[:4] and not online and plan is None,'unsupported scheduled stage')
+    row,receipt=diskprobe.reserve(volume,name,image,schedule=schedule,script=script)
     if online:closed.begin(cmd,root,row,volume['bridge'])
     row['disk_before']=diskprobe.point(root,volume)
     unit=layout.stage_name(row['execution_id'])
@@ -243,6 +246,45 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
                         row['closed']=close_scope(group,allocated[0],row['outer_after'],anchor,image)
             finally:save(name+'.json',row)
     return json.dumps(row).encode()
+
+def cold_prefix(schedule,root,child,expected,barrier,env,anchor,retained):
+    """Private synthetic volume only. Stop before enabling either network client."""
+    from cold_schedule import ORDER
+    from offline_plan import provision,verify_inputs
+    from cold_target import NAME,build
+    import base64,diskprobe
+    volume=schedule.volume
+    image=schedule.head['image']
+    schedule.verify(volume,image)
+    need(not retained and not schedule.cursor and 'prefix_attempt' not in volume
+         and volume.get('synthetic') is True and volume.get('production_eligible') is False
+         and not volume.get('inputs') and not any(k in volume for k in
+             ('installed','downloads','report_sha','cold_outputs','cold_seal','bridge')),
+         'used prefix volume')
+    attempt=volume['prefix_attempt']=dict(schedule=schedule.pin,status='incomplete')
+    diskprobe.point(root,volume)
+    verify_inputs(root,{})
+    raw=build()
+    inputs=provision(root,dict(files={NAME:base64.b64encode(raw).decode()}))
+    need(inputs=={'cache/'+NAME:hashlib.sha256(raw).hexdigest()},'consumer identity')
+    volume['inputs']=inputs
+    previous=None
+    for name in ORDER[:4]:
+        schedule.verify(volume,image)
+        verify_inputs(root,inputs)
+        barrier(name+':create')
+        payload=trial(name,schedule.argv[name][1:],image,child,expected,barrier,env,
+                      previous,anchor,root,volume,schedule=schedule)
+        retained[name]=payload
+        previous=schedule.retire(payload,lambda key:(out/key).read_bytes())
+        barrier(name+':removed')
+    schedule.verify(volume,image)
+    verify_inputs(root,inputs)
+    need(schedule.cursor==4 and all((out/(name+'.json')).read_bytes()==payload
+         for name,payload in retained.items()),'prefix retention')
+    attempt['status']='retired'
+    return previous
+
 
 def verify_pair(before,current,opening,cid,children):
     need(before==current,'anchor changed')

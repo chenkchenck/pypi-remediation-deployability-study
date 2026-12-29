@@ -117,6 +117,8 @@ class Scheduled(unittest.TestCase):
                     if failure=='residual':removed.side_effect=ValueError('residual')
                     if failure=='seal':seal.side_effect=ValueError('seal')
                     def start():s.run_pair(windows,commands,ids,run,collect,remove)
+                    with self.assertRaisesRegex(ValueError,'prefix not retired'):start()
+                    volume['prefix_attempt']=dict(schedule=s.pin,status='retired')
                     if failure:
                         reason={'same':'distinct proxy','retirement':'unretired'}.get(failure,failure)
                         with self.assertRaisesRegex(ValueError,reason):start()
