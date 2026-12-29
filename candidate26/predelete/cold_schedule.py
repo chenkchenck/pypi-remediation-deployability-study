@@ -47,6 +47,7 @@ class Schedule:
         self.argv.update(commands(v,tail=True))
         require(list(self.argv)==ORDER and all(a[0]==ref for a in self.argv.values()),'schedule')
         self.pin=volume['cold_schedule_sha256']=self.sha()
+        self.handoff=None
         self.cursor=0
         self.retired=[]
 
@@ -65,6 +66,9 @@ class Schedule:
         self.verify(volume,image)
         require(self.cursor<len(ORDER) and ORDER[self.cursor]==name and
                 script==self.argv[name][1:],'stage command')
+        if self.cursor>=6:
+            require(self.handoff is not None,'missing sealed handoff')
+            self.handoff.check()
         self.cursor+=1
         return self.ids[name]
 
@@ -92,6 +96,9 @@ class Schedule:
             require(row.get('cold_output_sha256')==digest(canonical(self.volume['cold_outputs'])),'missing cold capture')
         previous=self.retired[-1][2] if self.retired else None
         closed=before_next(payload,name,self.argv[name][1:],rec,self.head,self.head['cell'],previous,read)
+        if name=='offline_byte_probe':
+            from offline_probe import validate
+            validate(row['stdout'],self.head['python_version'])
         self.retired.append((rec['container'],digest(payload),closed,row.get('cold_output_sha256')))
         return closed
 
@@ -117,3 +124,10 @@ class Schedule:
                       cell_id=h['cell'],image=h['manifest'],python_version=h['python_version'],
                       fingerprint=h['resource_sha256'],proxy_ip='172.30.0.2')
         return reconcile(root,self.volume,cell,expected)
+
+    def seal_outputs(self,root,cell,windows,observations,private,upstream,peers):
+        from cold_seal import Handoff
+        require(self.cursor==len(self.retired)==6 and self.handoff is None,'handoff order')
+        transfer=Handoff(root,self.volume,private,upstream,peers)
+        transfer.promote(self,cell,windows,observations)
+        self.handoff=transfer

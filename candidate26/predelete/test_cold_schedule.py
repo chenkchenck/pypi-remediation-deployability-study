@@ -25,6 +25,11 @@ def retire(s,r,rec):
         with unittest.TestCase().assertRaisesRegex(ValueError,'missing cold capture'):
             s.retire(json.dumps(row).encode(),None)
         row['cold_output_sha256']=digest(canonical(s.volume['cold_outputs']))
+    if r['stage']=='offline_byte_probe':
+        from cold_control import CLIENTS
+        from onefile import pinned
+        row['stdout']=json.dumps(dict(synthetic=True,production_eligible=False,uid=65534,readonly=True,
+            python=CLIENTS[r['python_version']][0],sha256=pinned(False)[2],write_errno=[30,30]))
     payload=json.dumps(row).encode()
     with patch('receipt_diagnostics.before_next',side_effect=ValueError('callback missing')):
         with unittest.TestCase().assertRaisesRegex(ValueError,'callback missing'):
@@ -42,6 +47,11 @@ class Scheduled(unittest.TestCase):
                 volume,image=setup(v)
                 plan=Schedule(volume,image)
                 for i,stage in enumerate(ORDER):
+                    if i==6:
+                        from unittest.mock import Mock
+                        with self.assertRaisesRegex(ValueError,'missing sealed handoff'):
+                            diskprobe.reserve(volume,stage,image,schedule=plan,script=plan.argv[stage][1:])
+                        plan.handoff=Mock()
                     r,rec=diskprobe.reserve(volume,stage,image,schedule=plan,script=plan.argv[stage][1:])
                     if stage in ONLINE:
                         self.assertEqual({k:r[k] for k in FIELDS},plan.doc['bindings'][ONLINE.index(stage)])
@@ -49,6 +59,7 @@ class Scheduled(unittest.TestCase):
                     retire(plan,r,rec)
                 plan.verify(volume,image)
                 self.assertEqual(plan.cursor,10)
+                self.assertEqual(plan.handoff.check.call_count,4)
                 with self.assertRaisesRegex(ValueError,'stage command'):
                     diskprobe.reserve(volume,ORDER[0],image,schedule=plan,script=plan.argv[ORDER[0]][1:])
 
