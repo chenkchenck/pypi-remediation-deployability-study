@@ -1,0 +1,144 @@
+"""Synthetic three-object transport. No listener, arbitrary request, or production entry."""
+import json,os,re,stat,time
+from contextlib import contextmanager
+from email.message import Message
+from io import BytesIO
+from cold_control import INDEX,MEDIA,transfer_phase
+from cold_review import peer_record
+
+from onefile import pinned,checked_body,check_type
+from request_window import BOUND,canonical,require,snapshot,unique
+from index_evidence import digest
+
+ROUTES=((INDEX,MEDIA),)+tuple((pinned(m)[0],'application/octet-stream') for m in (True,False))
+
+
+def once(folder,name,data):
+    # Bind-mount the other process's directory read-only. No overwriting old receipts.
+    tmp=folder/(name+'.pending')
+    with tmp.open('xb') as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    try:os.link(tmp,folder/name)
+    finally:tmp.unlink()
+    fd=os.open(folder,os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:os.fsync(fd)
+    finally:os.close(fd)
+
+
+def read(folder,name,limit):
+    fd=os.open(folder/name,os.O_NOFOLLOW|os.O_NONBLOCK|os.O_RDONLY)
+    with os.fdopen(fd,'rb') as f:
+        s=os.fstat(fd)
+        require(stat.S_ISREG(s.st_mode) and 0<s.st_size<=limit,'transfer file')
+        value=f.read(limit+1)
+        end=os.fstat(fd)
+        require(s.st_size==len(value)==end.st_size and s.st_mtime_ns==end.st_mtime_ns,'transfer changed')
+        return value
+
+
+def ticket(doc,step,ctx,connection):
+    from cold_sidecar import manifest
+    require(type(step) is int and 0<=step<3 and doc==manifest(doc['cell'],doc['bindings']),'scope')
+    phase=transfer_phase(doc['bindings'][0]['python_version'],step)
+    require(all(ctx[k]==v for k,v in doc['bindings'][phase].items()) and ctx['active'] is True
+            and re.fullmatch('[a-f0-9]{32}',connection),'window')
+    return canonical(dict(manifest=digest(canonical(doc)),step=step,connection=connection,
+                          context=digest(canonical(ctx))))
+
+
+def serve_one(requests,replies,context,doc,i,transport):
+    """Only the isolated upstream proxy may supply restricted_transport here."""
+    require(type(i) is int and 0<=i<3,'ordinal')
+
+    name=str(i)
+    raw=read(requests,name,4096)
+    ctx=snapshot(context)
+    connection=json.loads(raw,object_pairs_hook=unique)['connection']
+    require(raw==ticket(doc,i,ctx[0],connection),'request binding')
+    for j in range(i):
+        prefix=str(j)
+        claim=read(replies,prefix+'.claim',4096)
+        old=json.loads(claim,object_pairs_hook=unique)
+        note=json.loads(read(replies,prefix+'.done',4096),object_pairs_hook=unique)
+        require(claim==read(requests,prefix,4096) and old['manifest']==digest(canonical(doc))
+                and old['step']==j and note['request']==digest(claim)
+                and note['body']==digest(read(replies,prefix+'.body',1000000)),'broken chain')
+        peer_record(note['peer'],ROUTES[j][0])
+        require(connection!=old['connection'],'duplicate connection')
+    once(replies,name+'.claim',raw)
+    url,media=ROUTES[i]
+    peers=[]
+    require(ctx==snapshot(context),'stale request')
+    with transport(peers.append)(url,media,timeout=25) as response:
+        peer,=peers
+        peer_record(peer,url)
+        if i:
+            check_type(response.headers,{})
+            data=checked_body(response,metadata=i==1)
+        else:
+            headers=response.headers.get_all
+            require(response.status==200 and headers('Content-Type')==[MEDIA] and
+                    not any(headers(k) for k in ('Transfer-Encoding','Location','Content-Encoding')),'index headers')
+            length,=headers('Content-Length')
+            require(re.fullmatch('[1-9][0-9]{0,6}',length) and int(length)<=1000000,'index length')
+            data=response.read(int(length)+1)
+            require(len(data)==int(length),'index length')
+        kind=response.headers['Content-Type']
+    require(ctx==snapshot(context) and raw==read(requests,name,4096),'window changed')
+    once(replies,name+'.body',data)
+    once(replies,name+'.done',canonical(dict(request=digest(raw),peer=peer,body=digest(data),media=kind)))
+
+
+def client(requests,replies,doc,audit):
+    @contextmanager
+    def get(url,media,*,timeout):
+        require((url,media) in ROUTES and type(timeout) in (int,float) and 0<timeout<=30,'route')
+        i=ROUTES.index((url,media))
+        name=str(i)
+        w=BOUND.get()
+        w.current()
+        raw=ticket(doc,i,w.ctx,w.key['connection'])
+        require(not any(os.path.lexists(replies/(name+suffix))
+                        for suffix in ('.claim','.body','.done')),'preexisting reply')
+        once(requests,name,raw)
+        deadline=time.monotonic()+timeout
+        while True:
+            w.current()
+            if time.monotonic()>=deadline:raise TimeoutError('transfer')
+            try:
+                note=json.loads(read(replies,name+'.done',4096),object_pairs_hook=unique)
+                break
+            except FileNotFoundError:time.sleep(0.01)
+        data=read(replies,name+'.body',1000000)
+        require(read(replies,name+'.claim',4096)==raw and note['request']==digest(raw) and note['body']==digest(data),'reply binding')
+        peer_record(note['peer'],url)
+        w.current()
+        audit(note['peer'])
+        result=BytesIO(data)
+        result.status=200
+        result.headers=Message()
+        result.headers['Content-Type']=note['media']
+        result.headers['Content-Length']=str(len(data))
+        yield result
+        w.current()
+    return get
+
+
+def install_private(src):
+    """Only in a freshly verified disposable source tree with network disabled."""
+    from cold_sidecar import install
+    from pathlib import Path
+    install(src)
+    sidecar=src/'cold_sidecar.py'
+    text=sidecar.read_text()
+    hook='cold_control.restricted_transport(peer)'
+    require(text.count(hook)==1,'upstream hook')
+    for module in ('isolated_transfer','cold_review','cold_target'):
+        with (src/(module+'.py')).open('xb') as f:
+            f.write(Path(__file__).with_name(module+'.py').read_bytes())
+    text='from isolated_transfer import client as private_client\n'+text.replace(
+        hook,"private_client(Path('/transfer/out'),Path('/transfer/in'),doc,peer)")
+    compile(text,'private-sidecar','exec')
+    sidecar.write_text(text)
