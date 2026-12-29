@@ -88,7 +88,32 @@ class Schedule:
                 'incomplete retirement')
         require(self.sha()==self.pin==self.volume['cold_schedule_sha256']
                 and self.head==binding(self.volume,self.head['image']),'schedule drift')
+        if name in ONLINE:
+            require(row.get('cold_output_sha256')==digest(canonical(self.volume['cold_outputs'])),'missing cold capture')
         previous=self.retired[-1][2] if self.retired else None
         closed=before_next(payload,name,self.argv[name][1:],rec,self.head,self.head['cell'],previous,read)
-        self.retired.append((rec['container'],digest(payload),closed))
+        self.retired.append((rec['container'],digest(payload),closed,row.get('cold_output_sha256')))
         return closed
+
+    def capture_outputs(self,root,row):
+        """Bind the approved private address and the reserved client before disk readback."""
+        from cold_outputs import capture
+        require(self.cursor in (5,6) and len(self.retired)==self.cursor-1
+                and self.sha()==self.pin==self.volume['cold_schedule_sha256']
+                and self.head==binding(self.volume,self.head['image']),'capture order')
+        ident=self.doc['bindings'][self.cursor-5]
+        require(all(row[k]==v for k,v in ident.items()) and row['proxy_ip']=='172.30.0.2'
+                and row['id']==self.volume['records'][-1]['container'],'capture identity')
+        capture(root,self.volume,row,row['proxy_ip'])
+        row['cold_output_sha256']=digest(canonical(self.volume['cold_outputs']))
+
+    def review_outputs(self,root,cell):
+        """Evidence reconciliation only. Never materialize an install input here."""
+        from cold_outputs import reconcile
+        self.verify(self.volume,self.head['image'])
+        require(self.cursor==6 and cell['cold_manifest']==self.doc and self.retired[-1][3]==digest(canonical(self.volume['cold_outputs'])),'review order')
+        h=self.head
+        expected=dict(commit=h['commit'],run_id=h['run_id'],attempt=h['attempt'],
+                      cell_id=h['cell'],image=h['manifest'],python_version=h['python_version'],
+                      fingerprint=h['resource_sha256'],proxy_ip='172.30.0.2')
+        return reconcile(root,self.volume,cell,expected)

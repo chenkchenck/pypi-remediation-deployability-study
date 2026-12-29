@@ -40,6 +40,11 @@ def point(root,volume):
     from offline_plan import verify_inputs
     inputs=verify_inputs(root,volume.get('inputs',{}))
     extras=[]
+    if 'cold_outputs' in volume:
+        from cold_outputs import verify
+        need('report_sha' not in volume and 'downloads' not in volume,'mixed output modes')
+        verify(root,volume)
+        extras.append('report')
     if 'report_sha' in volume:
         from offline_plan import read
         from dependency_chain import sha

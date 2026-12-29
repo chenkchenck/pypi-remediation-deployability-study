@@ -19,6 +19,12 @@ def retire(s,r,rec):
     row=dict(r,id=rec['container'],removed=True,group_removed=True,anchor_final='fixture',
                   anchor_before='fixture',closed='fixture',inner_closed='fixture',disk_after='fixture',
                   journal='fixture',verdict='fixture')
+    if r['stage'] in ONLINE:
+        from cold_schedule import canonical,digest
+        s.volume['cold_outputs']={'fixture':r['execution_id']}
+        with unittest.TestCase().assertRaisesRegex(ValueError,'missing cold capture'):
+            s.retire(json.dumps(row).encode(),None)
+        row['cold_output_sha256']=digest(canonical(s.volume['cold_outputs']))
     payload=json.dumps(row).encode()
     with patch('receipt_diagnostics.before_next',side_effect=ValueError('callback missing')):
         with unittest.TestCase().assertRaisesRegex(ValueError,'callback missing'):
