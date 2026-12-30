@@ -1,0 +1,24 @@
+name: Synthetic cgroup descriptor retention
+on:
+  push:
+    branches: [stage2-terminal-evidence-rc6]
+    paths: ['.github/workflows/retention26.yml']
+permissions:
+  contents: read
+jobs:
+  observe:
+    if: github.run_attempt == 1 && github.event.before == 'c83266738f3943a87a368e3529dfa0637d24f549'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 -IB candidate26/retention_probe.py
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: retention
+          path: retention.json
+          if-no-files-found: error
+          retention-days: 7
