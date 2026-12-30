@@ -7,11 +7,11 @@ def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 def compare(native,bpf,offsets):
-    need(len(native)==80 and native==bpf,'ABI disagreement')
-    values=struct.unpack('<10Q',native)
+    need(len(native)==88 and native==bpf,'ABI disagreement')
+    values=struct.unpack('<11Q',native)
     need(values[0]==offsets['mem_cgroup'] and values[4]==offsets['pids_cgroup'],'CSS disagreement')
-    need(values[3]-values[2]==8 and all(x%8==0 and x<65536 for x in values),'counter layout')
-    return dict(zip(('mem_css','peak','oom','oom_kill','pid_css','pid_event','css_group',
+    need(values[3]-values[2]==values[6]-values[5]==8 and all(x%8==0 and x<65536 for x in values),'counter layout')
+    return dict(zip(('mem_css','peak','oom','oom_kill','pid_css','pid_slot0','pid_slot1','css_group',
                      'group_serial','group_kn','node_id'),values))
 
 def run(out,root):
@@ -23,6 +23,7 @@ def run(out,root):
     out['btf']=inspect(raw)
     offsets,enums=layout(raw)
     out['enums']=enums
+    out['pid_semantics']='INCONCLUSIVE'
     oom,kill=enums['MEMCG_OOM'],enums['MEMCG_OOM_KILL']
     need(0<=oom<kill<32 and kill==oom+1,'unrecognized event positions')
     out['clang']=cmd('clang','--version').decode().splitlines()[0]
@@ -37,8 +38,8 @@ def run(out,root):
             '-fno-addrsig','-I.',f'-DOOM={oom}',f'-DKILL={kill}','-c',src/'counter_types.c','-o',obj)
         dump=cmd('readelf','-x','.rodata',obj).decode('ascii')
         rows=[line.split() for line in dump.splitlines() if line.strip().startswith('0x')]
-        need([int(r[0],16) for r in rows]==list(range(0,80,16)),'section extent')
-        (root/(target+'.bin')).write_bytes(bytes.fromhex(''.join(v for row in rows for v in row[1:5])))
+        need([int(r[0],16) for r in rows]==list(range(0,88,16)),'section extent')
+        (root/(target+'.bin')).write_bytes(bytes.fromhex(''.join(v for i,row in enumerate(rows) for v in row[1:3 if i==5 else 5])))
         out['objects'][target]=digest(root/obj)
     out['matched_offsets']=compare(*[(root/(t+'.bin')).read_bytes() for t in out['objects']],offsets)
     out['step']='layout-comparison-only'
