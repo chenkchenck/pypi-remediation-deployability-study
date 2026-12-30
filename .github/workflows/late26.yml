@@ -7,11 +7,11 @@ permissions:
   contents: read
 jobs:
   trial:
-    if: github.run_attempt == 1 && github.event.before == '401a13988389ad22f964934c3cc20f5e9be6c58b'
+    if: github.run_attempt == 1 && github.event.before == 'e1fd0dde38a2df0479176a337bdad99bed0a4a4b'
     strategy:
       fail-fast: false
       matrix:
-        python: ['3.11']
+        python: ['3.11','3.12','3.13']
     env:
       FIXTURE_PYTHON: ${{ matrix.python }}
     runs-on: ubuntu-24.04

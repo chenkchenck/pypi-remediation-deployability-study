@@ -16,7 +16,8 @@ def replay(root,identity):
     volume=parse('volume')
     need(volume['synthetic'] is True and volume['production_eligible'] is False and
          volume['cleanup'] is True and volume['detached'] is True,'volume')
-    if 'layer_trial.py' in read('pins').decode():
+    need('layer_trial.py' in read('pins').decode(),'layer pin')
+    def verify_layers():
         from layer_trial import mount_identity,SIZE
         before=parse('layer-mounted')
         after=parse('layer-detached')
@@ -26,10 +27,12 @@ def replay(root,identity):
              <after['before']<after['after']<parse('before-layer-release') and after['detached'] is True,'layer order')
         for record in (before,after):
             mount_identity([record['mount']],mount,record['key'])
+    verify_layers()
     commands=parse('plan')['commands']|parse('online-commands')
     docs={}
     pins={}
     need({p.name for p in root.glob('late-*')}=={'late-'+s+'.json' for s in NINE},'late inventory')
+    build=None
     for s in NINE:
         r=parse(s+'.json')
         m=parse('late-'+s+'.json')
@@ -37,6 +40,9 @@ def replay(root,identity):
              m['container']==r['id'] and m['execution']==r['execution_id'] and
              m['stage']==s and m['group']==r['start']['group'] and m['run']==r['run_id']
              and m['attempt']==r['attempt'] and m['commit']==r['commit'],'observer context')
+        current=m['reader_sha256'],m['abi']
+        if build is None:build=current
+        need(current==build,'observer build changed')
         from teardown_trial import reader_window
         window,transcript=reader_window(m)
         need(window==m['link_window'] and transcript==m['reader'],'observer substitution')

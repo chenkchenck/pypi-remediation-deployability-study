@@ -8,6 +8,17 @@ def persist(out,stage,record):
     with (out/('late-'+stage+'.json')).open('x') as f:
         json.dump(record,f,sort_keys=True)
 
+def materialize(cache,root,info):
+    from hashlib import sha256
+    data,header,reader=cache
+    meta=json.loads(data)
+    need(sha256(header).hexdigest()==meta['abi']['header_sha256'] and
+         sha256(reader).hexdigest()==meta['reader_sha256'],'observer cache drift')
+    for name,raw in [('reader',reader),('types.h',header)]:
+        with (root/name).open('xb') as f:f.write(raw)
+    (root/'reader').chmod(0o500)
+    info.update(abi=meta['abi'],reader_sha256=meta['reader_sha256'])
+
 def arm(stack,out,row,leaf):
     need(os.getuid()==0 and sys.argv[3:]==['--closed-nine'] and
          os.environ['GITHUB_RUN_ATTEMPT']=='1' and row['synthetic'] is True and
@@ -17,7 +28,14 @@ def arm(stack,out,row,leaf):
               group=row['start']['group'],container=row['id'],execution=row['execution_id'],
               commit=row['commit'],run=row['run_id'],attempt=row['attempt'],stage=row['stage'])
     stack.callback(persist,out,row['stage'],info)
-    prepare(info,root)
+    # Only reuse host ABI and reader in this cell. Each leaf still gets its own
+    # compiled ID, fresh object, map, links, serial and independent terminal log.
+    if not hasattr(stack,'observer_build'):
+        prepare(info,root)
+        meta=json.dumps(dict(abi=info['abi'],reader_sha256=info['reader_sha256']))
+        stack.observer_build=(meta,(root/'types.h').read_bytes(),(root/'reader').read_bytes())
+    else:
+        materialize(stack.observer_build,root,info)
     inode=info['group'][1]
     proc=bind(info,root,stack,leaf,inode)
     need(proc.poll() is None and leaf.stat().st_ino==inode and
