@@ -10,7 +10,7 @@ FIELDS={
     'cgroup':{'kn','self','subsys'},
     'kernfs_node':{'id'},
 }
-FUNCTIONS={'mem_cgroup_css_offline','mem_cgroup_css_free','pids_css_offline',
+FUNCTIONS={'pids_current_read','mem_cgroup_css_offline','mem_cgroup_css_free','pids_css_offline',
            'pids_css_free','css_free_rwork_fn','css_killed_work_fn','cgroup_rmdir'}
 # BTF v1 variable payload widths (bytes). No locations, offsets or addresses exported.
 WIDTH={0:0,1:4,2:0,3:12,4:12,5:12,6:8,7:0,8:0,9:0,10:0,11:0,

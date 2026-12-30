@@ -1,4 +1,4 @@
-name: Join delayed teardown receipts after isolated containers
+name: Bind blocked BOOT from the host before synthetic release
 on:
   push:
     branches: [stage2-terminal-evidence-rc6]
@@ -7,14 +7,14 @@ permissions:
   contents: read
 jobs:
   observe:
-    if: github.run_attempt == 1 && github.event.before == 'cba7aad176b6ad1f1201481a5ad8030642f3526e'
+    if: github.run_attempt == 1 && github.event.before == '977083de2b042d013957671289a19860ad0e73c1'
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - run: python3 -B candidate26/teardown_trial.py
+      - run: python3 -B candidate26/host_binding.py
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

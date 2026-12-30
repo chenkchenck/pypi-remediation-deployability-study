@@ -92,16 +92,41 @@ def ordered(cases):
              and c['image_id']==cases[0]['image_id'],'baseline')
         prior=c['clean_ns']
 
+def prepare(out,root):
+    src=Path(__file__).resolve().parent
+    abi=out['abi']={}
+    compare_types(abi,root)
+    need(all(abi['enums'].get(k)==v for k,v in dict(PIDCG_MAX=0,PIDCG_FORKFAIL=1,MEMCG_OOM=3,MEMCG_OOM_KILL=4).items()),'enum')
+    need({'pids_current_read','pids_css_free','mem_cgroup_css_free','mem_cgroup_css_offline'}<=set(abi['btf']['callbacks']),'callbacks')
+    sp.run(['gcc','-Wall','-Werror',src/'teardown_reader.c','-l:libbpf.so.1','-o','reader'],check=True,cwd=root)
+    out['reader_sha256']=digest(root/'reader')
+
+def bind(out,root,stack,leaf,inode):
+    src=Path(__file__).resolve().parent
+    out['host_reader']=os.getpid()
+    need(type(inode) is int and inode>0 and leaf.stat().st_ino==inode,'pinned leaf')
+    sp.run(['clang','-O2','-g','-target','bpfel','-Wno-unknown-attributes','-Wno-visibility',
+            '-I.',f'-DHOST_READER={os.getpid()}ULL',f'-DFIXTURE_ID={inode}ULL','-c',src/'teardown.bpf.c','-o','fixture.o'],cwd=root,check=True)
+    out['fixture_sha256']=digest(root/'fixture.o')
+    log=root/'output'
+    with log.open('x') as stream:
+        proc=sp.Popen(['sudo','-n','/usr/bin/timeout','-k','3','50',str(root/'reader')],cwd=root,
+                      stdin=sp.DEVNULL,stdout=stream,stderr=sp.STDOUT)
+    stack.callback(collect,out,proc,log)
+    for _ in range(100):
+        need(leaf.stat().st_ino==inode and (leaf/'pids.current').read_text()=='1\n','host read')
+        if proc.poll() is not None or log.read_text().startswith('BOUND '):break
+        time.sleep(.1)
+    need(proc.poll() is None and re.fullmatch('BOUND [1-9][0-9]*\n',log.read_text()),'binding')
+    out['binding']=log.read_text().strip()
+    out['bound_ns']=time.monotonic_ns()
+    return proc
+
 def trial(out,root,stack):
     src=Path(__file__).resolve().parent
     out['mount']=hierarchy()
     out['page']=os.sysconf('SC_PAGE_SIZE')
-    abi=out['abi']={}
-    compare_types(abi,root)
-    need(all(abi['enums'].get(k)==v for k,v in dict(PIDCG_MAX=0,PIDCG_FORKFAIL=1,MEMCG_OOM=3,MEMCG_OOM_KILL=4).items()),'enum')
-    need({'pids_css_free','mem_cgroup_css_free','mem_cgroup_css_offline'}<=set(abi['btf']['callbacks']),'callbacks')
-    sp.run(['gcc','-Wall','-Werror',src/'teardown_reader.c','-l:libbpf.so.1','-o','reader'],check=True,cwd=root)
-    out['reader_sha256']=digest(root/'reader')
+    prepare(out,root)
     image=out['image']=json.loads(Path('audit25/images.json').read_bytes())['3.11']
     docker('pull','--platform=linux/amd64',image)
     iid=out['image_id']=docker('image','inspect','--format','{{.Id}}',image)
@@ -127,20 +152,7 @@ def trial(out,root,stack):
         inode=out['inode']=leaf.stat().st_ino
         out['before']=point(leaf,inode,pid)
         need(out['before']['pids.max']=='1\n' and out['before']['pids.events']=='max 0\n','limits')
-        sp.run(['clang','-O2','-g','-target','bpfel','-Wno-unknown-attributes','-Wno-visibility',
-                '-I.',f'-DFIXTURE_ID={inode}ULL','-c',src/'teardown.bpf.c','-o','fixture.o'],cwd=root,check=True)
-        out['fixture_sha256']=digest(root/'fixture.o')
-        log=root/'output'
-        with log.open('x') as stream:
-            proc=sp.Popen(['sudo','-n','/usr/bin/timeout','-k','3','50',str(root/'reader')],cwd=root,
-                          stdin=sp.DEVNULL,stdout=stream,stderr=sp.STDOUT)
-        stack.callback(collect,out,proc,log)
-        for _ in range(100):
-            if proc.poll() is not None or log.read_text().startswith('BOUND '):break
-            time.sleep(.1)
-        need(proc.poll() is None and re.fullmatch('BOUND [1-9][0-9]*\n',log.read_text()),'binding')
-        out['binding']=log.read_text().strip()
-        out['bound_ns']=time.monotonic_ns()
+        proc=bind(out,root,stack,leaf,inode)
         need(docker('logs',cid)=='ready' and hierarchy()==out['mount'],'release')
         out['released_ns']=time.monotonic_ns()
         docker('kill','--signal=USR1',cid)

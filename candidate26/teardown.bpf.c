@@ -14,27 +14,22 @@ struct {
 } sample_map SEC(".maps");
 static word (*clock_ns)(void)=(void *)5;
 static void *(*lookup)(void *,const void *)=(void *)1;
-static word (*current_id)(void)=(void *)80;
-static struct task_struct *(*current_task_ptr)(void)=(void *)158;
+static word (*host_identity)(void)=(void *)14;
 static long (*read_field)(void *,unsigned int,const void *)=(void *)113;
 static __attribute__((always_inline)) inline struct counts *sample(void) {
     unsigned int key=0;
     return lookup(&sample_map,&key);
 }
-SEC("tp/syscalls/sys_enter_getpid")
-int bind_fixture(void *ctx) {
-    if (current_id()!=FIXTURE_ID) return 0;
+/* The observer is activated only by the specified host reader on the selected
+ * leaf. The container remains blocked in BOOT and need not call getpid. */
+SEC("fentry/pids_current_read")
+int bind_fixture(word *ctx) {
+    if ((host_identity()>>32)!=HOST_READER) return 0;
+    struct cgroup_subsys_state *css=(void *)ctx[0];
+    if (css->cgroup->kn->id!=FIXTURE_ID) return 0;
     struct counts *s=sample();
     if (!s || s->bound) return 0;
-    struct task_struct *t=current_task_ptr();
-    struct css_set *set=0;
-    struct cgroup *group=0;
-    word serial=0;
-    if (read_field(&set,sizeof(set),&t->cgroups) ||
-        read_field(&group,sizeof(group),&set->dfl_cgrp) ||
-        read_field(&serial,sizeof(serial),&group->self.serial_nr)) {
-        s->errors++; return 0;
-    }
+    word serial=css->cgroup->self.serial_nr;
     if (!serial) { s->errors++; return 0; }
     s->serial=serial;
     s->bound=1;
