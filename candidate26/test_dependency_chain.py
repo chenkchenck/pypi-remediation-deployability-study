@@ -36,6 +36,7 @@ class Dependency(unittest.TestCase):
             row=dict(target_id='T',python_version='3.11',stage=stage,run_id='9',execution_id=str(i))
             self.rows.append(row)
             self.logs.append([dict(row,event_id=f'{i*4+j:032x}',action='cache_hit' if i else 'fetched_and_cached',
+                integrity='hit_verified' if i else 'fresh_verified',
                 url=url,filename=file,sha256=pin,bytes=(self.root/group/file).stat().st_size)
                 for j,(url,(group,file,pin)) in enumerate(chain.sources().items())])
 
@@ -51,6 +52,11 @@ class Dependency(unittest.TestCase):
             return chain.events(b'\n'.join(json.dumps(r).encode() for r in log),row)
         for log,row in zip(self.logs,self.rows):
             self.assertEqual(read(log,row),log)
+            for bad_integrity in (None,'hit_verified' if log is self.logs[0] else 'fresh_verified'):
+                bad=[dict(item) for item in log]
+                if bad_integrity is None:del bad[0]['integrity']
+                else:bad[0]['integrity']=bad_integrity
+                with self.assertRaisesRegex(ValueError,'pre-serve integrity'):read(bad,row)
             for mutation in [dict(action='denied'),dict(event_id=log[0]['event_id']),dict(execution_id='wrong'),
                              dict(sha256=log[1]['sha256']),dict(filename='other'),dict(bytes=True),
                              dict(url='https://other.invalid/')]:

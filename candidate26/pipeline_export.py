@@ -161,6 +161,7 @@ def verify_transfers(out,cell):
             require(size<65536,'fixture size')
             entry=dict(member=str(i),sha256=pin,bytes=size)
             require(expected.setdefault(key,entry)==entry,'transfer length')
+    chain.event_coverage([row['events'] for row in cell['records'][4:6]])
     require(cell.get('transfer_archive')==expected,'transfer manifest')
     with open(os.devnull,'wb') as sink:
         for item in expected.values():

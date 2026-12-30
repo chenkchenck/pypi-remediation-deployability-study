@@ -50,7 +50,9 @@ def events(raw,r):
     check([e['url'] for e in records]==list(expected),'upstream sequence')
     check(r['stage'] in ('dependency_resolution','dependency_acquisition'),'online stage')
     action='fetched_and_cached' if r['stage']=='dependency_resolution' else 'cache_hit'
+    expected_integrity='fresh_verified' if action=='fetched_and_cached' else 'hit_verified'
     for e in records:
+        check(e.get('integrity')==expected_integrity,'pre-serve integrity')
         _,file,pin=expected[e['url']]
         check(all(e[k]==r[k] for k in ('stage','target_id','execution_id','python_version','run_id'))
               and e['action']==action and re.fullmatch('[a-f0-9]{32}',e['event_id']),'proxy binding')
@@ -58,6 +60,12 @@ def events(raw,r):
               'dependency identity')
     check(len(set(e['event_id'] for e in records))==len(expected),'duplicate event')
     return records
+
+def event_coverage(logs):
+    size=len(sources())
+    check(len(logs)==2 and all(len(log)==size for log in logs) and
+          len({e['event_id'] for log in logs for e in log})==2*size,'event coverage')
+
 
 def resolution(report,deps,ip):
     check(len(report['install'])==3 and len(deps)==2,'dependency count')
@@ -152,7 +160,7 @@ def cache(root,metadata,logs):
         check(meta==dict(sha256=pin,source_urls=[url]),'cache identity')
         check(all(sum(e['url']==url and e['bytes']==len(payload) for e in log)==1 for log in logs),'byte count')
         result[key]=base64.b64encode(payload).decode()
-    check(len(logs)==2 and len({e['event_id'] for log in logs for e in log})==8,'event coverage')
+    event_coverage(logs)
     return dict(metadata=metadata,payloads=result)
 
 

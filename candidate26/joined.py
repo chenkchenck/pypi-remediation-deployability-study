@@ -122,8 +122,8 @@ def exercise(temp,root,cell,v,image,ip,net):
             raw=capture(log)
             r['event_log_b64']=base64.b64encode(raw).decode()
             r['events']=chain.events(raw,r)
-            expected='fresh_verified' if stage=='dependency_resolution' else 'hit_verified'
-            check(all(e['integrity']==expected for e in r['events']),'pre-serve integrity')
+            if stage=='dependency_acquisition':
+                chain.event_coverage([item['events'] for item in cell['records'] if item['stage'] in NET])
             observed=capture(root/'audit/request_windows.jsonl')
             request_window.review(observed,[item for item in cell['records'] if item['stage'] in NET])
             r['window_prefix_sha256']=sha(observed)
