@@ -1,4 +1,4 @@
-name: Distinguish offline and free for isolated cgroups
+name: Join delayed teardown receipts after isolated containers
 on:
   push:
     branches: [stage2-terminal-evidence-rc6]
@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   observe:
-    if: github.run_attempt == 1 && github.event.before == 'dcaf0e00ee1aaaa754315e22489bc59f3162cf44'
+    if: github.run_attempt == 1 && github.event.before == 'cba7aad176b6ad1f1201481a5ad8030642f3526e'
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     steps:

@@ -36,3 +36,28 @@ class Teardown(unittest.TestCase):
     def test_cleanup(self):
         for k,v in dict(removed=False,absent=False,exit=137,oom=True,reader_exit=-8,reader='').items():
             with self.subTest(k=k),self.assertRaises(RuntimeError):check(dict(fixture(),**{k:v}))
+
+class AsyncBinding(unittest.TestCase):
+    def test_order(self):
+        from teardown_trial import ordered
+        import copy
+        cases=[]
+        for i,mode in enumerate(['control','control','oom']):
+            t=i*10
+            cases.append(dict(mode=mode,id=str(i),inode=i+1,execution_id=str(i),
+                binding=f'BOUND {i+1}',reader=f'BOUND {i+1}\nFINAL',
+                start_ns=t+1,bound_ns=t+2,released_ns=t+3,clean_ns=t+4,
+                joined_ns=40-i,removed=True,absent=True,reader_exit=0,
+                mount='a',image='b',image_id='c'))
+        ordered(cases)
+        for k in ('id','inode','execution_id','binding'):
+            bad=copy.deepcopy(cases)
+            bad[1][k]=bad[0][k]
+            with self.assertRaisesRegex(RuntimeError,'reused'):ordered(bad)
+        for key,val,why in [('reader',cases[0]['reader'],'substitution'),('start_ns',3,'overlap'),
+                            ('joined_ns',13,'overlap'),('image','other','baseline'),
+                            ('removed',False,'cleanup'),('reader_exit',1,'cleanup')]:
+            bad=copy.deepcopy(cases)
+            bad[1][key]=val
+            with self.assertRaisesRegex(RuntimeError,why):ordered(bad)
+        with self.assertRaisesRegex(RuntimeError,'plan'):ordered(cases[:-1])

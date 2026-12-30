@@ -1,6 +1,7 @@
 """Disposable Runner only. One denied fork on an isolated trusted synthetic PID 1."""
 import json,os,platform,re,subprocess as sp,tempfile,time,uuid
 from pathlib import Path
+from contextlib import ExitStack
 from retention_probe import need,docker
 from scope26 import hierarchy
 from check_types import digest,run as compare_types
@@ -34,7 +35,7 @@ if sys.argv[1]=="oom":x=bytearray(192*1024*1024)
 def point(leaf,inode,pid):
     need(leaf.stat().st_ino==inode and (leaf/'cgroup.procs').read_text()==str(pid)+'\n','membership')
     return {k:(leaf/k).read_text() for k in ('pids.max','pids.current','pids.events','pids.events.local',
-                                              'memory.peak','memory.events','memory.max')}
+                                              'memory.peak','memory.events','memory.max','memory.stat')}
 
 def check(out):
     need(out['mode'] in ('control','oom'),'fixture mode')
@@ -61,7 +62,27 @@ def check(out):
     need(mem==1 and free_ns>=offline_ns and peak<=pages<2**52,'memory callback')
     need((oom,killed)==(attempts,victims),'late event change')
 
-def trial(out,root):
+def collect(out,proc,log):
+    try:
+        out['reader_exit']=proc.wait(timeout=56)
+    finally:
+        out['reader']=log.read_text()
+        out['joined_ns']=time.monotonic_ns()
+
+def ordered(cases):
+    need([c['mode'] for c in cases]==['control','control','oom'],'case plan')
+    for key in ('id','inode','binding','execution_id'):
+        need(len({c[key] for c in cases})==len(cases),'reused '+key)
+    prior=0
+    for c in cases:
+        need(prior<c['start_ns']<c['bound_ns']<c['released_ns']<c['clean_ns']<=c['joined_ns'],'overlap')
+        need(c['removed'] is True and c['absent'] is True and c['reader_exit']==0,'cleanup')
+        need(c['reader'].splitlines()[0]==c['binding'],'binding substitution')
+        need(c['mount']==cases[0]['mount'] and c['image']==cases[0]['image']
+             and c['image_id']==cases[0]['image_id'],'baseline')
+        prior=c['clean_ns']
+
+def trial(out,root,stack):
     src=Path(__file__).resolve().parent
     out['mount']=hierarchy()
     out['page']=os.sysconf('SC_PAGE_SIZE')
@@ -74,7 +95,9 @@ def trial(out,root):
     image=out['image']=json.loads(Path('audit25/images.json').read_bytes())['3.11']
     docker('pull','--platform=linux/amd64',image)
     iid=out['image_id']=docker('image','inspect','--format','{{.Id}}',image)
-    token='s2-single-'+uuid.uuid4().hex
+    out['execution_id']=uuid.uuid4().hex
+    token='s2-single-'+out['execution_id']
+    out['start_ns']=time.monotonic_ns()
     proc=None
     cid=None
     try:
@@ -101,11 +124,15 @@ def trial(out,root):
         with log.open('x') as stream:
             proc=sp.Popen(['sudo','-n','/usr/bin/timeout','-k','3','50',str(root/'reader')],cwd=root,
                           stdin=sp.DEVNULL,stdout=stream,stderr=sp.STDOUT)
+        stack.callback(collect,out,proc,log)
         for _ in range(100):
             if proc.poll() is not None or log.read_text().startswith('BOUND '):break
             time.sleep(.1)
         need(proc.poll() is None and re.fullmatch('BOUND [1-9][0-9]*\n',log.read_text()),'binding')
+        out['binding']=log.read_text().strip()
+        out['bound_ns']=time.monotonic_ns()
         need(docker('logs',cid)=='ready' and hierarchy()==out['mount'],'release')
+        out['released_ns']=time.monotonic_ns()
         docker('kill','--signal=USR1',cid)
         for _ in range(20):
             if docker('logs',cid)=='ready\nlimited':break
@@ -116,21 +143,18 @@ def trial(out,root):
         out['exit']=int(docker('wait',cid))
         out['oom']=json.loads(docker('inspect','--format','{{json .State.OOMKilled}}',cid))
     finally:
-        try:
-            ids=docker('ps','-aq','--no-trunc','--filter','name=^/'+token+'$')
-            if ids:
-                need(ids==cid,'cleanup identity')
-                docker('rm','-f',cid)
-            out['removed']=not docker('ps','-aq','--filter','name=^/'+token+'$')
-        finally:
-            if proc is not None:
-                out['reader_exit']=proc.wait(timeout=56)
-                out['reader']=log.read_text()
+        ids=docker('ps','-aq','--no-trunc','--filter','name=^/'+token+'$')
+        if ids:
+            need(ids==cid,'cleanup identity')
+            docker('rm','-f',cid)
+        out['removed']=not docker('ps','-aq','--filter','name=^/'+token+'$')
     try:leaf.stat()
     except FileNotFoundError:out['absent']=True
     need(hierarchy()==out['mount'],'mount changed')
-    check(out)
-    out['single_case_verified']=True
+    need(out['removed'] and out.get('absent') and out['oom'] is (out['mode']=='oom')
+         and out['exit']==(137 if out['oom'] else 0),'container cleanup')
+    out['clean_ns']=time.monotonic_ns()
+    out['pending_at_cleanup']=proc.poll() is None
 
 if __name__=='__main__':
     need(os.getuid()!=0 and os.environ['GITHUB_RUN_ATTEMPT']=='1' and platform.machine()=='x86_64','scope')
@@ -138,15 +162,20 @@ if __name__=='__main__':
              scope='synthetic-only',terminal='INCONCLUSIVE',production_eligible=False)
     try:
         out['cases']=[]
-        for mode in ('control','oom'):
-            row={'mode':mode}
-            out['cases'].append(row)
+        with ExitStack() as readers:
+            for mode in ('control','control','oom'):
+                row={'mode':mode}
+                out['cases'].append(row)
+                directory=readers.enter_context(tempfile.TemporaryDirectory())
+                trial(row,Path(directory),readers)
+        ordered(out['cases'])
+        for row in out['cases']:
             try:
-                with tempfile.TemporaryDirectory() as d:trial(row,Path(d))
+                check(row)
             except RuntimeError as exc:
                 row['error']=str(exc)
-                # Only a delayed free after confirmed cleanup permits another isolated diagnostic.
-                if str(exc)!='memory callback':raise
+            else:
+                row['single_case_verified']=True
         need(all(row.get('single_case_verified') is True for row in out['cases']),'missing final callback')
     finally:
         with open('trial.json','x') as f:json.dump(out,f,indent=2)
