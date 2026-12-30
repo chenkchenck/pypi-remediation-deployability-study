@@ -66,6 +66,8 @@ def run(cell,root):
         row=dict(spec(cell,root,stage,plan[stage]),execution_id=uuid.uuid4().hex)
         cell['records'].append(row)
         execute(root,row,row['launch'],'none',lifetime_image=row['image']).check_returncode()
+        from stage_review import check_cold_transition
+        check_cold_transition(row)
         cold_target.verify_input(root)
         require(not any((root/'offline').iterdir()),'prefix contamination')
 

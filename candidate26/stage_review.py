@@ -115,6 +115,25 @@ def memory_envelope(record):
 
 
 def review_stage(record, cleanup):
+    return _review_stage(record, lambda: bounds(dict(record, cleanup=cleanup)))
+
+
+def check_cold_transition(record):
+    """Stop the synthetic cold path before the next stage, without certifying the cell."""
+    from event_bounds import stage_bounds
+    from pipeline_export import verify_admission
+    require(record['synthetic'] is True and record['production_eligible'] is False
+            and record['attempt']=='1' and record['admission_probe'] is True, 'cold scope')
+    require(record.get('failure_category') is None and not record.get('network_denied_events')
+            and not record.get('timeout') and 'cancel_signal' not in record, 'cold anomaly')
+    review = _review_stage(record, lambda: stage_bounds(record))
+    require(review['observed_exit']==0 and review['measurement_validity']=='INCONCLUSIVE'
+            and set(review['signals']) <= {'leaf_terminal_unproven','leaf_read_loss'},
+            'cold host evidence')
+    verify_admission(record)
+
+
+def _review_stage(record, read_bounds):
     result = postflight(record)
     flags = set(result['signals'])
     windows = {}
@@ -157,7 +176,7 @@ def review_stage(record, cleanup):
             flags.add('leaf_read_loss')
         else:
             require(not {'state_at_read_loss','read_failed_at','state_observed_at'} & record.keys(), 'lost_errno')
-        observed = bounds(dict(record, cleanup=cleanup))
+        observed = read_bounds()
         require(record.get('admission_probe') is True, 'missing admission')
         evidence = result['event_floor'] = observations(record)
         require('run_id' not in record or 'parent_watch' in record,'missing parent monitor')

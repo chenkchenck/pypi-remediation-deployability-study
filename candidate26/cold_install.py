@@ -66,6 +66,8 @@ def run(cell,root):
         cell['records'].append(row)
         if stage==stages[6]:capture(cell,root,row,'before',cold=True)
         execute(root,row,row['launch'],'none',lifetime_image=row['image']).check_returncode()
+        from stage_review import check_cold_transition
+        check_cold_transition(row)
         cold_cache.verify_offline(root/'offline',cell['offline_handoff'])
         if stage!=stages[8]:
             capture(cell,root,row,'installed' if stage==stages[6] else 'imported',cold=True)

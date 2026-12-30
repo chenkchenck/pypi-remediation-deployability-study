@@ -58,6 +58,8 @@ def stages(cell,root,src):
             proc.check_returncode()
         finally:
             context(False)
+        from stage_review import check_cold_transition
+        check_cold_transition(r)
         cold_target.verify_input(root)
         if ident['stage']=='dependency_resolution':
             from cold_parser import parse
@@ -112,6 +114,8 @@ def review_capture(cell):
     verify_cell_host(cell)
     reviews=cell['reviews']=[]
     for row in cell['records']:
+        from stage_review import check_cold_transition
+        check_cold_transition(row)
         result=review_resources(row,cell['cleanup'])
         reviews.append(result)
         from host_intervals import partition

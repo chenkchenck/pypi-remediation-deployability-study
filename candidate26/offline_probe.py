@@ -76,6 +76,8 @@ def run(cell,root):
     cell['records'].append(row)
     proc=execute(root,row,row['launch'],'none',lifetime_image=row['image'])
     proc.check_returncode()
+    from stage_review import check_cold_transition
+    check_cold_transition(row)
     verify_offline(root/'offline',cell['offline_handoff'])
     row['probe_result']=validate(row['stdout'],row['python_version'])
 

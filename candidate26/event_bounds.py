@@ -24,6 +24,13 @@ def count(metrics, file, name):
 
 
 def bounds(record):
+    if record["cleanup"] is not True:
+        raise ValueError("incomplete cleanup")
+    return stage_bounds(record)
+
+
+def stage_bounds(record):
+    """Stage teardown only. Shared volume cleanup is still outstanding."""
     first, last = record["anchor_before"], record["anchor_after"]
     pre, post = record["parent_start"], record["parent_end"]
     children = ["docker-" + record["anchor"] + ".scope"]
@@ -35,7 +42,7 @@ def bounds(record):
             or pre["children"] != children or post["children"] != children
             or first["children"] or last["children"]):
         raise ValueError("group identity")
-    if not all(record[k] is True for k in ("removed", "anchor_removed", "cleanup", "payload_released")):
+    if not all(record[k] is True for k in ("removed", "anchor_removed", "payload_released")):
         raise ValueError("incomplete cleanup")
     if record["cgroup"] != "/" + record["parent"] + "/docker-" + record["container"] + ".scope":
         raise ValueError("leaf identity")

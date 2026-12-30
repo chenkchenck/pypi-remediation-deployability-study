@@ -41,7 +41,9 @@ class ByteProbe(unittest.TestCase):
 
     def test_probe_and_rejections(self):
         with patch('cell26.execute',side_effect=self.execute),patch('cold_cache.verify_offline') as check:
-            probe.run(self.cell,self.root)
+            with patch('stage_review.check_cold_transition') as transition:
+                probe.run(self.cell,self.root)
+                transition.assert_called_once_with(self.cell['records'][-1])
             self.assertEqual(check.call_count,2)
         probe.review(self.cell)
         for k,v in [('execution_id','download'),('handoff_sha256','other'),('quota_device','7:2'),

@@ -37,3 +37,23 @@ class ColdPrefix(unittest.TestCase):
             self.assertEqual(len(cell['records']),1)
             self.assertEqual(execute.call_args.args[3],'none')
             with self.assertRaisesRegex(ValueError,'prefix coverage'):prefix.review(cell)
+
+    def test_zero_exit_monitor_loss_stops_next_stage(self):
+        import subprocess
+        cell=dict(key=['synthetic','3.11','linux/amd64'],loop='7:1',commit='a'*40,
+                  run_id='1',attempt='1',image=IMAGES['3.11'],fingerprint='fp',
+                  records=[],synthetic=True,production_eligible=False)
+        def lost(root,row,*args,**kwargs):
+            row.update(state={'ExitCode':0},monitor_error='lost host')
+            return subprocess.CompletedProcess([],0)
+        with tempfile.TemporaryDirectory() as d,patch('cell26.execute',side_effect=lost) as execute:
+            root=Path(d)
+            (root/'inputs').mkdir()
+            (root/'offline').mkdir()
+            (root/'offline').chmod(0o755)
+            cold_target.prepare_input(root)
+            with self.assertRaisesRegex(ValueError,'cold host evidence'):
+                prefix.run(cell,root)
+            self.assertEqual(execute.call_count,1)
+            self.assertEqual(cell['records'][0]['monitor_error'],'lost host')
+            self.assertNotIn('cleanup',cell)
