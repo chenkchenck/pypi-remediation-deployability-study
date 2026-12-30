@@ -63,6 +63,11 @@ def collect(link,save):
     cell['cache_sidecars']={k:base64.b64encode(read(cache,k+'.sha256',4096)).decode()
                             for k in cold_cache.layout()}
     cell['cache_payloads']=cold_cache.after_stop(cache,before)
+    # trial.save writes json.dump defaults. Keep the pre-assessment bytes bound
+    # to the host volume even though assess() adds derived fields to cell.
+    volume=link.schedule.volume
+    require('cold_capture_sha256' not in volume,'capture reuse')
+    pin=digest(json.dumps(cell,allow_nan=False).encode('ascii'))
     save('cold-before-removal.json',cell)
     assess(cell)
     result=observations(cell)
@@ -70,4 +75,22 @@ def collect(link,save):
     check_peers(link.schedule.volume['upstream']['resolved'],result)
     link.windows.finish(link.schedule.doc,result)
     require(before==cold_cache.inventory(cache),'collector cache drift')
+    volume['cold_capture_sha256']=pin
     return cell,result
+
+
+def review_capture_bytes(raw,volume,receipts):
+    """Check the retired copy before it can enter the measurement manifest."""
+    require(digest(raw)==volume['cold_capture_sha256'],'retired capture drift')
+    audit=json.loads(raw,object_pairs_hook=unique)
+    verify_origin(audit)
+    require(len(audit['records'])==2,'retired capture inventory')
+    for row,stage in zip(audit['records'],('dependency_resolution','dependency_acquisition'),strict=True):
+        payload=receipts[stage]
+        require(row['host_receipt_sha256']==digest(payload),'retired host digest')
+        host=json.loads(payload,object_pairs_hook=unique)
+        require(row['stage']==host['stage']==stage and row['container']==host['id']
+                and all(canonical(row[k])==canonical(host[k]) for k in
+                        ('execution_id','state','proxy_during','context')),'retired client drift')
+    assess(audit)
+    return audit

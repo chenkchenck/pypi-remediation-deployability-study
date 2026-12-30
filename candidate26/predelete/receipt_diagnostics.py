@@ -106,10 +106,10 @@ def export(records,cases,volume,identity,read,names,driver):
         closure['cold_network']=review(volume,{k:json.loads(v,object_pairs_hook=unique)
                                                for k,v in records.items()},identity['image'])
         need(volume['network_review']==closure['cold_network'],'network review drift')
-        from cold_collect import observations
+        from cold_collect import observations,review_capture_bytes
         from cold_destinations import check_peers,mappings
         transfer=read('cold-before-removal.json')
-        audit=json.loads(transfer,object_pairs_hook=unique)
+        audit=review_capture_bytes(transfer,volume,records)
         upstream=volume['upstream']
         from cold_policy import replay
         replay(upstream,volume['daemon_facts'][1]['engine'],volume['pair_attempt']['ids'][1],
