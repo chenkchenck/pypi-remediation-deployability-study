@@ -78,6 +78,16 @@ def ordered(cases):
         need(prior<c['start_ns']<c['bound_ns']<c['released_ns']<c['clean_ns']<=c['joined_ns'],'overlap')
         need(c['removed'] is True and c['absent'] is True and c['reader_exit']==0,'cleanup')
         need(c['reader'].splitlines()[0]==c['binding'],'binding substitution')
+        # bpf_ktime_get_ns and Python monotonic_ns use host CLOCK_MONOTONIC.
+        # Deletion can precede the callback. Only the detached reader is an upper bound.
+        transcript=c['reader'].splitlines()
+        need(len(transcript)==2 and re.fullmatch('FINAL( [0-9]+){18}',transcript[1]),'transcript')
+        nums=list(map(int,transcript[1].split()[1:]))
+        need(c['binding']==f'BOUND {nums[0]}' and nums[0]>0,'serial')
+        offline_ns,free_ns=nums[16:18]
+        need(c['released_ns']<offline_ns<=c['joined_ns'] and
+             ((nums[6]==0 and free_ns==0) or
+              (nums[6]==1 and offline_ns<=free_ns<=c['joined_ns'])),'callback window')
         need(c['mount']==cases[0]['mount'] and c['image']==cases[0]['image']
              and c['image_id']==cases[0]['image_id'],'baseline')
         prior=c['clean_ns']

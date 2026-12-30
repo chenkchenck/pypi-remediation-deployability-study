@@ -45,7 +45,7 @@ class AsyncBinding(unittest.TestCase):
         for i,mode in enumerate(['control','control','oom']):
             t=i*10
             cases.append(dict(mode=mode,id=str(i),inode=i+1,execution_id=str(i),
-                binding=f'BOUND {i+1}',reader=f'BOUND {i+1}\nFINAL',
+                binding=f'BOUND {i+1}',reader=f'BOUND {i+1}\nFINAL {i+1} 1 1 1 1 1 1 2 0 0 0 1 2 0 0 1 {t+4} 35',
                 start_ns=t+1,bound_ns=t+2,released_ns=t+3,clean_ns=t+4,
                 joined_ns=40-i,removed=True,absent=True,reader_exit=0,
                 mount='a',image='b',image_id='c'))
@@ -61,3 +61,13 @@ class AsyncBinding(unittest.TestCase):
             bad[1][key]=val
             with self.assertRaisesRegex(RuntimeError,why):ordered(bad)
         with self.assertRaisesRegex(RuntimeError,'plan'):ordered(cases[:-1])
+        bad=copy.deepcopy(cases)
+        for k in ('reader','binding'):
+            bad[0][k],bad[1][k]=bad[1][k],bad[0][k]
+        with self.assertRaisesRegex(RuntimeError,'callback window'):ordered(bad)
+        for index,value in ((16,3),(17,41),(17,0),(6,0)):
+            bad=copy.deepcopy(cases)
+            field=bad[0]['reader'].split()
+            field[index+3]=str(value)
+            bad[0]['reader']=' '.join(field[:2])+'\n'+' '.join(field[2:])
+            with self.assertRaisesRegex(RuntimeError,'callback window'):ordered(bad)
