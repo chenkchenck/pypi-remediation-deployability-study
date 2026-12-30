@@ -24,3 +24,18 @@ class Scope(unittest.TestCase):
     def test_scope(self):
         with patch.dict(os.environ,S2_LATE='1'),patch.object(sys,'argv',['a','b','c','--cold-nine']):
             with self.assertRaisesRegex(ValueError,'late mode'):trial.exercise(None,None,None,None)
+    def test_release_requires_clean_shutdown_and_live_observer(self):
+        for failure in ('manager','release',None):
+            order=[]
+            def manager(base,disk,run,mode):
+                run.keywords['readers'].callback(order.append,'closed')
+                order.append('manager')
+                if failure=='manager':raise RuntimeError(failure)
+            def release(*args):
+                order.append('release')
+                if failure=='release':raise RuntimeError(failure)
+            with patch.dict(os.environ,S2_LATE='1'),patch.object(sys,'argv',['a','b','c','--closed-nine']),patch.object(trial,'supervise',manager),patch.object(trial,'release_layers',release):
+                if failure:
+                    with self.assertRaisesRegex(RuntimeError,failure):trial.dispatch(None,'--closed-nine')
+                else:trial.dispatch(None,'--closed-nine')
+            self.assertEqual(order,['manager']+([] if failure=='manager' else ['release'])+['closed'])

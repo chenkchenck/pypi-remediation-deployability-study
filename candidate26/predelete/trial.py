@@ -626,6 +626,33 @@ def exercise_scoped(backend_args,child,expected,barrier,*,upstream,blobs,readers
     save('measurement.json',export(retained,cases,volume,identity,lambda name:(out/name).read_bytes(),
          [str(p.relative_to(out)) for p in out.rglob('*') if p.is_file()],driver))
     return retained
+
+def release_layers(disk,image):
+    # Only for the closed fixture, after private.supervise verified manager exit.
+    from cleanup_gate import check
+    identity={k:os.environ['GITHUB_'+v] for k,v in
+              [('run','RUN_ID'),('attempt','RUN_ATTEMPT'),('commit','SHA'),('job','JOB')]}
+    check(out,identity,image,str(base),str(disk),Path('/proc/self/mountinfo').read_bytes())
+    data=disk/'data'
+    need(shutil.rmtree.avoids_symlink_attacks and disk.resolve()==disk and
+         disk.lstat().st_uid==0 and disk.lstat().st_mode==0o40700 and
+         data.resolve()==data and data.is_dir() and data.lstat().st_uid==0,'layer scope')
+    save('before-layer-release',time.monotonic_ns())
+    shutil.rmtree(data)
+    need(not os.path.lexists(data),'layer cleanup')
+    save('after-layer-release',time.monotonic_ns())
+
+def dispatch(disk,mode):
+    if os.environ.get('S2_LATE')!='1':
+        return supervise(base,disk,exercise,mode)
+    from contextlib import ExitStack
+    from functools import partial
+    need(sys.argv[3:]==[mode]==['--closed-nine'],'late mode')
+    with ExitStack() as pending:
+        run=partial(exercise_scoped,upstream=None,blobs=None,readers=pending)
+        supervise(base,disk,run,mode)
+        release_layers(disk,sys.argv[1])
+
 if __name__=='__main__':
     need('--cold-nine' not in sys.argv,'cold host adapter required')
     def stop(*_): raise TimeoutError('bounded trial')
@@ -634,4 +661,4 @@ if __name__=='__main__':
         from closed import boundary
         save('initial-network',boundary(os.getpid()))
         sp.run(['ip','link','set','lo','up'],check=True,timeout=5)
-    supervise(base,Path(sys.argv[2]),exercise,sys.argv[3])
+    dispatch(Path(sys.argv[2]),sys.argv[3])

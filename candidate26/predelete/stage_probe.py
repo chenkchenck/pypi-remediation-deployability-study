@@ -12,7 +12,7 @@ def arm(stack,out,row,leaf):
     need(os.getuid()==0 and sys.argv[3:]==['--closed-nine'] and
          os.environ['GITHUB_RUN_ATTEMPT']=='1' and row['synthetic'] is True and
          row['production'] is False and leaf.name==row['id'],'closed fixture scope')
-    root=Path(stack.enter_context(tempfile.TemporaryDirectory(dir=out.parent)))
+    root=Path(stack.enter_context(tempfile.TemporaryDirectory(prefix='s2-reader-',dir='/var/tmp')))
     info=dict(scope='synthetic-only',production_eligible=False,page=os.sysconf('SC_PAGE_SIZE'),
               group=row['start']['group'],container=row['id'],execution=row['execution_id'],
               commit=row['commit'],run=row['run_id'],attempt=row['attempt'],stage=row['stage'])

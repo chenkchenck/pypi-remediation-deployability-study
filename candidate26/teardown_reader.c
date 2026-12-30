@@ -46,7 +46,8 @@ int main(void) {
             printf("BOUND %llu\n",row[0]); fflush(stdout); armed=1;
         }
         if (row[10] || (row[2] && row[6])) break;
-        usleep(100000);
+        /* Bound observers span private layer cleanup, still under timeout(50). */
+        usleep(armed ? 220000 : 100000);
     }
     closing_ns=stamp();
     rc=0;
