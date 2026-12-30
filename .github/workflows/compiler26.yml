@@ -1,0 +1,24 @@
+name: Unprivileged observer compiler check
+on:
+  push:
+    branches: [stage2-terminal-evidence-rc6]
+    paths: ['.github/workflows/compiler26.yml']
+permissions:
+  contents: read
+jobs:
+  observe:
+    if: github.run_attempt == 1 && github.event.before == 'dacb91800dc35ef62f46144852ba70dde2e4411c'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 -B candidate26/check_observer.py
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: compiler
+          path: compiler.json
+          if-no-files-found: error
+          retention-days: 7
