@@ -14,6 +14,13 @@ class Probe(unittest.TestCase):
         self.opts=dict(last_cpu=10,last_peak=1024,parent_delta=dict(oom=0,oom_kill=0,max=0),docker_oom=False)
     def test_normal(self):
         self.assertFalse(validate(self.a,self.b,**self.opts)['production_eligible'])
+    def test_component_rollback_with_stable_total(self):
+        for user,system in ((5,5),(7,3)):
+            with self.subTest(user=user), self.assertRaisesRegex(ValueError,'CPU rollback'):
+                bad=copy.deepcopy(self.b)
+                bad['entries'][5][2]=f'usage_usec 10\nuser_usec {user}\nsystem_usec {system}'
+                validate(self.a,bad,**self.opts)
+
     def test_exit_replay(self):
         span=counters(self.b)
         self.assertEqual(exit_verdict(self.a,self.b,span,False),

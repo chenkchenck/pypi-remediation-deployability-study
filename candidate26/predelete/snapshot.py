@@ -45,6 +45,11 @@ def sample(root,trace):
             trace['entries'].append([k,identity(fd),b[:-1].decode('ascii'),time.monotonic_ns()])
         trace['end']=time.monotonic_ns()
 
+def cpu_progress(before,after):
+    # Compare cumulative counters independently. Rounding can prevent exact additivity.
+    return all(before[k]<=after[k] for k in ('usage_usec','user_usec','system_usec'))
+
+
 def validate(start,final,*,last_peak,last_cpu,parent_delta,docker_oom):
     need(start['group']==final['group'],'group replaced')
     first={}
@@ -66,6 +71,7 @@ def validate(start,final,*,last_peak,last_cpu,parent_delta,docker_oom):
     need(start['end']<final['begin'],'sequence')
     admission_events(start)
     need(observed['memory.peak']>=last_peak>=base['memory.peak'] and
+         cpu_progress(base['cpu.stat'],observed['cpu.stat']) and
          observed['cpu.stat']['usage_usec']>=last_cpu>=base['cpu.stat']['usage_usec'],'peak or CPU rollback')
     for name in ('memory.events','pids.events'):
         need(base[name].keys()==observed[name].keys() and
@@ -155,7 +161,7 @@ def check_start(opening,start,entered,baseline,previous,pid,birth):
                 state=parse(name,raw)
                 need(state['populated']==1 and state['frozen']==0,'prestart membership')
     need(parse('memory.peak',early['entries'][4][2])<=parse('memory.peak',start['entries'][4][2])
-         and parse('cpu.stat',early['entries'][5][2])['usage_usec']<=parse('cpu.stat',start['entries'][5][2])['usage_usec'],
+         and cpu_progress(parse('cpu.stat',early['entries'][5][2]),parse('cpu.stat',start['entries'][5][2])),
          'prestart rollback')
     if previous is None:
         need(baseline==counters(early),'dirty initial scope')
