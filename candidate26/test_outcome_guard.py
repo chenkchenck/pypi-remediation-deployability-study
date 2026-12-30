@@ -12,7 +12,7 @@ def fixture(category=None):
             for i,s in enumerate(g.STAGES)}
     logs={s:dict(execution_id=str(i),exit_code=int(i==stage and not tool),measurement_tool_error=tool and i==stage)
           for i,s in enumerate(g.STAGES[:stage+1])}
-    return dict(target_id='synthetic',canonical_name='synthetic',canonical_version='1',design_weight=1.0,
+    return dict(os='linux',architecture='amd64',target_id='synthetic',canonical_name='synthetic',canonical_version='1',design_weight=1.0,
                 sampling_cell='',size_tier='',python_version='3.11',artifact_filename='f.whl',artifact_sha256='a',
                 image_digest='b',sandbox_backend='ephemeral_vm_docker',start_time='t1',end_time='t2',
                 dependency_manifest=[],stage_status=status,overall_status='failed' if category else 'installed_verified',
@@ -27,6 +27,21 @@ class Guard(unittest.TestCase):
         self.row=fixture()
         self.source=g.encode(self.row)+b'\n'
         self.expected={('synthetic','3.11',g.PLATFORM):self.row}
+
+    def test_raw_platform(self):
+        for field,value in [('os','windows'),('architecture','arm64'),
+                            ('platform_profile','other'),('sandbox_backend','native'),
+                            ('os',None),('architecture',None),('sandbox_backend',None)]:
+            r=dict(self.row)
+            if value is None:
+                del r[field]
+            else:
+                r[field]=value
+            with self.subTest(field=field,value=value):
+                with self.assertRaisesRegex(ValueError,'platform binding'):
+                    g.preflight(g.encode(r)+b'\n',{next(iter(self.expected)):r})
+                with self.assertRaisesRegex(ValueError,'platform binding'):
+                    g.projection(r,'digest')
 
     def test_endpoints(self):
         for category,want in [(None,('success','success','success')),

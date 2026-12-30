@@ -33,12 +33,21 @@ def unique(items):
     return result
 
 
+def check_platform(record):
+    # Frozen exports supply the profile; verify raw coordinates independently.
+    # Missing OS or architecture must never inherit the expected values.
+    require(record.get('os')=='linux' and record.get('architecture')=='amd64'
+            and record.get('sandbox_backend')=='ephemeral_vm_docker'
+            and record.get('platform_profile',PLATFORM)==PLATFORM,'platform binding')
+
+
 def preflight(source,expected):
     require(expected and source and source.endswith(b'\n'),'empty or unterminated JSONL')
     seen=set()
     for line in source[:-1].split(b'\n'):
         require(line.strip(),'blank record')
         raw=json.loads(line.decode('utf-8'),object_pairs_hook=unique)
+        check_platform(raw)
         key=(raw['target_id'],raw['python_version'],PLATFORM)
         require(key in expected,'unexpected key')
         require(key not in seen,'duplicate key')
@@ -48,6 +57,7 @@ def preflight(source,expected):
 
 
 def projection(r,source_hash):
+    check_platform(r)
     status=r['stage_status']
     ev=r['evidence_manifest']
     logs=ev['stage_logs']
