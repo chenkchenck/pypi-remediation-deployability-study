@@ -18,9 +18,19 @@ def project(row):
     need(oom is (memory['oom_kill']>0),'runtime disagreement')
     log=dict(stdout=row['stdout'],stderr=row['stderr'],exit_code=code)
     stage=row['stage']
-    raw=diagnose(dict(failure_stage=stage,failure_category='timeout' if row.get('timeout') else row.get('failure_category'),
+    category=row.get('failure_category')
+    need(category is None or (type(category) is str and category.strip()),'failure category')
+    need(type(row.get('timeout',False)) is bool,'timeout evidence')
+    raw=diagnose(dict(failure_stage=stage,failure_category=category,
                       evidence_manifest=dict(stage_logs={stage:log},network_denied_events=row.get('network_denied_events',[]))),oom)
+    # A timeout can coexist with a recorded infrastructure or tool failure.
+    # Keep the source classification intact, including when exit status is zero.
+    if row.get('timeout') and 'timeout' not in raw['failure_causes']:
+        raw['failure_causes'].append('timeout')
+        raw['measurement_validity']='review'
     flags=list(raw['failure_causes'])
+    if category is not None:
+        flags.append('reported_failure_category')
     flags.extend(k for k in ('monitor_error','measurement_tool_error','audit_integrity_error') if row.get(k))
     if pid:flags.append('kernel_pid_limit')
     if memory['oom']:flags.append('kernel_oom_event')

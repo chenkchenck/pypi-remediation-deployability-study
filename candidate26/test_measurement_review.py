@@ -100,3 +100,17 @@ class JointReview(unittest.TestCase):
         self.assertNotIn('ENOSPC',result['diagnosis']['failure_causes'])
         self.assertEqual(result['measurement_validity'],'invalid')
         self.assertIsNone(result['statistical_endpoint'])
+
+    def test_hidden_host_failures(self):
+        for category in ('unknown','infrastructure_error','cache_incomplete','resource_limit','measurement_tool_error'):
+            c,r=case()
+            c['records'][4]['failure_category']=category
+            with self.subTest(category=category),self.assertRaisesRegex(ValueError,'host category conflict'):
+                self.check(c,r)
+        for flag in ('measurement_tool_error','audit_integrity_error'):
+            c,r=case()
+            c['records'][4][flag]=True
+            with self.subTest(flag=flag):
+                review=self.check(c,r)
+                self.assertEqual(review['measurement_validity'],'invalid')
+                self.assertIsNone(review['statistical_endpoint'])

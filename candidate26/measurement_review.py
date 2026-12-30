@@ -30,6 +30,14 @@ def combine(cell, result, source_hash, *, proxy):
                 and type(state['OOMKilled']) is bool
                 and all(type(log[k]) is str and log[k]==r[k] for k in ('execution_id','stdout','stderr')),
                 'host log binding')
+        # Do not let a successful export mask a contrary host-side diagnosis.
+        reported = r.get('failure_category')
+        if reported is not None:
+            require(type(reported) is str and reported.strip() and
+                    name == result['failure_stage'] and reported == result['failure_category'],
+                    'host category conflict')
+        if any(r.get(k) for k in ('monitor_error','measurement_tool_error','audit_integrity_error')):
+            issues.add('invalid_host_measurement')
         check = review_stage(r,cell['cleanup'])
         if check['measurement_validity']=='invalid':
             issues.add('invalid_host_measurement')
