@@ -24,6 +24,7 @@ def replay(path, digest, commit, run, *, proxy):
         def read(name):
             return json.loads(z.read(name), object_pairs_hook=guard.unique)
 
+        files = {}
         cells = {}
         seen = set()
         for version, image in adverse.IMAGES.items():
@@ -61,14 +62,23 @@ def replay(path, digest, commit, run, *, proxy):
                         pipeline.verify_admission(row)
                 else:
                     require(c['mode'] == mode and c['key'][0] == 'synthetic-' + mode, 'case')
-                    audit = dict(adverse.review(c), archive_sha256=guard.sha(z.read(stem + '.json')))
+                    for suffix in ('.json', '.audit.json'):
+                        name = stem + suffix
+                        files[name.removeprefix('adverse/')] = guard.sha(z.read(name))
+                    audit = dict(adverse.review(c), archive_sha256=files[stem.removeprefix('adverse/') + '.json'])
                     require(guard.encode(audit) == guard.encode(read(stem + '.audit.json')), 'review')
                 cells[c['key'][0], version, PLATFORM] = c
         base = 'joined-export/synthetic' if proxy else 'adverse/diagnostic'
         result = evaluate(cells, z.read(base + '.jsonl'), z.read(base + '.csv'), proxy=proxy)
         saved = read('joined-export/measurement.json' if proxy else base + '.review.json')
         if not proxy:
-            result.update(scope="synthetic", run=str(run), commit=commit, attempt="1")
-        require(saved['production_eligible'] is False and
-                all(guard.encode(saved[k]) == guard.encode(v) for k,v in result.items()), 'export')
+            expected = set(files) | {'diagnostic.csv', 'diagnostic.jsonl', 'diagnostic.review.json'}
+            require({n.removeprefix('adverse/') for n in z.namelist() if n.startswith('adverse/')}
+                    == expected, 'cell inventory')
+            # The producer uses check=True. A nonzero, missing or boolean status
+            # cannot attest a completed export. Bind both raw and sidecar bytes.
+            result.update(scope="synthetic", run=str(run), commit=commit, attempt="1",
+                          files=files, export_exit=0)
+        require(result['production_eligible'] is False and
+                guard.encode(saved) == guard.encode(result), 'export')
         return len(cells), len(seen)
