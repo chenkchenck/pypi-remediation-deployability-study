@@ -146,3 +146,26 @@ class Parent(unittest.TestCase):
             change(row['parent_watch'])
             with self.subTest(reason=reason),self.assertRaisesRegex(ValueError,reason):
                 review_recorded(row)
+
+    def test_controller_close_inventory(self):
+        self.collect()
+        self.r['run_id'] = '123'
+        with self.assertRaisesRegex(ValueError, 'missing controller accounting'):
+            verify(self.r)
+        watch = self.r['parent_watch']
+        for point in [watch['before'], watch['after'], *watch['recovery'], watch['close']]:
+            point['raw']['cgroup.stat'] += (
+                'nr_dying_subsys_cpu 0\nnr_dying_subsys_pids 0\n'
+                'nr_dying_subsys_memory %d\n' % (point is not watch['before']))
+        self.assertEqual(verify(self.r)['leaf_terminal'], 'INCONCLUSIVE')
+        raw = watch['close']['raw']
+        original = raw['cgroup.stat']
+        for change, reason in [
+            ('', 'inventory drift'), ('nr_dying_subsys_memory 2\n', 'teardown conflict')
+        ]:
+            raw['cgroup.stat'] = original.replace('nr_dying_subsys_memory 1\n', change)
+            with self.assertRaisesRegex(ValueError, reason):
+                verify(self.r)
+        raw['cgroup.stat'] = original.replace('nr_dying_descendants 1','nr_dying_descendants 0')
+        with self.assertRaisesRegex(ValueError, 'teardown conflict'):
+            verify(self.r)

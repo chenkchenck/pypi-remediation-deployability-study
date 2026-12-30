@@ -139,9 +139,22 @@ def settle(record, read):
 def recovery_state(record):
     watch = record['parent_watch']
     require(dying(watch['before']) == 0, 'dirty baseline')
+    baseline = fields(watch['before']['raw']['cgroup.stat'])
+    controllers = {k for k in baseline if k.startswith('nr_dying_subsys_')}
+    if 'run_id' in record:
+        require({'nr_dying_subsys_memory', 'nr_dying_subsys_cpu', 'nr_dying_subsys_pids'}
+                <= controllers, 'missing controller accounting')
+    require(all(baseline[k] == 0 for k in controllers), 'dirty controller baseline')
     last = watch['after']
     samples = watch['recovery']
     require(type(samples) is list and len(samples) <= 6, 'recovery count')
+    # One isolated leaf was removed. Controller teardown can lag process
+    # exit. Any inconsistent snapshot is insufficient evidence of recovery.
+    for point in [last, *samples, watch['close']]:
+        stats = fields(point['raw']['cgroup.stat'])
+        require(stats.keys() == baseline.keys(), 'controller inventory drift')
+        require(all(stats[k] <= stats['nr_dying_descendants'] <= 1 for k in controllers),
+                'controller teardown conflict')
     for point in [*samples, watch['close']]:
         require(last['end'] <= point['start'] <= point['end'], 'recovery chronology')
         require(all(last[k] == point[k] for k in ('mount','parent','files')), 'recovery identity')
