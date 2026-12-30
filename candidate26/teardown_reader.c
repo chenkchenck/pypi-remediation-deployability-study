@@ -1,5 +1,6 @@
 /* Single fixed fixture object in a fresh private directory. Links expire on close. */
 #include <stdio.h>
+#include <time.h>
 #include <unistd.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -13,7 +14,13 @@ extern int bpf_object__find_map_fd_by_name(const void *,const char *);
 extern int bpf_map_lookup_elem(int,const void *,void *);
 extern int bpf_link__destroy(void *);
 extern void bpf_object__close(void *);
+static word stamp(void) {
+    struct timespec t;
+    if (clock_gettime(CLOCK_MONOTONIC,&t)) return 0;
+    return (word)t.tv_sec*1000000000ULL+t.tv_nsec;
+}
 int main(void) {
+    word armed_ns=0,closing_ns=0;
     const char *names[]={"pid_end","mem_end","mem_offline","bind_fixture"};
     void *links[4]={0};
     void *obj=bpf_object__open_file("fixture.o",NULL);
@@ -29,6 +36,7 @@ int main(void) {
         if(!link || libbpf_get_error(link)) goto done;
         links[i]=link;
     }
+    armed_ns=stamp();
     unsigned key=0;
     word row[18]={0};
     int armed=0;
@@ -40,10 +48,13 @@ int main(void) {
         if (row[10] || (row[2] && row[6])) break;
         usleep(100000);
     }
+    closing_ns=stamp();
     rc=0;
 done:
     for(int i=3;i>=0;i--) if(links[i] && bpf_link__destroy(links[i])) rc=3;
+    word detached_ns=stamp();
     if(rc==0){
+        printf("WINDOW %llu %llu %llu\n",armed_ns,closing_ns,detached_ns);
         if (bpf_map_lookup_elem(fd,&key,row)) rc=4;
         else {
             printf("FINAL");

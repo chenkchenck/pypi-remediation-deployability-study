@@ -62,12 +62,27 @@ def check(out):
     need(mem==1 and free_ns>=offline_ns and peak<=pages<2**52,'memory callback')
     need((oom,killed)==(attempts,victims),'late event change')
 
+def reader_window(out):
+    lines=out['reader_raw'].splitlines()
+    need(len(lines)==3 and re.fullmatch(r'WINDOW [1-9][0-9]* [1-9][0-9]* [1-9][0-9]*',lines[1]),'reader window')
+    armed,closing,detached=map(int,lines[1].split()[1:])
+    need(armed<=out['bound_ns']<closing<=detached<=out['joined_ns'],'reader lifetime')
+    need(lines[0]==out['binding'] and re.fullmatch(r'FINAL( [0-9]+){18}',lines[2]),'reader transcript')
+    counters=list(map(int,lines[2].split()[1:]))
+    for seen,stamp in ((counters[11],counters[16]),(counters[6],counters[17])):
+        need((seen==0 and stamp==0) or (seen==1 and armed<stamp<=detached),'callback outside links')
+    return dict(armed_ns=armed,closing_ns=closing,detached_ns=detached),lines[0]+'\n'+lines[2]+'\n'
+
 def collect(out,proc,log):
     try:
         out['reader_exit']=proc.wait(timeout=56)
     finally:
-        out['reader']=log.read_text()
+        out['reader_raw']=log.read_text()
         out['joined_ns']=time.monotonic_ns()
+    if out['reader_exit']==0 and 'binding' in out:
+        out['link_window'],out['reader']=reader_window(out)
+    else:
+        out['reader']=out['reader_raw']
 
 def ordered(cases):
     need([c['mode'] for c in cases]==['control','control','oom'],'case plan')

@@ -27,9 +27,11 @@ def replay(root,identity):
              m['container']==r['id'] and m['execution']==r['execution_id'] and
              m['stage']==s and m['group']==r['start']['group'] and m['run']==r['run_id']
              and m['attempt']==r['attempt'] and m['commit']==r['commit'],'observer context')
-        need(m['reader'].splitlines()[0]==m['binding'],'observer substitution')
+        from teardown_trial import reader_window
+        window,transcript=reader_window(m)
+        need(window==m['link_window'] and transcript==m['reader'],'observer substitution')
         doc=dict(context=context(r,read(s+'.json')),scope=m['scope'],armed_ns=m['bound_ns'],
-                 joined_ns=m['joined_ns'],reader_exit=m['reader_exit'],reader=m['reader'],page=m['page'])
+                 joined_ns=window['detached_ns'],reader_exit=m['reader_exit'],reader=m['reader'],page=m['page'])
         docs[s]=json.dumps(doc,sort_keys=True).encode()
         pins[s]=sha256(docs[s]).hexdigest()
     result=review(read,volume['records'],identity,volume['execution_id'],commands,docs,pins)

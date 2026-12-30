@@ -71,3 +71,16 @@ class AsyncBinding(unittest.TestCase):
             field[index+3]=str(value)
             bad[0]['reader']=' '.join(field[:2])+'\n'+' '.join(field[2:])
             with self.assertRaisesRegex(RuntimeError,'callback window'):ordered(bad)
+
+class ReaderLifetime(unittest.TestCase):
+    def test_delayed_join_is_not_observation_time(self):
+        from teardown_trial import reader_window
+        row=fixture()
+        row.update(reader_raw=row['reader'].replace('FINAL','WINDOW 5 103 104\nFINAL'),
+                   binding='BOUND 25',bound_ns=10,joined_ns=1000000)
+        window,text=reader_window(row)
+        self.assertEqual(text,row['reader'])
+        self.assertEqual(window['detached_ns'],104)
+        for stamp in ['5 99 101','11 103 104','5 105 104','5 103 1000001','5 103']:
+            with self.subTest(stamp=stamp),self.assertRaises(RuntimeError):
+                reader_window(dict(row,reader_raw=row['reader_raw'].replace('5 103 104',stamp)))
