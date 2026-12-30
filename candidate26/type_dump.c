@@ -17,7 +17,7 @@ static void output(void *unused,const char *fmt,va_list args) {
     if (vprintf(fmt,args)<0) exit(5);
 }
 int main(void) {
-    const char *types[]={"mem_cgroup","pids_cgroup","cgroup","kernfs_node"};
+    const char *types[]={"mem_cgroup","pids_cgroup","cgroup","kernfs_node","task_struct","css_set"};
     struct btf *b=btf__parse_raw("/sys/kernel/btf/vmlinux",NULL);
     if (!b || libbpf_get_error(b)) return 1;
     struct btf_dump *d=btf_dump__new(b,output,NULL,NULL);

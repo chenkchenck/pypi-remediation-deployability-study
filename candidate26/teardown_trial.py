@@ -1,0 +1,133 @@
+"""Disposable Runner only. One denied fork on an isolated trusted synthetic PID 1."""
+import json,os,platform,re,subprocess as sp,tempfile,time,uuid
+from pathlib import Path
+from retention_probe import need,docker
+from scope26 import hierarchy
+from check_types import digest,run as compare_types
+
+CODE="""import os,time,signal
+phase=0
+def move(*args):
+    global phase
+    phase+=1
+signal.signal(signal.SIGUSR1,move)
+print('ready',flush=True)
+for n in range(1200):
+    os.getpid()
+    if phase:break
+    time.sleep(.05)
+else:raise SystemExit(41)
+try:
+    pid=os.fork()
+except BlockingIOError:
+    print('limited',flush=True)
+else:
+    if pid==0:os._exit(42)
+    os.waitpid(pid,0)
+    raise SystemExit(43)
+for n in range(200):
+    if phase==2:break
+    time.sleep(.05)
+else:raise SystemExit(44)
+"""
+def point(leaf,inode,pid):
+    need(leaf.stat().st_ino==inode and (leaf/'cgroup.procs').read_text()==str(pid)+'\n','membership')
+    return {k:(leaf/k).read_text() for k in ('pids.max','pids.current','pids.events','pids.events.local',
+                                              'memory.peak','memory.events','memory.max')}
+
+def check(out):
+    need(out['removed'] is True and out['absent'] is True and out['exit']==0
+         and out['reader_exit']==0 and out['oom'] is False,'teardown')
+    lines=out['reader'].splitlines()
+    need(len(lines)==2 and re.fullmatch('BOUND [1-9][0-9]*',lines[0])
+         and re.fullmatch('FINAL( [0-9]+){11}',lines[1]),'complete transcript')
+    serial,bound,pids,maximum,local,failed,mem,pages,oom,killed,errors=map(int,lines[1].split()[1:])
+    need(serial==int(lines[0].split()[1]) and bound==1 and errors==0,'binding')
+    need(pids==1 and maximum==local==failed==1,'pid callback')
+    need(mem==1 and not (oom or killed) and 0<pages<2**52,'memory callback')
+    for n,key in enumerate(('before','after')):
+        point=out[key]
+        need(point['pids.events']==point['pids.events.local']==f'max {n}\n'
+             and point['pids.max']==point['pids.current']=='1\n','pid live')
+        need(point['memory.max']=='134217728\n' and 0<int(point['memory.peak'])<=pages*out['page'],'memory live')
+    need(int(out['before']['memory.peak'])<=int(out['after']['memory.peak']),'peak rollback')
+
+def trial(out,root):
+    src=Path(__file__).resolve().parent
+    out['mount']=hierarchy()
+    out['page']=os.sysconf('SC_PAGE_SIZE')
+    abi=out['abi']={}
+    compare_types(abi,root)
+    need(all(abi['enums'].get(k)==v for k,v in dict(PIDCG_MAX=0,PIDCG_FORKFAIL=1,MEMCG_OOM=3,MEMCG_OOM_KILL=4).items()),'enum')
+    need({'pids_css_free','mem_cgroup_css_free'}<=set(abi['btf']['callbacks']),'callbacks')
+    sp.run(['gcc','-Wall','-Werror',src/'teardown_reader.c','-l:libbpf.so.1','-o','reader'],check=True,cwd=root)
+    out['reader_sha256']=digest(root/'reader')
+    image=out['image']=json.loads(Path('audit25/images.json').read_bytes())['3.11']
+    docker('pull','--platform=linux/amd64',image)
+    iid=out['image_id']=docker('image','inspect','--format','{{.Id}}',image)
+    token='s2-single-'+uuid.uuid4().hex
+    proc=None
+    cid=None
+    try:
+        cid=out['id']=docker('run','-d','--name',token,'--platform=linux/amd64','--network=none',
+                              '--user=65534:65534','--cap-drop=ALL','--read-only','--ipc=none',
+                              '--security-opt=no-new-privileges','--pids-limit=1','--cpus=2',
+                              '--memory=128m','--memory-swap=128m',image,'python','-IB','-c',CODE)
+        info=json.loads(docker('inspect',cid))[0]
+        host=info['HostConfig']
+        need(info['Id']==cid and info['Image']==iid and not info['Mounts'] and not host['Privileged']
+             and host['NetworkMode']=='none' and host['ReadonlyRootfs'] and host['CapDrop']==['ALL']
+             and info['Config']['User']=='65534:65534','docker binding')
+        pid=info['State']['Pid']
+        path=Path(f'/proc/{pid}/cgroup').read_text().strip()
+        need(path.startswith('0::/') and cid in path and '\n' not in path,'path')
+        leaf=Path('/sys/fs/cgroup')/path[4:]
+        inode=out['inode']=leaf.stat().st_ino
+        out['before']=point(leaf,inode,pid)
+        need(out['before']['pids.max']=='1\n' and out['before']['pids.events']=='max 0\n','limits')
+        sp.run(['clang','-O2','-g','-target','bpfel','-Wno-unknown-attributes','-Wno-visibility',
+                '-I.',f'-DFIXTURE_ID={inode}ULL','-c',src/'teardown.bpf.c','-o','fixture.o'],cwd=root,check=True)
+        out['fixture_sha256']=digest(root/'fixture.o')
+        log=root/'output'
+        with log.open('x') as stream:
+            proc=sp.Popen(['sudo','-n','/usr/bin/timeout','-k','3','50',str(root/'reader')],cwd=root,
+                          stdin=sp.DEVNULL,stdout=stream,stderr=sp.STDOUT)
+        for _ in range(100):
+            if proc.poll() is not None or log.read_text().startswith('BOUND '):break
+            time.sleep(.1)
+        need(proc.poll() is None and re.fullmatch('BOUND [1-9][0-9]*\n',log.read_text()),'binding')
+        need(docker('logs',cid)=='ready' and hierarchy()==out['mount'],'release')
+        docker('kill','--signal=USR1',cid)
+        for _ in range(20):
+            if docker('logs',cid)=='ready\nlimited':break
+            time.sleep(.1)
+        else:raise RuntimeError('denial missing')
+        out['after']=point(leaf,inode,pid)
+        docker('kill','--signal=USR1',cid)
+        out['exit']=int(docker('wait',cid))
+        out['oom']=json.loads(docker('inspect','--format','{{json .State.OOMKilled}}',cid))
+    finally:
+        try:
+            ids=docker('ps','-aq','--no-trunc','--filter','name=^/'+token+'$')
+            if ids:
+                need(ids==cid,'cleanup identity')
+                docker('rm','-f',cid)
+            out['removed']=not docker('ps','-aq','--filter','name=^/'+token+'$')
+        finally:
+            if proc is not None:
+                out['reader_exit']=proc.wait(timeout=56)
+                out['reader']=log.read_text()
+    try:leaf.stat()
+    except FileNotFoundError:out['absent']=True
+    need(hierarchy()==out['mount'],'mount changed')
+    check(out)
+    out['single_case_verified']=True
+
+if __name__=='__main__':
+    need(os.getuid()!=0 and os.environ['GITHUB_RUN_ATTEMPT']=='1' and platform.machine()=='x86_64','scope')
+    out=dict(commit=os.environ['GITHUB_SHA'],run=os.environ['GITHUB_RUN_ID'],attempt=1,kernel=platform.release(),
+             scope='synthetic-only',terminal='INCONCLUSIVE',production_eligible=False)
+    try:
+        with tempfile.TemporaryDirectory() as d:trial(out,Path(d))
+    finally:
+        with open('trial.json','x') as f:json.dump(out,f,indent=2)

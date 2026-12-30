@@ -1,0 +1,24 @@
+name: Isolated single denial at cgroup teardown
+on:
+  push:
+    branches: [stage2-terminal-evidence-rc6]
+    paths: ['.github/workflows/teardown26.yml']
+permissions:
+  contents: read
+jobs:
+  observe:
+    if: github.run_attempt == 1 && github.event.before == 'acdba6a2239ab39aec0e68e4fb7b6a7787eb90c4'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 -B candidate26/teardown_trial.py
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: trial
+          path: trial.json
+          if-no-files-found: error
+          retention-days: 7
