@@ -1,0 +1,74 @@
+name: Private synthetic nine-stage teardown receipts
+on:
+  push:
+    branches: [stage2-terminal-evidence-rc6]
+    paths: ['.github/workflows/late26.yml']
+permissions:
+  contents: read
+jobs:
+  trial:
+    if: github.run_attempt == 1 && github.event.before == 'd23123f2310d3f2804f99df5453e8e4885df5720'
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11']
+    env:
+      FIXTURE_PYTHON: ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Isolated mechanism only
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/receipt"
+          mkdir -m700 "$out"
+          echo "$GITHUB_SHA $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT $GITHUB_JOB" > "$out/identity"
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          cd candidate26/predelete
+          python3 -B -m unittest discover -v
+          python3 -B make_plan.py plan.json "$FIXTURE_PYTHON"
+          python3 -B make_closed.py closed.json "$FIXTURE_PYTHON"
+          img=$(python3 -c 'import json,os; print(json.load(open("../../audit25/images.json"))[os.environ["FIXTURE_PYTHON"]])')
+          python3 -B -c 'import offline_plan,os,sys; offline_plan.load(open("plan.json","rb").read(),os.environ["FIXTURE_PYTHON"]); sys.exit(int(sys.argv[1]!=offline_plan.IMAGES[os.environ["FIXTURE_PYTHON"]]))' "$img"
+          docker pull --platform=linux/amd64 "$img"
+          id=$(docker image inspect "$img" --format '{{.Id}}')
+          docker image inspect "$img" --format '{{.Id}} {{.RepoDigests}} {{.Os}}/{{.Architecture}}' > "$out/image"
+          grep -F "$img" "$out/image" | grep -F linux/amd64
+          monitor=(stage_probe.py ../accounting_inventory.py ../type_dump.c ../counter_types.c ../check_types.py ../observe_fixture.py ../retention_probe.py ../teardown_trial.py ../teardown_reader.c ../teardown.bpf.c ../transfer_mounts.py)
+          sha256sum "${monitor[@]}" stage_replay.py delayed_review.py /usr/bin/containerd /usr/bin/containerd-shim-runc-v2 /usr/bin/runc /usr/bin/dockerd observe closed.py closed.json ../proxy_contract.py ../request_window.py ../joined_origin.py offline_plan.py plan.json ../installed_chain.py ../dependency_chain.py ../report_guard.py diskprobe.py ../admission26.py ../cell26.py ../volume_guard.py ../scope26.py ../scope_binding.py ../runtime26.py ../resources.json ../resource_contract.py ../mount_audit.py layout.py trial.py cleanup_gate.py receipt_diagnostics.py ../diagnose.py snapshot.py journal.py lineage.py private.py ancestry.py backend.py peer.py ../anchor_ready.py ../admission_probe.py > "$out/pins"
+          root=$(sudo mktemp -d /var/tmp/stage2XXXXXXXX)
+          disk=$(sudo mktemp -d /var/tmp/stage2XXXXXXXX)
+          sudo mkdir -m700 "$root/out"
+          collect() {
+            sudo cp -r "$root/out/." "$out/"
+            sudo chown -R "$(id -u):$(id -g)" "$out"
+            if python3 -IS cleanup_gate.py "$out" "$id" "$root" "$disk"; then
+              sudo python3 -I -S -c 'import shutil,sys,re
+          for d in sys.argv[1:]:
+              if not re.fullmatch(r"/(?:run|var/tmp)/stage2[A-Za-z0-9]{8}",d): raise ValueError("scope")
+              shutil.rmtree(d)' "$root" "$disk"
+              echo cleaned > "$out/cleanup"
+            else
+              echo quarantined > "$out/cleanup"
+              exit 1
+            fi
+          }
+          trap collect EXIT
+          sudo install -m500 "${monitor[@]}" observe closed.py closed.json ../proxy_contract.py ../request_window.py ../joined_origin.py offline_plan.py plan.json ../installed_chain.py ../dependency_chain.py ../report_guard.py diskprobe.py ../admission26.py ../cell26.py ../volume_guard.py ../scope26.py ../scope_binding.py ../runtime26.py ../resources.json ../resource_contract.py ../mount_audit.py layout.py trial.py receipt_diagnostics.py ../diagnose.py snapshot.py journal.py lineage.py private.py ancestry.py backend.py peer.py ../anchor_ready.py ../admission_probe.py "$root/"
+          sudo /usr/bin/python3 -IS -c 'import sys; sys.path.insert(0,sys.argv[1]); import stage_probe,trial,scope_binding,scope26,diskprobe,closed,receipt_diagnostics,diagnose' "$root"
+          docker save "$id" | sudo tee "$disk/image.tar" >/dev/null
+          sudo timeout -k 15s 230s env -i S2_LATE=1 FIXTURE_PYTHON="$FIXTURE_PYTHON" PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME="$root" TMPDIR="$disk" RUNNER_TEMP="$root/out" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_JOB="$GITHUB_JOB" GITHUB_SHA="$GITHUB_SHA" /usr/bin/unshare --net /usr/bin/python3 -IS "$root/trial.py" "$id" "$disk" --closed-nine
+          trap - EXIT
+          collect
+          python3 -B stage_replay.py "$out" "$id" > "$out/late_review.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: synthetic-predelete-${{ matrix.python }}
+          path: ${{ runner.temp }}/receipt
+          retention-days: 7
+          if-no-files-found: error

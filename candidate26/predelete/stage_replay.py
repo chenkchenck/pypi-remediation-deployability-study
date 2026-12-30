@@ -1,0 +1,42 @@
+"""No execution of archived inputs. Same-host pins have synthetic scope only."""
+import sys,json,os
+from pathlib import Path
+from hashlib import sha256
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from delayed_review import NINE,context,review
+from snapshot import need
+from request_window import unique
+
+def replay(root,identity):
+    def read(name):
+        p=root/name
+        need(p.resolve()==p and root in p.parents and p.is_file(),'file')
+        return p.read_bytes()
+    def parse(name):return json.loads(read(name),object_pairs_hook=unique)
+    volume=parse('volume')
+    need(volume['synthetic'] is True and volume['production_eligible'] is False and
+         volume['cleanup'] is True and volume['detached'] is True,'volume')
+    commands=parse('plan')['commands']|parse('online-commands')
+    docs={}
+    pins={}
+    need({p.name for p in root.glob('late-*')}=={'late-'+s+'.json' for s in NINE},'late inventory')
+    for s in NINE:
+        r=parse(s+'.json')
+        m=parse('late-'+s+'.json')
+        need(m['production_eligible'] is False and m['scope']=='synthetic-only' and
+             m['container']==r['id'] and m['execution']==r['execution_id'] and
+             m['stage']==s and m['group']==r['start']['group'] and m['run']==r['run_id']
+             and m['attempt']==r['attempt'] and m['commit']==r['commit'],'observer context')
+        need(m['reader'].splitlines()[0]==m['binding'],'observer substitution')
+        doc=dict(context=context(r,read(s+'.json')),scope=m['scope'],armed_ns=m['bound_ns'],
+                 joined_ns=m['joined_ns'],reader_exit=m['reader_exit'],reader=m['reader'],page=m['page'])
+        docs[s]=json.dumps(doc,sort_keys=True).encode()
+        pins[s]=sha256(docs[s]).hexdigest()
+    result=review(read,volume['records'],identity,volume['execution_id'],commands,docs,pins)
+    return dict(result,pin_source='synthetic-same-host',pins=pins)
+
+if __name__=='__main__':
+    ident=dict(run_id=os.environ['GITHUB_RUN_ID'],attempt=os.environ['GITHUB_RUN_ATTEMPT'],
+               commit=os.environ['GITHUB_SHA'],python_version=os.environ['FIXTURE_PYTHON'],image=sys.argv[2])
+    result=replay(Path(sys.argv[1]).resolve(),ident)
+    print(json.dumps(result,sort_keys=True))

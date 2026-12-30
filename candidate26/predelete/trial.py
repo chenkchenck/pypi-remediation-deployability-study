@@ -76,7 +76,7 @@ def inspect_fixture(info,cid,image,env,running,*,scope=None,anchor=False,root=No
                 env_keys=[v.split('=',1)[0] for v in actual],
                 env_sha256=hashlib.sha256(json.dumps(actual).encode()).hexdigest())
 
-def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volume,plan=None,*,schedule=None,link=None):
+def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volume,plan=None,*,schedule=None,link=None,readers=None):
     if name=='oom':
         free=int(next(x for x in Path('/proc/meminfo').read_text().splitlines() if x.startswith('MemAvailable:')).split()[1])
         need(free>=7*1024**2,'host reserve')
@@ -184,8 +184,14 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
             verify_pair(row['anchor_before'],row['anchor_release'],
                 dict(opening,parent=allocated[0]),unit,sorted(p.name for p in outer.iterdir() if p.is_dir()))
             need(parent_counts(outer)==row['outer_before']['counts'],'outer drift')
+            if readers is not None:
+                from stage_probe import arm
+                observer=arm(readers,out,row,path)
+                need(status(path)==[opening['parent'],row['start']['group']] and
+                     parent_counts(outer)==row['outer_before']['counts'],'post-arm drift')
             barrier(name+':release')
             local('release')
+            if readers is not None:need(observer.poll() is None,'observer lost')
             row['released']=time.monotonic_ns()
             attach.stdin.write(b'G');attach.stdin.flush()
             if name=='forced_stop':
@@ -536,7 +542,9 @@ def exercise(backend_args,child,expected,barrier,*,upstream=None,blobs=None):
                     scope='synthetic',production_eligible=False),'incomplete cold review')
             else:
                 from contextlib import ExitStack
-                with ExitStack() as proxy:
+                with ExitStack() as pending, ExitStack() as proxy:
+                    readers=pending if os.environ.get('S2_LATE')=='1' else None
+                    need(readers is None or sys.argv[3]=='--closed-nine','late mode')
                     if paired:
                         proxy.enter_context(closed.bridge(cmd,base,root,image,daemon,volume,plan,plan))
                     previous=None
@@ -544,7 +552,7 @@ def exercise(backend_args,child,expected,barrier,*,upstream=None,blobs=None):
                         if case=='build_and_installation' and paired:
                             closed.promote(root,volume)
                         barrier(case+':create')
-                        retained[case]=trial(case,programs[case],image,child,expected,barrier,env,previous,anchor,root,volume,plan)
+                        retained[case]=trial(case,programs[case],image,child,expected,barrier,env,previous,anchor,root,volume,plan,readers=readers)
                         if isinstance(programs[case],list):
                             from receipt_diagnostics import before_next
                             identity=dict(image=image,python_version=version,commit=os.environ['GITHUB_SHA'],

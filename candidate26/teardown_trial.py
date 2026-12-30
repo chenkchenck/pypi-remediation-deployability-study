@@ -110,7 +110,7 @@ def bind(out,root,stack,leaf,inode):
     out['fixture_sha256']=digest(root/'fixture.o')
     log=root/'output'
     with log.open('x') as stream:
-        proc=sp.Popen(['sudo','-n','/usr/bin/timeout','-k','3','50',str(root/'reader')],cwd=root,
+        proc=sp.Popen([*(['sudo','-n'] if os.geteuid()!=0 else []),'/usr/bin/timeout','-k','3','50',str(root/'reader')],cwd=root,
                       stdin=sp.DEVNULL,stdout=stream,stderr=sp.STDOUT)
     stack.callback(collect,out,proc,log)
     for _ in range(100):
