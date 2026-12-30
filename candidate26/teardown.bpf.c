@@ -4,6 +4,7 @@
 typedef unsigned long long word;
 struct counts {
     word serial, bound, pid_seen, maximum, local_max, local_failed, mem_seen, peak_pages, oom, killed, errors;
+    word offline, off_peak, off_oom, off_killed, off_usage, offline_ns, free_ns;
 };
 struct {
     int (*type)[2]; /* ARRAY */
@@ -11,6 +12,7 @@ struct {
     unsigned int *key;
     struct counts *value;
 } sample_map SEC(".maps");
+static word (*clock_ns)(void)=(void *)5;
 static void *(*lookup)(void *,const void *)=(void *)1;
 static word (*current_id)(void)=(void *)80;
 static struct task_struct *(*current_task_ptr)(void)=(void *)158;
@@ -52,10 +54,23 @@ int pid_end(word *ctx) {
     __sync_fetch_and_add(&s->pid_seen,1);
     return 0;
 }
+SEC("fentry/mem_cgroup_css_offline")
+int mem_offline(word *ctx) {
+    SELECT();
+    struct mem_cgroup *m=(void *)((char *)css-__builtin_offsetof(struct mem_cgroup,css));
+    GET(s->off_peak,m->memory.watermark);
+    GET(s->off_usage,m->memory.usage.counter);
+    GET(s->off_oom,m->memory_events[3].counter);
+    GET(s->off_killed,m->memory_events[4].counter);
+    s->offline_ns=clock_ns();
+    __sync_fetch_and_add(&s->offline,1);
+    return 0;
+}
 SEC("fentry/mem_cgroup_css_free")
 int mem_end(word *ctx) {
     SELECT();
     struct mem_cgroup *m=(void *)((char *)css-__builtin_offsetof(struct mem_cgroup,css));
+    s->free_ns=clock_ns();
     GET(s->peak_pages,m->memory.watermark);
     GET(s->oom,m->memory_events[3].counter);
     GET(s->killed,m->memory_events[4].counter);

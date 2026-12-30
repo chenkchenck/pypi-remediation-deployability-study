@@ -14,15 +14,15 @@ extern int bpf_map_lookup_elem(int,const void *,void *);
 extern int bpf_link__destroy(void *);
 extern void bpf_object__close(void *);
 int main(void) {
-    const char *names[]={"pid_end","mem_end","bind_fixture"};
-    void *links[3]={0};
+    const char *names[]={"pid_end","mem_end","mem_offline","bind_fixture"};
+    void *links[4]={0};
     void *obj=bpf_object__open_file("fixture.o",NULL);
     if (!obj || libbpf_get_error(obj)) return 1;
     int rc=2;
     if (bpf_object__load(obj)) goto done;
     int fd=bpf_object__find_map_fd_by_name(obj,"sample_map");
     if (fd<0) goto done;
-    for(int i=0;i<3;i++){
+    for(int i=0;i<4;i++){
         void *prog=bpf_object__find_program_by_name(obj,names[i]);
         if(!prog) goto done;
         void *link=bpf_program__attach(prog);
@@ -30,9 +30,9 @@ int main(void) {
         links[i]=link;
     }
     unsigned key=0;
-    word row[11]={0};
+    word row[18]={0};
     int armed=0;
-    for(int i=0;i<450;i++){
+    for(int i=0;i<180;i++){
         if (bpf_map_lookup_elem(fd,&key,row)) goto done;
         if (!armed && row[1]==1 && row[0]) {
             printf("BOUND %llu\n",row[0]); fflush(stdout); armed=1;
@@ -42,12 +42,12 @@ int main(void) {
     }
     rc=0;
 done:
-    for(int i=2;i>=0;i--) if(links[i] && bpf_link__destroy(links[i])) rc=3;
+    for(int i=3;i>=0;i--) if(links[i] && bpf_link__destroy(links[i])) rc=3;
     if(rc==0){
         if (bpf_map_lookup_elem(fd,&key,row)) rc=4;
         else {
             printf("FINAL");
-            for(int i=0;i<11;i++) printf(" %llu",row[i]);
+            for(int i=0;i<18;i++) printf(" %llu",row[i]);
             puts("");
         }
     }

@@ -5,7 +5,7 @@ from retention_probe import need,docker
 from scope26 import hierarchy
 from check_types import digest,run as compare_types
 
-CODE="""import os,time,signal
+CODE="""import os,time,signal,sys
 phase=0
 def move(*args):
     global phase
@@ -29,6 +29,7 @@ for n in range(200):
     if phase==2:break
     time.sleep(.05)
 else:raise SystemExit(44)
+if sys.argv[1]=="oom":x=bytearray(192*1024*1024)
 """
 def point(leaf,inode,pid):
     need(leaf.stat().st_ino==inode and (leaf/'cgroup.procs').read_text()==str(pid)+'\n','membership')
@@ -36,21 +37,29 @@ def point(leaf,inode,pid):
                                               'memory.peak','memory.events','memory.max')}
 
 def check(out):
-    need(out['removed'] is True and out['absent'] is True and out['exit']==0
-         and out['reader_exit']==0 and out['oom'] is False,'teardown')
+    need(out['mode'] in ('control','oom'),'fixture mode')
+    expected=out['mode']=='oom'
+    need(out['removed'] is True and out['absent'] is True and out['exit']==(137 if expected else 0)
+         and out['reader_exit']==0 and out['oom'] is expected,'teardown')
     lines=out['reader'].splitlines()
     need(len(lines)==2 and re.fullmatch('BOUND [1-9][0-9]*',lines[0])
-         and re.fullmatch('FINAL( [0-9]+){11}',lines[1]),'complete transcript')
-    serial,bound,pids,maximum,local,failed,mem,pages,oom,killed,errors=map(int,lines[1].split()[1:])
+         and re.fullmatch('FINAL( [0-9]+){18}',lines[1]),'complete transcript')
+    values=list(map(int,lines[1].split()[1:]))
+    serial,bound,pids,maximum,local,failed,mem,pages,oom,killed,errors=values[:11]
+    offline,peak,attempts,victims,usage,offline_ns,free_ns=values[11:]
     need(serial==int(lines[0].split()[1]) and bound==1 and errors==0,'binding')
     need(pids==1 and maximum==local==failed==1,'pid callback')
-    need(mem==1 and not (oom or killed) and 0<pages<2**52,'memory callback')
+    need(offline==1 and 0<peak<2**52 and usage<=peak and offline_ns>0,'offline callback')
+    need((attempts>0)==expected and (victims>0)==expected,'offline events')
     for n,key in enumerate(('before','after')):
         point=out[key]
         need(point['pids.events']==point['pids.events.local']==f'max {n}\n'
              and point['pids.max']==point['pids.current']=='1\n','pid live')
-        need(point['memory.max']=='134217728\n' and 0<int(point['memory.peak'])<=pages*out['page'],'memory live')
+        need(point['memory.max']=='134217728\n' and 0<int(point['memory.peak'])<=peak*out['page'],'memory live')
     need(int(out['before']['memory.peak'])<=int(out['after']['memory.peak']),'peak rollback')
+
+    need(mem==1 and free_ns>=offline_ns and peak<=pages<2**52,'memory callback')
+    need((oom,killed)==(attempts,victims),'late event change')
 
 def trial(out,root):
     src=Path(__file__).resolve().parent
@@ -59,7 +68,7 @@ def trial(out,root):
     abi=out['abi']={}
     compare_types(abi,root)
     need(all(abi['enums'].get(k)==v for k,v in dict(PIDCG_MAX=0,PIDCG_FORKFAIL=1,MEMCG_OOM=3,MEMCG_OOM_KILL=4).items()),'enum')
-    need({'pids_css_free','mem_cgroup_css_free'}<=set(abi['btf']['callbacks']),'callbacks')
+    need({'pids_css_free','mem_cgroup_css_free','mem_cgroup_css_offline'}<=set(abi['btf']['callbacks']),'callbacks')
     sp.run(['gcc','-Wall','-Werror',src/'teardown_reader.c','-l:libbpf.so.1','-o','reader'],check=True,cwd=root)
     out['reader_sha256']=digest(root/'reader')
     image=out['image']=json.loads(Path('audit25/images.json').read_bytes())['3.11']
@@ -72,7 +81,7 @@ def trial(out,root):
         cid=out['id']=docker('run','-d','--name',token,'--platform=linux/amd64','--network=none',
                               '--user=65534:65534','--cap-drop=ALL','--read-only','--ipc=none',
                               '--security-opt=no-new-privileges','--pids-limit=1','--cpus=2',
-                              '--memory=128m','--memory-swap=128m',image,'python','-IB','-c',CODE)
+                              '--memory=128m','--memory-swap=128m',image,'python','-IB','-c',CODE,out['mode'])
         info=json.loads(docker('inspect',cid))[0]
         host=info['HostConfig']
         need(info['Id']==cid and info['Image']==iid and not info['Mounts'] and not host['Privileged']
@@ -128,6 +137,16 @@ if __name__=='__main__':
     out=dict(commit=os.environ['GITHUB_SHA'],run=os.environ['GITHUB_RUN_ID'],attempt=1,kernel=platform.release(),
              scope='synthetic-only',terminal='INCONCLUSIVE',production_eligible=False)
     try:
-        with tempfile.TemporaryDirectory() as d:trial(out,Path(d))
+        out['cases']=[]
+        for mode in ('control','oom'):
+            row={'mode':mode}
+            out['cases'].append(row)
+            try:
+                with tempfile.TemporaryDirectory() as d:trial(row,Path(d))
+            except RuntimeError as exc:
+                row['error']=str(exc)
+                # Only a delayed free after confirmed cleanup permits another isolated diagnostic.
+                if str(exc)!='memory callback':raise
+        need(all(row.get('single_case_verified') is True for row in out['cases']),'missing final callback')
     finally:
         with open('trial.json','x') as f:json.dump(out,f,indent=2)

@@ -1,4 +1,4 @@
-name: Isolated single denial at cgroup teardown
+name: Distinguish offline and free for isolated cgroups
 on:
   push:
     branches: [stage2-terminal-evidence-rc6]
@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   observe:
-    if: github.run_attempt == 1 && github.event.before == 'acdba6a2239ab39aec0e68e4fb7b6a7787eb90c4'
+    if: github.run_attempt == 1 && github.event.before == 'dcaf0e00ee1aaaa754315e22489bc59f3162cf44'
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     steps:
