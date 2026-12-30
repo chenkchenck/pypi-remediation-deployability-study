@@ -358,8 +358,27 @@ def charge_history(row,opening,entry):
                 need(read[1]==files[i][read[2]],'charge file')
             need(point['memory.peak'][0]>=read[3],'charge peak')
         output[k]=[parent_point,leaf_point]
+    check_controller_ids((row['empty_before'],row['start']),files)
     check_intervals(output,row['start'],entry['snapshot'],row['peaks'],entry['peaks'])
     return output
+
+def check_controller_ids(traces,files):
+    # Both readers observe one kernfs namespace. Only the same controller
+    # file of the same scope may reuse an identity across the two channels.
+    owners={}
+    for trace,inventory in zip(traces,files,strict=True):
+        group=trace['group']
+        def bind(name,ident):
+            need(type(ident) is list and len(ident)==2 and
+                 all(type(n) is int and n>0 for n in ident),'controller identity format')
+            role=(tuple(group),name)
+            need(owners.setdefault(tuple(ident),role)==role,'controller identity collision')
+        bind('.',group)
+        for name,ident,*_ in trace['entries']:
+            bind(name,ident)
+        for name,ident in inventory.items():
+            if ident is not None:
+                bind(name,ident)
 
 def check_intervals(history,start,final,release_pair,delete_pair):
     # The auxiliary reads follow the interleaved peak reads in each phase.

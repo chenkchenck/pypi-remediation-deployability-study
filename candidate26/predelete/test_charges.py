@@ -75,3 +75,16 @@ class Charges(unittest.TestCase):
                 changed[phase][i]['memory.peak'][-1]+=1
                 with self.subTest(phase=phase,scope=scope),self.assertRaisesRegex(ValueError,scope+' peak lost'):
                     check_intervals(changed,snap,snap,pair,pair)
+
+class ControllerIds(unittest.TestCase):
+    def test_cross_reader(self):
+        from snapshot import check_controller_ids
+        traces=[dict(group=[7,n],entries=[['memory.peak',[7,n+1]],['cpu.stat',[7,n+2]]])
+                for n in (10,20)]
+        files=[{'memory.peak':[7,n+1],'cgroup.stat':[7,n+3]} for n in (10,20)]
+        check_controller_ids(traces,files)
+        for inode in (10,12,22,23,True):
+            test=copy.deepcopy(files)
+            test[0]['cgroup.stat']=[7,inode]
+            with self.subTest(inode=inode),self.assertRaisesRegex(ValueError,'controller identity'):
+                check_controller_ids(traces,test)
