@@ -100,6 +100,8 @@ def admission_checks(report,release,table,tmp):
         else:raise ValueError('unexpected admission '+label)
     for name,expected in [('pilot',pilot),('full',full)]:
         refuse(name,lambda:keys(exported,expected),str(dict(missing=len(expected),extra=3)))
+    from measured_endpoints import validate
+    refuse('reviewed_matrix',lambda:validate(cohort,exported,report['measurement_reviews'],VERSIONS),'endpoint matrix')
     refuse('full_observations',lambda:stat_gate.validate_endpoints(cohort,exported,VERSIONS),'observations')
     # Even with all three controls treated as in-domain, null cannot pass as zero.
     refuse('binary',lambda:stat_gate.validate_binary(observed,dict.fromkeys(observed,1)),'nonbinary')
