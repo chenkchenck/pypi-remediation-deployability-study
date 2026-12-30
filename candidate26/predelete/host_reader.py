@@ -25,7 +25,9 @@ def serve(sock):
         sock.settimeout(240)
         for index,op in enumerate(ORDER):
             query=sock.recv(34)
-            require(len(query)==33 and query[0]==index and namespace('self')==host,'reader request')
+            require(len(query)==33 and namespace('self')==host,'reader request')
+            # If startup aborted, only the final cleanup observation may skip phases.
+            require(query[0]==index or (index in (2,3) and query[0]==4),'reader phase')
             if index==0:
                 addresses=cold_destinations.resolve_public()
                 cold_destinations.mappings(addresses)
@@ -36,6 +38,7 @@ def serve(sock):
             packet=query+canonical(value)
             require(namespace('self')==host and len(packet)<=LIMIT,'reader response')
             require(sock.send(packet)==len(packet),'reader write')
+            if query[0]==4:return
 
 class Upstream:
     """The preapproved daemon adapter is separate and never serialized over this channel."""
@@ -52,29 +55,32 @@ class Upstream:
     def __call__(self,*args,**kwargs):
         return self.daemon(*args,**kwargs)
 
-    def _read(self,dns):
+    def _read(self,phase):
         try:
-            require(self.index<len(ORDER) and dns==(self.index==0),'reader order')
+            cleanup=phase=='after' and self.index in (2,3)
+            require(cleanup or (0<=self.index<len(ORDER) and ORDER[self.index]==phase),'reader order')
             require(namespace('self')==self.private and namespace('1')==self.host,'reader namespace')
-            tag=bytes([self.index])+secrets.token_bytes(32)
+            tag=bytes([ORDER.index(phase)])+secrets.token_bytes(32)
             require(self.sock.send(tag)==len(tag),'reader send')
             raw=self.sock.recv(LIMIT+1)
             require(len(raw)<=LIMIT and raw.startswith(tag),'reader binding')
             value=json.loads(raw[len(tag):],object_pairs_hook=unique)
             require(raw==tag+canonical(value),'reader encoding')
-            if dns:
+            if phase=='resolve':
                 cold_destinations.mappings(value)
                 self.addresses=canonical(value)
             else:
                 cold_policy.validate(value,json.loads(self.addresses),self.host)
-            self.index+=1
+            self.index=-1 if cleanup else self.index+1
             return value
         except BaseException:
             self.sock.close()
             raise
 
-    def resolve_public(self):return self._read(True)
-    def read_policy(self):return self._read(False)
+    def resolve_public(self):return self._read('resolve')
+    def read_policy(self,phase):
+        require(phase in ORDER[1:],'policy phase')
+        return self._read(phase)
 
 
 def supervise(sock,daemon,blobs):

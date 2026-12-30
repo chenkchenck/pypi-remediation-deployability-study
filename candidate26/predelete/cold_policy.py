@@ -68,7 +68,7 @@ def capture(cmd,engine,audit,host,phase,active=None):
     require(net['Name']=='bridge' and net['Options'][BRIDGE]=='docker0' and net['Driver']=='bridge'
             and net['Scope']=='local' and net['EnableIPv6'] is False and
             set(net['Containers'])==({active} if active else set()),'upstream bridge scope')
-    report=json.loads(canonical(read()))
+    report=json.loads(canonical(read(phase)))
     sample['policy']=report
     validate(report,audit['resolved'],host)
     require(daemon(cmd)==engine,'policy engine drift')
@@ -76,14 +76,18 @@ def capture(cmd,engine,audit,host,phase,active=None):
     return dict(engine=engine,network=net['Id'],policy=report)
 
 
-def finish(cmd,engine,volume):
+def finish(cmd,engine,volume,*,aborting=False):
     audit=volume['upstream']
     host=volume['private_network']['before']['host']
+    if aborting:audit['aborted']=True
     audit['after']=capture(cmd,engine,audit,host,'after')
-    require(audit['after']==audit['before']==audit['running'],'firewall drift')
+    require(audit['after']==audit['before'],'firewall drift')
+    if aborting:return
+    require(audit.get('running')==audit['before'],'firewall drift')
 
 
 def replay(audit,engine,cid,host):
+    require('aborted' not in audit,'aborted upstream')
     ref=audit['before']
     require(ref==audit['running']==audit['after'] and ref['network']==audit['live']['networks']['bridge']['NetworkID']
             and ref['engine']==engine,'archived firewall drift')

@@ -10,7 +10,7 @@ from transfer_mounts import contract
 from test_cold_launch import Engine
 
 class Worker(Engine):
-    def read_policy(self):
+    def read_policy(self,phase):
         from test_cold_policy import fixture
         return fixture()
     def resolve_public(self):

@@ -111,6 +111,7 @@ def exercise(root,volume,image,child,expected,barrier,env,anchor,retained,privat
         windows.verify(schedule.doc)
         try:
             with bridge(trial.cmd,ids[0],schedule.head['cell'],trace) as nid:
+                completed=False
                 try:
                     cold_source.verify_tree(src,cold_source.PIN)
                     link=create_private(trial.cmd,ids[0],owners,root,src,windows,schedule,nid,actual)
@@ -118,13 +119,14 @@ def exercise(root,volume,image,child,expected,barrier,env,anchor,retained,privat
                     cold_source.verify_tree(src,cold_source.PIN)
                     yield link
                     cold_source.verify_tree(src,cold_source.PIN)
+                    completed=True
                 finally:
                     try:
                         if not owners.closed:owners.cleanup()
                     finally:
                         if 'before' in volume.get('upstream',{}):
                             from cold_policy import finish
-                            finish(upstream,ids[1],volume)
+                            finish(upstream,ids[1],volume,aborting=not completed)
         finally:
             trace['after']=closed.boundary(private_pid)
             require(trace['before']==trace['after'],'namespace drift')
