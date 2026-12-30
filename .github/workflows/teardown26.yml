@@ -1,4 +1,4 @@
-name: Bind blocked BOOT from the host before synthetic release
+name: Check BOOT teardown inside the existing isolated anchor bracket
 on:
   push:
     branches: [stage2-terminal-evidence-rc6]
@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   observe:
-    if: github.run_attempt == 1 && github.event.before == '977083de2b042d013957671289a19860ad0e73c1'
+    if: github.run_attempt == 1 && github.event.before == 'c64d7dfc57f7681b8b196d8712a74c52ff8ebd34'
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     steps:

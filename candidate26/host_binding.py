@@ -10,6 +10,8 @@ from runtime26 import fingerprint
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent / "predelete"))
 from cold_schedule import CONFIG
+from lifetime import bracket
+from parent_watch import review_recorded,fields
 
 def verify(row):
     need(type(row['expected']) is int and row['expected'] in (0,137) and
@@ -26,7 +28,21 @@ def verify(row):
          0<int(row['before']['memory.peak'])<=v[12]*row['page'] and v[15]<=v[12],'offline')
     need(v[6]==1 and v[12]<=v[7] and v[8:10]==[0,0] and v[16]<=v[17]<=row['joined_ns'],'free')
 
-def run(row,root,stack,image):
+def verify_anchor(row):
+    review_recorded(row)
+    need(row['anchor_removed'] is True and row['anchor']!=row['id']
+         and row['membership']=='0::/'+row['parent']+'/docker-'+row['id']+'.scope','anchor binding')
+    need(row['parent_delta']==dict(oom=0,oom_kill=0,max=0),'parent pressure')
+    need(row['anchor_ready']['inode']==row['anchor_before']['inode']!=row['inode'],'anchor identity')
+    need(row['limits']=={'cpu.max':'200000 100000','memory.max':'4294967296',
+                          'memory.swap.max':'0','pids.max':'128'},'quota')
+    need(row['before']['pids.max']=='128\n' and row['before']['pids.current']=='1\n'
+         and row['before']['memory.max']=='4294967296\n' and row['page']==4096,'live limits')
+    counts=fields(row['before']['memory.events'])
+    need(counts['oom']==counts['oom_kill']==counts['max']==0 and
+         row['before']['pids.events']==row['before']['pids.events.local']=='max 0\n','early pressure')
+
+def run(row,root,stack,image,parent):
     prepare(row,root)
     token='s2-boot-'+uuid.uuid4().hex
     mount=row['mount']=hierarchy()
@@ -36,7 +52,7 @@ def run(row,root,stack,image):
     try:
         argv=['/usr/local/bin/python','-I','-S','-B','-c',BOOT,
               '/usr/local/bin/python','-I','-S','-B','-c','raise SystemExit(%d)'%row['expected']]
-        cid=row['id']=docker('create','-i','--platform=linux/amd64','--name',token,
+        cid=row['id']=docker('create','-i','--cgroup-parent='+parent,'--platform=linux/amd64','--name',token,
             '--network=none','--read-only','--cap-drop=ALL','--user=65534:65534',
             '--security-opt=no-new-privileges','--ipc=none','--pids-limit=128','--cpus=2',
             '--memory=4g','--memory-swap=4g',image,*argv)
@@ -57,7 +73,7 @@ def run(row,root,stack,image):
         pid=row['pid']=info['State']['Pid']
         membership=Path(f'/proc/{pid}/cgroup')
         path=row['membership']=membership.read_text().strip()
-        need(path.startswith('0::/') and cid in path and '\n' not in path,'membership')
+        need(path=='0::/'+parent+'/docker-'+cid+'.scope','membership')
         leaf=Path('/sys/fs/cgroup')/path[4:]
         inode=row['inode']=leaf.stat().st_ino
         limits=row['limits']={k:(leaf/k).read_text().strip() for k in
@@ -98,10 +114,14 @@ if __name__=='__main__':
         docker('pull','--platform=linux/amd64',image)
         with ExitStack() as stack:
             for expected in (0,137):
-                row=dict(expected=expected)
+                row=dict(expected=expected,image=image,execution_id=uuid.uuid4().hex,run_id=out['run'])
                 out['cases'].append(row)
                 root=Path(stack.enter_context(tempfile.TemporaryDirectory()))
-                run(row,root,stack,image)
+                with bracket(image,row) as parent:
+                    anchor=Path('/sys/fs/cgroup')/parent/('docker-'+row['anchor']+'.scope')
+                    row['anchor_stat']=(anchor/'memory.stat').read_text()
+                    run(row,root,stack,image,parent)
+                verify_anchor(row)
         a,b=out['cases']
         need(a['clean_ns']<b['start_ns'] and all(a[k]!=b[k] for k in ('binding','id','inode')),'separation')
         for row in out['cases']:
