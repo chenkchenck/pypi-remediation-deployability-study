@@ -649,7 +649,8 @@ def dispatch(disk,mode):
     from functools import partial
     need(sys.argv[3:]==[mode]==['--closed-nine'],'late mode')
     with ExitStack() as pending:
-        run=partial(exercise_scoped,upstream=None,blobs=None,readers=pending)
+        from layer_trial import run_layers
+        run=partial(run_layers,save=save,exercise_scoped=exercise_scoped,upstream=None,blobs=None,readers=pending)
         supervise(base,disk,run,mode)
         release_layers(disk,sys.argv[1])
 

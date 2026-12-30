@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   trial:
-    if: github.run_attempt == 1 && github.event.before == '3b4c183176122feb323beb8e53878d5702530a06'
+    if: github.run_attempt == 1 && github.event.before == '401a13988389ad22f964934c3cc20f5e9be6c58b'
     strategy:
       fail-fast: false
       matrix:
@@ -38,7 +38,7 @@ jobs:
           id=$(docker image inspect "$img" --format '{{.Id}}')
           docker image inspect "$img" --format '{{.Id}} {{.RepoDigests}} {{.Os}}/{{.Architecture}}' > "$out/image"
           grep -F "$img" "$out/image" | grep -F linux/amd64
-          monitor=(stage_probe.py ../accounting_inventory.py ../type_dump.c ../counter_types.c ../check_types.py ../observe_fixture.py ../retention_probe.py ../teardown_trial.py ../teardown_reader.c ../teardown.bpf.c ../transfer_mounts.py)
+          monitor=(layer_trial.py stage_probe.py ../accounting_inventory.py ../type_dump.c ../counter_types.c ../check_types.py ../observe_fixture.py ../retention_probe.py ../teardown_trial.py ../teardown_reader.c ../teardown.bpf.c ../transfer_mounts.py)
           sha256sum "${monitor[@]}" stage_replay.py delayed_review.py /usr/bin/containerd /usr/bin/containerd-shim-runc-v2 /usr/bin/runc /usr/bin/dockerd observe closed.py closed.json ../proxy_contract.py ../request_window.py ../joined_origin.py offline_plan.py plan.json ../installed_chain.py ../dependency_chain.py ../report_guard.py diskprobe.py ../admission26.py ../cell26.py ../volume_guard.py ../scope26.py ../scope_binding.py ../runtime26.py ../resources.json ../resource_contract.py ../mount_audit.py layout.py trial.py cleanup_gate.py receipt_diagnostics.py ../diagnose.py snapshot.py journal.py lineage.py private.py ancestry.py backend.py peer.py ../anchor_ready.py ../admission_probe.py > "$out/pins"
           root=$(sudo mktemp -d /var/tmp/stage2XXXXXXXX)
           disk=$(sudo mktemp -d /var/tmp/stage2XXXXXXXX)

@@ -16,6 +16,16 @@ def replay(root,identity):
     volume=parse('volume')
     need(volume['synthetic'] is True and volume['production_eligible'] is False and
          volume['cleanup'] is True and volume['detached'] is True,'volume')
+    if 'layer_trial.py' in read('pins').decode():
+        from layer_trial import mount_identity,SIZE
+        before=parse('layer-mounted')
+        after=parse('layer-detached')
+        mount=Path(volume['quarantine']).parent/'data'
+        need(before['key']==after['key']!=volume['loop'] and before['size']==SIZE and
+             before['begin']<parse('before-unmount')<parse('after-unmount')<parse('after-daemon')
+             <after['before']<after['after']<parse('before-layer-release') and after['detached'] is True,'layer order')
+        for record in (before,after):
+            mount_identity([record['mount']],mount,record['key'])
     commands=parse('plan')['commands']|parse('online-commands')
     docs={}
     pins={}
