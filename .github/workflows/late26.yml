@@ -1,4 +1,4 @@
-name: Private synthetic nine-stage teardown receipts
+name: Retain synthetic receipts across private volume teardown
 on:
   push:
     branches: [stage2-terminal-evidence-rc6]
@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   trial:
-    if: github.run_attempt == 1 && github.event.before == 'd23123f2310d3f2804f99df5453e8e4885df5720'
+    if: github.run_attempt == 1 && github.event.before == '12ea43d4ef902ec6915c15da78e8a568509676f4'
     strategy:
       fail-fast: false
       matrix:

@@ -446,6 +446,14 @@ def supervise_cold(upstream,blobs):
 
 
 def exercise(backend_args,child,expected,barrier,*,upstream=None,blobs=None):
+    from contextlib import ExitStack
+    with ExitStack() as pending:
+        readers=pending if os.environ.get('S2_LATE')=='1' else None
+        need(readers is None or sys.argv[3:]==['--closed-nine'],'late mode')
+        return exercise_scoped(backend_args,child,expected,barrier,upstream=upstream,blobs=blobs,readers=readers)
+
+
+def exercise_scoped(backend_args,child,expected,barrier,*,upstream,blobs,readers):
     image=sys.argv[1]
     need(sys.argv[3:] in (['--anchored-disk'],['--offline-seven'],['--closed-pair'],['--closed-nine'],['--cold-nine']),'fixture mode')
     cold=cold_inputs(sys.argv[3],upstream,blobs)
@@ -542,9 +550,7 @@ def exercise(backend_args,child,expected,barrier,*,upstream=None,blobs=None):
                     scope='synthetic',production_eligible=False),'incomplete cold review')
             else:
                 from contextlib import ExitStack
-                with ExitStack() as pending, ExitStack() as proxy:
-                    readers=pending if os.environ.get('S2_LATE')=='1' else None
-                    need(readers is None or sys.argv[3]=='--closed-nine','late mode')
+                with ExitStack() as proxy:
                     if paired:
                         proxy.enter_context(closed.bridge(cmd,base,root,image,daemon,volume,plan,plan))
                     previous=None
@@ -565,6 +571,8 @@ def exercise(backend_args,child,expected,barrier,*,upstream=None,blobs=None):
                         if paired and case==closed.ONLINE[-1]:
                             proxy.close()
                             closed.confirm_shutdown(root,volume,retained)
+            if readers is not None:save('before-unmount',time.monotonic_ns())
+        if readers is not None:save('after-unmount',time.monotonic_ns())
     finally:
         try:
             if anchor:
@@ -589,6 +597,7 @@ def exercise(backend_args,child,expected,barrier,*,upstream=None,blobs=None):
             finally:
                 scope.rmdir()  # Only the empty private parent can be removed.
         elif len(retained)==len(cases):raise ValueError('missing final scope')
+        if readers is not None:save('after-daemon',time.monotonic_ns())
         save('shutdown.json',dict(status=status,scope_exists=scope.exists()))
         need(status==0,'daemon cleanup')
         losses=[p.name for p in base.glob('lost-*')]
