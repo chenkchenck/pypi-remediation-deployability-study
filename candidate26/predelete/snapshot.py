@@ -376,6 +376,11 @@ def check_teardown(history,parent_peak,leaf_peak):
         n,d=stat['nr_descendants'],stat['nr_dying_descendants']
         need(type(n) is int and n==live,'unexpected live descendants')
         need(type(d) is int and 0<=d<=maximum,'unexpected dying descendants')
+        # The approved host exposes per-controller teardown counts. Do not
+        # infer a zero from the aggregate or accept an inconsistent snapshot.
+        for controller in ('memory','cpu','pids'):
+            pending=stat.get('nr_dying_subsys_'+controller)
+            need(type(pending) is int and 0<=pending<=d,'controller teardown evidence')
         return d
     topology(history['before'],0,0)
     need(history['before']['memory.peak']==[0,0],'preexisting peak')

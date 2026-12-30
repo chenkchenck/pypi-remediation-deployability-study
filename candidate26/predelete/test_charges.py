@@ -29,11 +29,24 @@ class Charges(unittest.TestCase):
     def test_exclusive_teardown(self):
         from snapshot import check_teardown
         def point(n,d,peak):
-            return {'cgroup.stat':dict(nr_descendants=n,nr_dying_descendants=d),
+            return {'cgroup.stat':dict(nr_descendants=n,nr_dying_descendants=d,
+                    nr_dying_subsys_memory=d,nr_dying_subsys_cpu=0,nr_dying_subsys_pids=0),
                     'memory.peak':[peak,peak]}
         h={k:[point(1,0,12),point(0,0,9)] for k in ('init','release','delete')}
         h.update(before=point(0,0,0),after=point(0,1,12))
         self.assertEqual(check_teardown(h,12,9),1)
+        for phase in ('before','init','release','delete','after'):
+            for controller in ('memory','cpu','pids'):
+                for value in (None,2,-1,True):
+                    changed=copy.deepcopy(h)
+                    target=changed[phase]
+                    stat=(target[0] if isinstance(target,list) else target)['cgroup.stat']
+                    key='nr_dying_subsys_'+controller
+                    if value is None:del stat[key]
+                    else:stat[key]=value
+                    with self.subTest(phase=phase,key=key,value=value),self.assertRaisesRegex(
+                            ValueError,'controller teardown evidence'):
+                        check_teardown(changed,12,9)
         h['after']=point(0,0,12)
         self.assertEqual(check_teardown(h,12,9),0)
         for k,i,bad,reason in [('before',None,point(0,1,0),'dying'),
