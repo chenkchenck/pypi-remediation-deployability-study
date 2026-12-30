@@ -36,7 +36,7 @@ import sys,os,json
 from pathlib import Path
 root=Path(sys.argv[1])
 sys.path[:0]=[str(root),str(root/'host/candidate26')]
-import trial,cold_launch,cold_source,private_network_review,diskprobe
+import trial,host_reader,cold_launch,cold_source,private_network_review,diskprobe
 from cold_schedule import Schedule,CONFIG
 blobs=cold_source.build()
 class Stub:

@@ -58,6 +58,7 @@ predelete/cold_source.py
 predelete/cold_tail.py
 predelete/cold_upstream.py
 predelete/diskprobe.py
+predelete/host_reader.py
 predelete/journal.py
 predelete/layout.py
 predelete/lineage.py
