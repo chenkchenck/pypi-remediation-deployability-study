@@ -1,0 +1,56 @@
+"""Exercise the real C control flow with no BPF or container access."""
+import subprocess as sp
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from teardown_trial import release_pipe
+
+STUB=r"""
+typedef unsigned long long word;
+void *bpf_object__open_file(const char *p,const void *v){return (void*)p;}
+long libbpf_get_error(const void *p){return 0;}
+int bpf_object__load(void *p){return 0;}
+void *bpf_object__find_program_by_name(const void *p,const char *n){return (void*)n;}
+void *bpf_program__attach(const void *p){return (void*)p;}
+int bpf_object__find_map_fd_by_name(const void *p,const char *n){return 1;}
+int bpf_map_lookup_elem(int fd,const void *key,void *v){
+    word *row=v;
+    row[0]=432;row[1]=row[2]=row[6]=row[11]=1;
+    return 0;
+}
+int bpf_link__destroy(void *p){return 0;}
+void bpf_object__close(void *p){}
+"""
+
+class Pipe(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        folder=TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        root=Path(folder.name)
+        cls.reader=root/'stub'
+        (root/'stub.c').write_text(STUB)
+        sp.run(['gcc','-Wall','-Werror',Path(__file__).with_name('teardown_reader.c'),
+                root/'stub.c','-o',cls.reader],check=True)
+    def test_only_committed_owner(self):
+        for committed in (False,True):
+            with self.subTest(committed=committed),sp.Popen([self.reader,'--cell'],stdin=sp.PIPE,stdout=sp.PIPE) as p:
+                self.assertEqual(p.stdout.readline(),b'BOUND 432\n')
+                owner=SimpleNamespace()
+                if committed:owner.cell_released_ns=123
+                trace={}
+                release_pipe(trace,p,owner)
+                self.assertEqual(p.wait(timeout=3),0 if committed else 6)
+                self.assertEqual(b'FINAL ' in p.stdout.read(),committed)
+                self.assertEqual('signal_ns' in trace,committed)
+    def test_bad_signal(self):
+        for data in (b'X',b'DD',b'D\n'):
+            r=sp.run([self.reader,'--cell'],input=data,capture_output=True,timeout=3)
+            self.assertEqual(r.returncode,6)
+            self.assertNotIn(b'FINAL',r.stdout)
+    def test_dead_reader(self):
+        with sp.Popen([self.reader,'--invalid'],stdin=sp.PIPE) as p:
+            self.assertEqual(p.wait(timeout=3),5)
+            with self.assertRaisesRegex(RuntimeError,'observer exited'):
+                release_pipe({},p,SimpleNamespace(cell_released_ns=123))

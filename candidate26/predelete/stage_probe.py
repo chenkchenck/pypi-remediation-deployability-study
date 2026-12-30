@@ -37,7 +37,7 @@ def arm(stack,out,row,leaf):
     else:
         materialize(stack.observer_build,root,info)
     inode=info['group'][1]
-    proc=bind(info,root,stack,leaf,inode)
+    proc=bind(info,root,stack,leaf,inode,cell=True)
     need(proc.poll() is None and leaf.stat().st_ino==inode and
          (leaf/'cgroup.procs').read_text()==str(row['pid'])+'\n','observer membership')
     return proc

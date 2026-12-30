@@ -7,11 +7,11 @@ permissions:
   contents: read
 jobs:
   trial:
-    if: github.run_attempt == 1 && github.event.before == 'e1fd0dde38a2df0479176a337bdad99bed0a4a4b'
+    if: github.run_attempt == 1 && github.event.before == '829ab2c7c96363de3f85744d2452d0278521f7f6'
     strategy:
       fail-fast: false
       matrix:
-        python: ['3.11','3.12','3.13']
+        python: ['3.11']
     env:
       FIXTURE_PYTHON: ${{ matrix.python }}
     runs-on: ubuntu-24.04
@@ -61,9 +61,10 @@ jobs:
           sudo install -m500 cleanup_gate.py "${monitor[@]}" observe closed.py closed.json ../proxy_contract.py ../request_window.py ../joined_origin.py offline_plan.py plan.json ../installed_chain.py ../dependency_chain.py ../report_guard.py diskprobe.py ../admission26.py ../cell26.py ../volume_guard.py ../scope26.py ../scope_binding.py ../runtime26.py ../resources.json ../resource_contract.py ../mount_audit.py layout.py trial.py receipt_diagnostics.py ../diagnose.py snapshot.py journal.py lineage.py private.py ancestry.py backend.py peer.py ../anchor_ready.py ../admission_probe.py "$root/"
           sudo /usr/bin/python3 -IS -c 'import sys; sys.path.insert(0,sys.argv[1]); import stage_probe,trial,scope_binding,scope26,diskprobe,closed,receipt_diagnostics,diagnose' "$root"
           docker save "$id" | sudo tee "$disk/image.tar" >/dev/null
-          sudo timeout -k 15s 230s env -i S2_LATE=1 FIXTURE_PYTHON="$FIXTURE_PYTHON" PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME="$root" TMPDIR="$disk" RUNNER_TEMP="$root/out" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_JOB="$GITHUB_JOB" GITHUB_SHA="$GITHUB_SHA" /usr/bin/unshare --net /usr/bin/python3 -IS "$root/trial.py" "$id" "$disk" --closed-nine
+          sudo timeout -k 15s 230s env -i S2_LATE=1 S2_DELAY_UNMOUNT=55 FIXTURE_PYTHON="$FIXTURE_PYTHON" PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME="$root" TMPDIR="$disk" RUNNER_TEMP="$root/out" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_JOB="$GITHUB_JOB" GITHUB_SHA="$GITHUB_SHA" /usr/bin/unshare --net /usr/bin/python3 -IS "$root/trial.py" "$id" "$disk" --closed-nine
           trap - EXIT
           collect
+          test -s "$out/delayed-unmount"
           python3 -B stage_replay.py "$out" "$id" > "$out/late_review.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

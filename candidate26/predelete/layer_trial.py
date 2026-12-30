@@ -37,7 +37,13 @@ def inner(disk,save,run):
     key=loop_device(root,backing)
     try:
         save('layer-mounted',dict(key=key,mount=inspect(key),size=SIZE,begin=time.monotonic_ns()))
-        return run()
+        rows=run()
+        if os.environ.get('S2_DELAY_UNMOUNT')=='55':
+            # Synthetic timing control only, after daemon exit, no live target.
+            begin=time.monotonic_ns()
+            time.sleep(55)
+            save('delayed-unmount',dict(begin=begin,end=time.monotonic_ns()))
+        return rows
     finally:
         receipt=dict(key=key,mount=inspect(key),before=time.monotonic_ns())
         cmd('umount',root)

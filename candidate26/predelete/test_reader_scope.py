@@ -34,7 +34,7 @@ class Scope(unittest.TestCase):
             def release(*args):
                 order.append('release')
                 if failure=='release':raise RuntimeError(failure)
-            with patch.dict(os.environ,S2_LATE='1'),patch.object(sys,'argv',['a','b','c','--closed-nine']),patch.object(trial,'supervise',manager),patch.object(trial,'release_layers',release):
+            with patch.dict(os.environ,S2_LATE='1'),patch.object(sys,'argv',['a','b','c','--closed-nine']),patch.object(trial,'save'),patch.object(trial,'supervise',manager),patch.object(trial,'release_layers',release):
                 if failure:
                     with self.assertRaisesRegex(RuntimeError,failure):trial.dispatch(None,'--closed-nine')
                 else:trial.dispatch(None,'--closed-nine')

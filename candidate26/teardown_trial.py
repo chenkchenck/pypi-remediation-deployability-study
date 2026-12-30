@@ -73,6 +73,14 @@ def reader_window(out):
         need((seen==0 and stamp==0) or (seen==1 and armed<stamp<=detached),'callback outside links')
     return dict(armed_ns=armed,closing_ns=closing,detached_ns=detached),lines[0]+'\n'+lines[2]+'\n'
 
+def release_pipe(out,proc,stack):
+    with proc.stdin as pipe:
+        if hasattr(stack,'cell_released_ns'):
+            need(proc.poll() is None,'observer exited before teardown')
+            out['cell_released_ns']=stack.cell_released_ns
+            out['signal_ns']=time.monotonic_ns()
+            pipe.write(b'D')
+
 def collect(out,proc,log):
     try:
         out['reader_exit']=proc.wait(timeout=56)
@@ -116,7 +124,7 @@ def prepare(out,root):
     sp.run(['gcc','-Wall','-Werror',src/'teardown_reader.c','-l:libbpf.so.1','-o','reader'],check=True,cwd=root)
     out['reader_sha256']=digest(root/'reader')
 
-def bind(out,root,stack,leaf,inode):
+def bind(out,root,stack,leaf,inode,*,cell=False):
     src=Path(__file__).resolve().parent
     out['host_reader']=os.getpid()
     need(type(inode) is int and inode>0 and leaf.stat().st_ino==inode,'pinned leaf')
@@ -124,10 +132,12 @@ def bind(out,root,stack,leaf,inode):
             '-I.',f'-DHOST_READER={os.getpid()}ULL',f'-DFIXTURE_ID={inode}ULL','-c',src/'teardown.bpf.c','-o','fixture.o'],cwd=root,check=True)
     out['fixture_sha256']=digest(root/'fixture.o')
     log=root/'output'
+    if cell:need(os.geteuid()==0 and out.get('scope')=='synthetic-only','host only')
     with log.open('x') as stream:
-        proc=sp.Popen([*(['sudo','-n'] if os.geteuid()!=0 else []),'/usr/bin/timeout','-k','3','50',str(root/'reader')],cwd=root,
-                      stdin=sp.DEVNULL,stdout=stream,stderr=sp.STDOUT)
+        proc=sp.Popen([*(['sudo','-n'] if os.geteuid()!=0 else []),'/usr/bin/timeout','-k','3','230' if cell else '50',str(root/'reader'),*(['--cell'] if cell else [])],cwd=root,
+                      stdin=sp.PIPE if cell else sp.DEVNULL,stdout=stream,stderr=sp.STDOUT)
     stack.callback(collect,out,proc,log)
+    if cell:stack.callback(release_pipe,out,proc,stack)
     for _ in range(100):
         need(leaf.stat().st_ino==inode and (leaf/'pids.current').read_text()=='1\n','host read')
         if proc.poll() is not None or log.read_text().startswith('BOUND '):break

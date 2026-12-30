@@ -28,6 +28,12 @@ def replay(root,identity):
         for record in (before,after):
             mount_identity([record['mount']],mount,record['key'])
     verify_layers()
+    released=parse('cell-released')
+    need(type(released) is int and parse('before-layer-release')<parse('after-layer-release')<released,'release order')
+    if (root/'delayed-unmount').exists():
+        d=parse('delayed-unmount')
+        need(parse('after-daemon')<d['begin'] and d['end']-d['begin']>=55000000000
+             and d['end']<parse('layer-detached')['before'],'delay order')
     commands=parse('plan')['commands']|parse('online-commands')
     docs={}
     pins={}
@@ -46,6 +52,8 @@ def replay(root,identity):
         from teardown_trial import reader_window
         window,transcript=reader_window(m)
         need(window==m['link_window'] and transcript==m['reader'],'observer substitution')
+        need(type(m['cell_released_ns']) is int and type(m['signal_ns']) is int and
+             m['cell_released_ns']==released<=m['signal_ns']<window['closing_ns'],'observer release')
         doc=dict(context=context(r,read(s+'.json')),scope=m['scope'],armed_ns=m['bound_ns'],
                  joined_ns=window['detached_ns'],reader_exit=m['reader_exit'],reader=m['reader'],page=m['page'])
         docs[s]=json.dumps(doc,sort_keys=True).encode()

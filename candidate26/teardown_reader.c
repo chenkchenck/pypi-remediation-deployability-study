@@ -1,6 +1,7 @@
 /* Single fixed fixture object in a fresh private directory. Links expire on close. */
 #include <stdio.h>
 #include <time.h>
+#include <string.h>
 #include <unistd.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -19,7 +20,9 @@ static word stamp(void) {
     if (clock_gettime(CLOCK_MONOTONIC,&t)) return 0;
     return (word)t.tv_sec*1000000000ULL+t.tv_nsec;
 }
-int main(void) {
+int main(int argc,char **argv) {
+    int owned=argc==2 && strcmp(argv[1],"--cell")==0;
+    if (argc!=1 && !owned) return 5;
     word armed_ns=0,closing_ns=0;
     const char *names[]={"pid_end","mem_end","mem_offline","bind_fixture"};
     void *links[4]={0};
@@ -45,10 +48,24 @@ int main(void) {
         if (!armed && row[1]==1 && row[0]) {
             printf("BOUND %llu\n",row[0]); fflush(stdout); armed=1;
         }
+        if (owned && armed) {
+            /* The supervisor releases this private pipe only after teardown.
+             * EOF without the one-byte commit means the supervisor failed. */
+            char msg;
+            if (read(STDIN_FILENO,&msg,1)!=1 || msg!='D' ||
+                read(STDIN_FILENO,&msg,1)!=0) { rc=6; goto done; }
+            for (int j=0;j<100;j++) {
+                if (bpf_map_lookup_elem(fd,&key,row)) goto done;
+                if (row[10] || (row[2] && row[6] && row[11])) break;
+                usleep(20000);
+            }
+            break;
+        }
         if (row[10] || (row[2] && row[6])) break;
         /* Bound observers span private layer cleanup, still under timeout(50). */
         usleep(armed ? 220000 : 100000);
     }
+    if (owned && !armed) goto done;
     closing_ns=stamp();
     rc=0;
 done:

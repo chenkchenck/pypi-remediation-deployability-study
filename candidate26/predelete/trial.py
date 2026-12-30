@@ -653,6 +653,8 @@ def dispatch(disk,mode):
         run=partial(run_layers,save=save,exercise_scoped=exercise_scoped,upstream=None,blobs=None,readers=pending)
         supervise(base,disk,run,mode)
         release_layers(disk,sys.argv[1])
+        pending.cell_released_ns=time.monotonic_ns()
+        save('cell-released',pending.cell_released_ns)
 
 if __name__=='__main__':
     need('--cold-nine' not in sys.argv,'cold host adapter required')
