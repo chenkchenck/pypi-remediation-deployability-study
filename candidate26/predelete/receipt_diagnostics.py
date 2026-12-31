@@ -6,6 +6,17 @@ from journal import check_tail
 from snapshot import need
 
 def project(row):
+    need('interrupted' not in row,'interrupted stage')
+    return _diagnostic(row)
+
+def aborted(row):
+    need(row['interrupted']['production_eligible'] is False and 'verdict' not in row,
+         'invalid interrupted stage')
+    result=_diagnostic(row)
+    result['flags'].append('interrupted')
+    return result
+
+def _diagnostic(row):
     from diagnose import diagnose
     state=row['state']
     code=row['attached']

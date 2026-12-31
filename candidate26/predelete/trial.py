@@ -79,6 +79,41 @@ def inspect_fixture(info,cid,image,env,running,*,scope=None,anchor=False,root=No
 from contextvars import ContextVar
 _cold_observers=ContextVar('closed_cold_observers',default=None)
 
+def record_output(row,stdout,stderr,code):
+    import base64
+    row['attached']=code
+    for name,value in [('stdout',stdout),('stderr',stderr)]:
+        try:
+            row[name]=value.decode()
+        except UnicodeDecodeError:
+            row[name+'_b64']=base64.b64encode(value).decode()
+            row['monitor_error']='invalid UTF-8 stream'
+
+def assess_exit(row,final,control):
+    """Save counters before rejecting abnormal exits. Never commit a failed stage."""
+    name=row['stage']
+    state=row['state']
+    try:
+        span=row['event_span']=event_span(row['start'],final,row['baseline'],row['end'])
+        verdict=exit_verdict(row['start'],final,span,state['OOMKilled'])
+        if control:
+            from deadline import verify
+            verify(row)
+        elif row.get('timeout'):
+            raise TimeoutError('stage deadline exceeded')
+        need(not row.get('monitor_error'),'stream evidence')
+        need(state['Status']=='exited' and state['Running'] is False and state['Pid']==0 and not state['Error'] and
+             state['ExitCode']==row['attached']==(137 if name in ('oom','exit137','forced_stop','deadline_control') else 0)
+             and state['OOMKilled'] is (name=='oom'),'runtime')
+        if name=='short':need(row['stdout'].strip()=='started','payload')
+        if name=='pids':need(row['stdout'].strip()=='limit 127','pid payload')
+        need((span['pids.events']['max']>0)==(name=='pids'),'PID control')
+    except Exception as error:
+        row['interrupted']=dict(error=type(error).__name__,reason=str(error),
+                                production_eligible=False,terminal='INCONCLUSIVE')
+        raise
+    row['verdict']=verdict
+
 def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volume,plan=None,*,schedule=None,link=None,readers=None):
     if _cold_observers.get() is not None:
         need(schedule is not None and readers is None and sys.argv[3:]==['--cold-nine'],'cold observer scope')
@@ -208,7 +243,7 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
                 need(stop['ack']==cid,'kill acknowledgement')
             control=name=='deadline_control'
             stdout,stderr=diskprobe.wait_attached(attach,row,cmd,180 if isinstance(script,list) or control else 14)
-            row.update(stdout=stdout.decode(),stderr=stderr.decode(),attached=attach.returncode)
+            record_output(row,stdout,stderr,attach.returncode)
             state=row['state']=json.loads(cmd('inspect',cid))[0]['State']
             row['checked']=time.monotonic_ns()
             row['end']=parent_counts(path.parent)
@@ -217,21 +252,7 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
         need(event['before'][0]==opening['parent'],'scope changed at exit')
         final=event['snapshot']
         need(row['released']<event['entered']<=final['begin']<final['end']<row['checked'],'order')
-        if control:
-            need(row.get('timeout') is True,'control ended before deadline')
-        elif row.get('timeout'):
-            raise TimeoutError('stage deadline exceeded')
-        need(state['Status']=='exited' and state['Pid']==0 and not state['Error'] and
-             state['ExitCode']==attach.returncode==(137 if name in ('oom','exit137','forced_stop','deadline_control') else 0)
-             and state['OOMKilled'] is (name=='oom'),'runtime')
-        if name=='short':need(stdout.strip()==b'started','payload')
-        if name=='pids':need(stdout.strip()==b'limit 127','pid payload')
-        span=row['event_span']=event_span(row['start'],final,row['baseline'],row['end'])
-        need((span['pids.events']['max']>0)==(name=='pids'),'PID control')
-        row['verdict']=exit_verdict(row['start'],final,span,state['OOMKilled'])
-        if control:
-            from deadline import verify
-            verify(row)
+        assess_exit(row,final,control)
         print(name,'readback consistent',flush=True)
     finally:
         try:
@@ -240,7 +261,11 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
             row['removed']=not cmd('ps','-aq','--filter','id='+cid)
             need(row['removed'],'residual')
             receipt['removed']=True
-            if 'verdict' in row:
+            if 'interrupted' in row:
+                # Preserve free space even if strict output inventory later fails.
+                diskprobe.abort_space(root,volume,row)
+            if 'event_span' in row:
+                span=row['event_span']
                 from snapshot import retained_check
                 row['inner_closed']=close_scope(path,opening['parent'],row['end'])
                 sample(group,row.setdefault('empty_after',{}))
@@ -253,6 +278,9 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
                 row['outer_after']=parent_counts(outer)
                 for k,fields in span.items():
                     need({n:v-row['outer_before']['counts'][k][n] for n,v in row['outer_after'][k].items()}==fields,'outer events')
+                if 'interrupted' in row and 'stdout' in row and 'stderr' in row:
+                    from receipt_diagnostics import aborted
+                    row['abort_diagnostic']=aborted(row)
             if online and 'verdict' in row:
                 if link is not None:link.finish(row)
                 else:closed.finish(cmd,root,row,volume['bridge'],plan,volume)
@@ -266,7 +294,7 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
                 elif 'installed' in volume:
                     need(site(root,plan)==volume['installed'],'installed site changed')
             row['disk_after']=diskprobe.point(root,volume)
-            if 'verdict' in row:
+            if 'event_span' in row:
                 row['anchor_final']=anchor_state(anchor,image)
                 need(row['anchor_final']==row['anchor_before'],'anchor final')
         finally:

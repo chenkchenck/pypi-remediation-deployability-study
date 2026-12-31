@@ -42,7 +42,7 @@ int main(int argc,char **argv) {
     armed_ns=stamp();
     unsigned key=0;
     word row[18]={0};
-    int armed=0;
+    int armed=0,partial=0;
     for(int i=0;i<180;i++){
         if (bpf_map_lookup_elem(fd,&key,row)) goto done;
         if (!armed && row[1]==1 && row[0]) {
@@ -53,7 +53,7 @@ int main(int argc,char **argv) {
              * EOF without the one-byte commit means the supervisor failed. */
             char msg;
             if (read(STDIN_FILENO,&msg,1)!=1 || msg!='D' ||
-                read(STDIN_FILENO,&msg,1)!=0) { rc=6; goto done; }
+                read(STDIN_FILENO,&msg,1)!=0) { partial=1; break; }
             for (int j=0;j<100;j++) {
                 if (bpf_map_lookup_elem(fd,&key,row)) goto done;
                 if (row[10] || (row[2] && row[6] && row[11])) break;
@@ -67,15 +67,15 @@ int main(int argc,char **argv) {
     }
     if (owned && !armed) goto done;
     closing_ns=stamp();
-    rc=0;
+    rc=partial ? 6 : 0;
 done:
     for(int i=3;i>=0;i--) if(links[i] && bpf_link__destroy(links[i])) rc=3;
     word detached_ns=stamp();
-    if(rc==0){
+    if(rc==0 || rc==6){
         printf("WINDOW %llu %llu %llu\n",armed_ns,closing_ns,detached_ns);
         if (bpf_map_lookup_elem(fd,&key,row)) rc=4;
         else {
-            printf("FINAL");
+            printf("%s",partial ? "PARTIAL" : "FINAL");
             for(int i=0;i<18;i++) printf(" %llu",row[i]);
             puts("");
         }

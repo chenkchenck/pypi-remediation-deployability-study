@@ -42,13 +42,21 @@ class Pipe(unittest.TestCase):
                 trace={}
                 release_pipe(trace,p,owner)
                 self.assertEqual(p.wait(timeout=3),0 if committed else 6)
-                self.assertEqual(b'FINAL ' in p.stdout.read(),committed)
+                data=p.stdout.read()
+                self.assertEqual(b'FINAL ' in data,committed)
+                self.assertEqual(b'PARTIAL 432 1 1 ' in data,not committed)
                 self.assertEqual('signal_ns' in trace,committed)
     def test_bad_signal(self):
         for data in (b'X',b'DD',b'D\n'):
             r=sp.run([self.reader,'--cell'],input=data,capture_output=True,timeout=3)
             self.assertEqual(r.returncode,6)
             self.assertNotIn(b'FINAL',r.stdout)
+            self.assertIn(b'PARTIAL 432 1 1 ',r.stdout)
+            from teardown_trial import reader_window
+            raw=r.stdout.decode()
+            t=int(raw.splitlines()[1].split()[1])
+            with self.assertRaisesRegex(RuntimeError,'reader transcript'):
+                reader_window(dict(reader_raw=raw,bound_ns=t,joined_ns=2**63,binding='BOUND 432'))
     def test_dead_reader(self):
         with sp.Popen([self.reader,'--invalid'],stdin=sp.PIPE) as p:
             self.assertEqual(p.wait(timeout=3),5)

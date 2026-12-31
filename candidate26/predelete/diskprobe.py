@@ -179,3 +179,19 @@ def wait_attached(attach,row,cmd,seconds):
         except BaseException as problem:
             row['monitor_error']='timeout collection: '+type(problem).__name__
             raise
+
+
+def abort_space(root,volume,row):
+    # Diagnostic only. Never replace point(), walk interrupted target files,
+    # or let a failed sample suppress cgroup cleanup.
+    data=row['abort_space']=dict(at=time.monotonic_ns(),production_eligible=False,status='incomplete')
+    try:
+        device=root.stat().st_dev
+        data['device']=f'{os.major(device)}:{os.minor(device)}'
+        need(data['device']==volume['loop'],'abort mount drift')
+        data['free']=space(root)
+        data['host']=space(root.parent)
+        need(root.stat().st_dev==device,'abort mount changed')
+        data['status']='observed'
+    except (OSError,ValueError) as exc:
+        data['error']=str(exc)
