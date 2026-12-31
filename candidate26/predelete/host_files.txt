@@ -48,6 +48,7 @@ predelete/ancestry.py
 predelete/backend.py
 predelete/cleanup_gate.py
 predelete/closed.py
+predelete/cell_window.py
 predelete/cold_cell.py
 predelete/cold_collect.py
 predelete/cold_destinations.py

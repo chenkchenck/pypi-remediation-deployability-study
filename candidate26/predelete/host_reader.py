@@ -22,8 +22,15 @@ def serve(sock):
     with sock:
         check(sock)
         host=namespace('1')
-        sock.settimeout(240)
+        import time
+        from cell_window import READER
+        # Start before the four offline stages. All five receives share
+        # one finite limit. Individual RPC and policy timeouts stay fixed.
+        stop=time.monotonic()+READER
         for index,op in enumerate(ORDER):
+            left=stop-time.monotonic()
+            require(left>0,'host observation expired')
+            sock.settimeout(left)
             query=sock.recv(34)
             require(len(query)==33 and namespace('self')==host,'reader request')
             # If startup aborted, only the final cleanup observation may skip phases.

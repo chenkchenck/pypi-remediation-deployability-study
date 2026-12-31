@@ -45,6 +45,12 @@ class Stub:
     def resolve_public(self):raise AssertionError('no DNS')
 cases=trial.cold_inputs('--cold-nine',Stub(),blobs)
 trial.anchor_program()
+import cell_window
+token=trial._cold_observers.set(object())
+try:
+    if trial.anchor_program()!=cell_window.ANCHOR_CMD[-1] or cell_window.plan(1)['order']!=list(cases):
+        raise ValueError('cold timing')
+finally:trial._cold_observers.reset(token)
 for v,image in CONFIG.items():
     os.environ['FIXTURE_PYTHON']=v
     uid='a'*32

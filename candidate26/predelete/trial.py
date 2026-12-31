@@ -233,16 +233,21 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
             barrier(name+':release')
             local('release')
             if readers is not None:need(observer.poll() is None,'observer lost')
-            row['released']=time.monotonic_ns()
-            attach.stdin.write(b'G');attach.stdin.flush()
+            control=name=='deadline_control'
+            if schedule is not None and readers is not None:
+                from cell_window import release_payload
+                seconds=release_payload(readers.cold_start_ns,row,attach.stdin)
+            else:
+                seconds=180 if isinstance(script,list) or control else 14
+                row['released']=time.monotonic_ns()
+                attach.stdin.write(b'G');attach.stdin.flush()
             if name=='forced_stop':
                 time.sleep(.2)
                 stop=row['forced_signal']=dict(container=cid,signal='KILL',begin=time.monotonic_ns())
                 stop['ack']=cmd('kill','--signal=KILL',cid)
                 stop['end']=time.monotonic_ns()
                 need(stop['ack']==cid,'kill acknowledgement')
-            control=name=='deadline_control'
-            stdout,stderr=diskprobe.wait_attached(attach,row,cmd,180 if isinstance(script,list) or control else 14)
+            stdout,stderr=diskprobe.wait_attached(attach,row,cmd,seconds)
             record_output(row,stdout,stderr,attach.returncode)
             state=row['state']=json.loads(cmd('inspect',cid))[0]['State']
             row['checked']=time.monotonic_ns()
@@ -415,6 +420,9 @@ def anchor_program():
             if isinstance(n,ast.Assign) and n.targets[0].id in ('PROGRAM','MARKER')}
     need(values==dict(MARKER='anchor-ready-v1',
          PROGRAM="import time;print('anchor-ready-v1',flush=True);time.sleep(240)"),'anchor source')
+    if _cold_observers.get() is not None:
+        from cell_window import ANCHOR_CMD
+        return ANCHOR_CMD[-1]
     return values['PROGRAM']
 
 def anchor_state(cid,image):
@@ -432,8 +440,11 @@ def anchor_state(cid,image):
     with live(pid) as proc:
         membership=(proc/'cgroup').read_text().strip()
         need(membership=='0::/'+scope_name()+'/'+cid,'anchor membership')
-        return dict(id=cid,pid=pid,group=status(path),started=info['State']['StartedAt'],
+        result=dict(id=cid,pid=pid,group=status(path),started=info['State']['StartedAt'],
                     membership=membership,birth=relation(proc)[1])
+        if _cold_observers.get() is not None:
+            result['command']=[info['Path'],*info['Args']]
+        return result
 
 from receipt_diagnostics import cumulative
 
@@ -708,12 +719,18 @@ def observed_cell(disk,mode,upstream,blobs):
     with ExitStack() as pending:
         from layer_trial import run_layers
         if cold:
+            from cell_window import plan
+            pending.cold_start_ns=time.monotonic_ns()
+            timing=plan(pending.cold_start_ns)
+            save('cold-timing',timing)
             token=_cold_observers.set(pending)
             pending.callback(_cold_observers.reset,token)
         run=partial(run_layers,save=save,exercise_scoped=exercise_scoped,upstream=upstream,blobs=blobs,readers=pending)
         supervise(base,disk,run,mode)
         release_layers(disk,sys.argv[1])
-        pending.cell_released_ns=time.monotonic_ns()
+        released=time.monotonic_ns()
+        if cold:need(released<=timing['deadline_ns'],'cold cell deadline')
+        pending.cell_released_ns=released
         save('cell-released',pending.cell_released_ns)
 
 if __name__=='__main__':

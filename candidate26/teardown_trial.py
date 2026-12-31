@@ -124,7 +124,13 @@ def prepare(out,root):
     sp.run(['gcc','-Wall','-Werror',src/'teardown_reader.c','-l:libbpf.so.1','-o','reader'],check=True,cwd=root)
     out['reader_sha256']=digest(root/'reader')
 
-def bind(out,root,stack,leaf,inode,*,cell=False):
+def bind(out,root,stack,leaf,inode,*,cell=False,cold=False):
+    seconds='230' if cell else '50'
+    if cold:
+        from cell_window import READER
+        need(cell and hasattr(stack,'cold_start_ns'),'cold observer scope')
+        out['observer_seconds']=READER
+        seconds=str(READER)
     src=Path(__file__).resolve().parent
     out['host_reader']=os.getpid()
     need(type(inode) is int and inode>0 and leaf.stat().st_ino==inode,'pinned leaf')
@@ -134,7 +140,7 @@ def bind(out,root,stack,leaf,inode,*,cell=False):
     log=root/'output'
     if cell:need(os.geteuid()==0 and out.get('scope')=='synthetic-only','host only')
     with log.open('x') as stream:
-        proc=sp.Popen([*(['sudo','-n'] if os.geteuid()!=0 else []),'/usr/bin/timeout','-k','3','230' if cell else '50',str(root/'reader'),*(['--cell'] if cell else [])],cwd=root,
+        proc=sp.Popen([*(['sudo','-n'] if os.geteuid()!=0 else []),'/usr/bin/timeout','-k','3',seconds,str(root/'reader'),*(['--cell'] if cell else [])],cwd=root,
                       stdin=sp.PIPE if cell else sp.DEVNULL,stdout=stream,stderr=sp.STDOUT)
     stack.callback(collect,out,proc,log)
     if cell:stack.callback(release_pipe,out,proc,stack)

@@ -28,6 +28,7 @@ def arm(stack,out,row,leaf):
     info=dict(scope='synthetic-only',production_eligible=False,page=os.sysconf('SC_PAGE_SIZE'),
               group=row['start']['group'],container=row['id'],execution=row['execution_id'],
               commit=row['commit'],run=row['run_id'],attempt=row['attempt'],stage=row['stage'])
+    if cold:info['cell_start_ns']=stack.cold_start_ns
     stack.callback(persist,out,row['stage'],info)
     # Only reuse host ABI and reader in this cell. Each leaf still gets its own
     # compiled ID, fresh object, map, links, serial and independent terminal log.
@@ -38,7 +39,7 @@ def arm(stack,out,row,leaf):
     else:
         materialize(stack.observer_build,root,info)
     inode=info['group'][1]
-    proc=bind(info,root,stack,leaf,inode,cell=True)
+    proc=bind(info,root,stack,leaf,inode,cell=True,cold=cold)
     need(proc.poll() is None and leaf.stat().st_ino==inode and
          (leaf/'cgroup.procs').read_text()==str(row['pid'])+'\n','observer membership')
     return proc

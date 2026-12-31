@@ -45,6 +45,8 @@ def replay(root,identity,*,cold=False,deadline=False):
     if cold:
         from receipt_diagnostics import export,canonical
         need(not (root/'delayed-unmount').exists(),'unexpected delay')
+        from cell_window import review as review_clock
+        review_clock(parse('cold-timing'),parse,released)
         commands=replay_commands(volume,identity)
         records={s:read(s+'.json') for s in stages}
         names=[str(p.relative_to(root)) for p in root.rglob('*') if p.is_file()]
