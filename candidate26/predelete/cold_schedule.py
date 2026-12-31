@@ -27,25 +27,47 @@ def binding(volume,image):
                 attempt='1',resource_sha256=fingerprint,synthetic=True,production_eligible=False)
 
 
+def programs(h,ids):
+    """Generate from trusted code only, including when reviewing a retired batch."""
+    v=h['python_version']
+    ref=h['manifest']
+    require(list(ids)==ORDER and len(set(ids.values())|{h['cell']})==len(ORDER)+1 and
+            all(re.fullmatch('[0-9a-f]{32}',x) for x in ids.values()),'schedule IDs')
+    doc=manifest(h['cell'],[dict(execution_id=ids[name],stage=name,python_version=v,
+        run_id=h['run_id'],target_id='synthetic-'+h['cell']) for name in ONLINE])
+    argv=commands(v)
+    for ident in doc['bindings']:
+        row=dict(ident,synthetic=True,production_eligible=False,admission_probe=True,
+                 attempt='1',image=ref,proxy_ip='172.30.0.2',cold_manifest=doc)
+        argv[ident['stage']]=client_command(row)
+    argv['offline_byte_probe']=byte_check(ref)
+    argv.update(commands(v,tail=True))
+    require(list(argv)==ORDER and all(a[0]==ref for a in argv.values()),'schedule')
+    return doc,argv
+
+
+def replay_commands(volume,identity):
+    version=identity['python_version']
+    h=dict(identity,cell=volume['execution_id'],manifest=IMAGES[version],
+           resource_sha256=fingerprint,synthetic=True,production_eligible=False)
+    require(CONFIG[version]==identity['image'] and identity['attempt']=='1' and
+            volume['fingerprint']==fingerprint and volume['key']==['synthetic-private',identity['image'],'linux/amd64']
+            and [r['stage'] for r in volume['records']]==ORDER,'schedule identity')
+    ids={r['stage']:r['execution_id'] for r in volume['records']}
+    doc,argv=programs(h,ids)
+    pin=digest(canonical([h,doc,[(k,ids[k],argv[k]) for k in ORDER]]))
+    require(pin==volume['cold_schedule_sha256'],'archived schedule')
+    return {k:argv[k][1:] for k in ORDER}
+
+
 class Schedule:
     def __init__(self,volume,image):
         require(not volume['records'] and 'cold_schedule_sha256' not in volume,'used volume')
         self.volume=volume
         self.head=h=binding(volume,image)
-        v=h['python_version']
-        ref=h['manifest']
         self.ids={name:uuid.uuid4().hex for name in ORDER}
         require(len(set(self.ids.values())|{h['cell']})==len(ORDER)+1,'execution collision')
-        self.doc=manifest(h['cell'],[dict(execution_id=self.ids[name],stage=name,python_version=v,
-            run_id=h['run_id'],target_id='synthetic-'+h['cell']) for name in ONLINE])
-        self.argv=commands(v)
-        for ident in self.doc['bindings']:
-            row=dict(ident,synthetic=True,production_eligible=False,admission_probe=True,
-                     attempt='1',image=ref,proxy_ip='172.30.0.2',cold_manifest=self.doc)
-            self.argv[ident['stage']]=client_command(row)
-        self.argv['offline_byte_probe']=byte_check(ref)
-        self.argv.update(commands(v,tail=True))
-        require(list(self.argv)==ORDER and all(a[0]==ref for a in self.argv.values()),'schedule')
+        self.doc,self.argv=programs(h,self.ids)
         self.pin=volume['cold_schedule_sha256']=self.sha()
         self.handoff=None
         self.cursor=0

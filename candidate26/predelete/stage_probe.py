@@ -20,7 +20,8 @@ def materialize(cache,root,info):
     info.update(abi=meta['abi'],reader_sha256=meta['reader_sha256'])
 
 def arm(stack,out,row,leaf):
-    need(os.getuid()==0 and sys.argv[3:]==['--closed-nine'] and
+    cold=sys.argv[3:]==['--cold-nine'] and os.environ.get('S2_COLD_LATE')=='1'
+    need(os.getuid()==0 and (sys.argv[3:]==['--closed-nine'] or cold) and
          os.environ['GITHUB_RUN_ATTEMPT']=='1' and row['synthetic'] is True and
          row['production'] is False and leaf.name==row['id'],'closed fixture scope')
     root=Path(stack.enter_context(tempfile.TemporaryDirectory(prefix='s2-reader-',dir='/var/tmp')))

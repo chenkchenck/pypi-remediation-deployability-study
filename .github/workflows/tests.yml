@@ -23,3 +23,6 @@ jobs:
       - run: python -B -m unittest discover -s candidate26 -p test_measured_endpoints.py -v
       - run: python -B -m unittest discover -s candidate26 -p test_teardown_trial.py -v
       - run: python -B -m unittest discover -s candidate26/predelete -p test_delayed_review.py -v
+      - run: python -B -m unittest discover -s candidate26 -p test_teardown_pipe.py -v
+      - run: python -B -m unittest discover -s candidate26/predelete -p test_cold_entry.py -v
+      - run: python -ISB candidate26/predelete/stage_host.py

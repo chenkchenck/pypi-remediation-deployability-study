@@ -1,8 +1,10 @@
+accounting_inventory.py
 admission26.py
 admission_probe.py
 anchor_ready.py
 cache_admission.py
 cell26.py
+check_types.py
 cold_cache.py
 cold_control.py
 cold_install.py
@@ -14,6 +16,7 @@ cold_runner.py
 cold_sidecar.py
 cold_site.py
 cold_target.py
+counter_types.c
 dependency_chain.py
 diagnose.py
 docker_exit.py
@@ -32,6 +35,7 @@ measurement.py
 measurement_review.py
 mount_audit.py
 network_cell.py
+observe_fixture.py
 offline_probe.py
 offline_snapshot.py
 onefile.py
@@ -57,9 +61,11 @@ predelete/cold_seal.py
 predelete/cold_source.py
 predelete/cold_tail.py
 predelete/cold_upstream.py
+predelete/delayed_review.py
 predelete/diskprobe.py
 predelete/host_reader.py
 predelete/journal.py
+predelete/layer_trial.py
 predelete/layout.py
 predelete/lineage.py
 predelete/offline_plan.py
@@ -69,6 +75,8 @@ predelete/private_network_review.py
 predelete/proxy_lifetime.py
 predelete/receipt_diagnostics.py
 predelete/snapshot.py
+predelete/stage_probe.py
+predelete/stage_replay.py
 predelete/trial.py
 proxy_contract.py
 public_probe.py
@@ -78,11 +86,16 @@ rehearsal.py
 report_guard.py
 request_window.py
 resource_contract.py
+retention_probe.py
 runtime26.py
 scope26.py
 scope_binding.py
 stage_review.py
+teardown.bpf.c
+teardown_reader.c
+teardown_trial.py
 terminal.py
 transfer_host.py
 transfer_mounts.py
+type_dump.c
 volume_guard.py

@@ -76,7 +76,13 @@ def inspect_fixture(info,cid,image,env,running,*,scope=None,anchor=False,root=No
                 env_keys=[v.split('=',1)[0] for v in actual],
                 env_sha256=hashlib.sha256(json.dumps(actual).encode()).hexdigest())
 
+from contextvars import ContextVar
+_cold_observers=ContextVar('closed_cold_observers',default=None)
+
 def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volume,plan=None,*,schedule=None,link=None,readers=None):
+    if _cold_observers.get() is not None:
+        need(schedule is not None and readers is None and sys.argv[3:]==['--cold-nine'],'cold observer scope')
+        readers=_cold_observers.get()
     if name=='oom':
         free=int(next(x for x in Path('/proc/meminfo').read_text().splitlines() if x.startswith('MemAvailable:')).split()[1])
         need(free>=7*1024**2,'host reserve')
@@ -440,7 +446,11 @@ def supervise_cold(upstream,blobs):
     try:
         save('initial-network',boundary(os.getpid()))
         sp.run(['ip','link','set','lo','up'],check=True,timeout=5)
-        supervise(base,Path(sys.argv[2]),partial(exercise,upstream=upstream,blobs=blobs),sys.argv[3])
+        if os.environ.get('S2_COLD_LATE')=='1':
+            need(not os.environ.get('S2_LATE') and not os.environ.get('S2_DELAY_UNMOUNT'),'mixed fixture')
+            observed_cell(Path(sys.argv[2]),sys.argv[3],upstream,blobs)
+        else:
+            supervise(base,Path(sys.argv[2]),partial(exercise,upstream=upstream,blobs=blobs),sys.argv[3])
     finally:
         signal.signal(signal.SIGTERM,previous)
 
@@ -645,12 +655,21 @@ def release_layers(disk,image):
 def dispatch(disk,mode):
     if os.environ.get('S2_LATE')!='1':
         return supervise(base,disk,exercise,mode)
+    need(sys.argv[3:]==[mode]==['--closed-nine'],'late mode')
+    return observed_cell(disk,mode,None,None)
+
+def observed_cell(disk,mode,upstream,blobs):
     from contextlib import ExitStack
     from functools import partial
-    need(sys.argv[3:]==[mode]==['--closed-nine'],'late mode')
+    need(sys.argv[3:]==[mode] and mode in ('--closed-nine','--cold-nine') and
+         _cold_observers.get() is None,'observer mode')
+    cold=cold_inputs(mode,upstream,blobs)
     with ExitStack() as pending:
         from layer_trial import run_layers
-        run=partial(run_layers,save=save,exercise_scoped=exercise_scoped,upstream=None,blobs=None,readers=pending)
+        if cold:
+            token=_cold_observers.set(pending)
+            pending.callback(_cold_observers.reset,token)
+        run=partial(run_layers,save=save,exercise_scoped=exercise_scoped,upstream=upstream,blobs=blobs,readers=pending)
         supervise(base,disk,run,mode)
         release_layers(disk,sys.argv[1])
         pending.cell_released_ns=time.monotonic_ns()

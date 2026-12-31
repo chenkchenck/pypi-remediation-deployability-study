@@ -7,7 +7,7 @@ from delayed_review import NINE,context,review
 from snapshot import need
 from request_window import unique
 
-def replay(root,identity):
+def replay(root,identity,*,cold=False):
     def read(name):
         p=root/name
         need(p.resolve()==p and root in p.parents and p.is_file(),'file')
@@ -34,12 +34,24 @@ def replay(root,identity):
         d=parse('delayed-unmount')
         need(parse('after-daemon')<d['begin'] and d['end']-d['begin']>=55000000000
              and d['end']<parse('layer-detached')['before'],'delay order')
-    commands=parse('plan')['commands']|parse('online-commands')
+    from cold_schedule import ORDER,replay_commands
+    need(type(cold) is bool and cold==('cold_cell' in volume),'fixture selection')
+    stages=ORDER if cold else NINE
+    if cold:
+        from receipt_diagnostics import export,canonical
+        need(not (root/'delayed-unmount').exists(),'unexpected delay')
+        commands=replay_commands(volume,identity)
+        records={s:read(s+'.json') for s in stages}
+        names=[str(p.relative_to(root)) for p in root.rglob('*') if p.is_file()]
+        derived=export(records,stages,volume,identity,read,names,'cgroupfs')
+        need(canonical(derived)==canonical(parse('measurement.json')),'cold measurement')
+    else:
+        commands=parse('plan')['commands']|parse('online-commands')
     docs={}
     pins={}
-    need({p.name for p in root.glob('late-*')}=={'late-'+s+'.json' for s in NINE},'late inventory')
+    need({p.name for p in root.glob('late-*')}=={'late-'+s+'.json' for s in stages},'late inventory')
     build=None
-    for s in NINE:
+    for s in stages:
         r=parse(s+'.json')
         m=parse('late-'+s+'.json')
         need(m['production_eligible'] is False and m['scope']=='synthetic-only' and
@@ -58,7 +70,7 @@ def replay(root,identity):
                  joined_ns=window['detached_ns'],reader_exit=m['reader_exit'],reader=m['reader'],page=m['page'])
         docs[s]=json.dumps(doc,sort_keys=True).encode()
         pins[s]=sha256(docs[s]).hexdigest()
-    result=review(read,volume['records'],identity,volume['execution_id'],commands,docs,pins)
+    result=review(read,volume['records'],identity,volume['execution_id'],commands,docs,pins,with_probe=cold)
     return dict(result,pin_source='synthetic-same-host',pins=pins)
 
 if __name__=='__main__':
