@@ -42,8 +42,12 @@ def match(row,raw,resource,receipt,pin):
          <=resource['retained_parent_peak_bytes'],'peak disagreement')
     return serial
 
-def review(read,records,identity,cell,commands,receipts,pins,*,with_probe=False):
+def review(read,records,identity,cell,commands,receipts,pins,*,with_probe=False,deadline=False):
     order=tuple(ORDER) if with_probe else NINE
+    need(type(deadline) is bool and not (deadline and with_probe),'control selection')
+    if deadline:
+        from deadline import NAME
+        order=order+(NAME,)
     need(type(with_probe) is bool and len(records)==len(order) and
          set(receipts)==set(pins)==set(order),'receipt coverage')
     need(CONFIG[identity['python_version']]==identity['image'] and identity['attempt']=='1','configuration')
@@ -51,9 +55,27 @@ def review(read,records,identity,cell,commands,receipts,pins,*,with_probe=False)
     prior=None
     for name,rec in zip(order,records,strict=True):
         raw=read(name+'.json')
-        prior=before_next(raw,name,commands[name],rec,identity,cell,prior,read)
         row=json.loads(raw,object_pairs_hook=unique)
+        if deadline and name==NAME:
+            from deadline import verify,CONTROL
+            from admission26 import BOOT
+            from runtime26 import fingerprint
+            verify(row)
+            path=['/usr/local/bin/python','-I','-S','-B','-c']
+            need(row['command']==path+[BOOT]+path+[CONTROL] and row['host']['NetworkMode']=='none','control command')
+            need(row['resource_sha256']==fingerprint and row['stage']==rec['stage']==name and
+                 row['id']==rec['container'] and row['execution_id']==rec['execution_id']
+                 and row['joined_cell']==cell and row['target_id']=='synthetic-'+cell and
+                 all(row[k]==v for k,v in identity.items()) and
+                 row['removed'] is rec['removed'] is row['group_removed'] is True,'control identity')
+            start=row['outer_before']
+            need(prior['at']<start['at'] and prior['parent']==start['parent']==row['closed']['parent']
+                 and canonical(prior['counts'])==canonical(start['counts'])==canonical(row['closed']['counts'])
+                 and row['closed']['at']>row['empty_after']['end'],'control closure')
+        else:
+            prior=before_next(raw,name,commands[name],rec,identity,cell,prior,read)
         resource=replay_resource(row,read)
+        need(resource['window']['cpu_consistent'] is True,'unresolved terminal CPU accounting')
         serial=match(row,raw,resource,receipts[name],pins[name])
         for key,value in [('id',row['id']),('execution_id',row['execution_id']),
                           ('serial',serial),('group',tuple(row['start']['group']))]:

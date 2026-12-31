@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   trial:
-    if: github.run_attempt == 1 && github.event.before == '829ab2c7c96363de3f85744d2452d0278521f7f6'
+    if: github.run_attempt == 1 && github.event.before == 'a33c40bf8f0d18b58c5df61309702707519c0457'
     strategy:
       fail-fast: false
       matrix:
@@ -15,7 +15,7 @@ jobs:
     env:
       FIXTURE_PYTHON: ${{ matrix.python }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -38,7 +38,7 @@ jobs:
           id=$(docker image inspect "$img" --format '{{.Id}}')
           docker image inspect "$img" --format '{{.Id}} {{.RepoDigests}} {{.Os}}/{{.Architecture}}' > "$out/image"
           grep -F "$img" "$out/image" | grep -F linux/amd64
-          monitor=(layer_trial.py stage_probe.py ../accounting_inventory.py ../type_dump.c ../counter_types.c ../check_types.py ../observe_fixture.py ../retention_probe.py ../teardown_trial.py ../teardown_reader.c ../teardown.bpf.c ../transfer_mounts.py)
+          monitor=(deadline.py layer_trial.py stage_probe.py ../accounting_inventory.py ../type_dump.c ../counter_types.c ../check_types.py ../observe_fixture.py ../retention_probe.py ../teardown_trial.py ../teardown_reader.c ../teardown.bpf.c ../transfer_mounts.py)
           sha256sum "${monitor[@]}" stage_replay.py delayed_review.py /usr/bin/containerd /usr/bin/containerd-shim-runc-v2 /usr/bin/runc /usr/bin/dockerd observe closed.py closed.json ../proxy_contract.py ../request_window.py ../joined_origin.py offline_plan.py plan.json ../installed_chain.py ../dependency_chain.py ../report_guard.py diskprobe.py ../admission26.py ../cell26.py ../volume_guard.py ../scope26.py ../scope_binding.py ../runtime26.py ../resources.json ../resource_contract.py ../mount_audit.py layout.py trial.py cleanup_gate.py receipt_diagnostics.py ../diagnose.py snapshot.py journal.py lineage.py private.py ancestry.py backend.py peer.py ../anchor_ready.py ../admission_probe.py > "$out/pins"
           root=$(sudo mktemp -d /var/tmp/stage2XXXXXXXX)
           disk=$(sudo mktemp -d /var/tmp/stage2XXXXXXXX)
@@ -61,11 +61,11 @@ jobs:
           sudo install -m500 cleanup_gate.py "${monitor[@]}" observe closed.py closed.json ../proxy_contract.py ../request_window.py ../joined_origin.py offline_plan.py plan.json ../installed_chain.py ../dependency_chain.py ../report_guard.py diskprobe.py ../admission26.py ../cell26.py ../volume_guard.py ../scope26.py ../scope_binding.py ../runtime26.py ../resources.json ../resource_contract.py ../mount_audit.py layout.py trial.py receipt_diagnostics.py ../diagnose.py snapshot.py journal.py lineage.py private.py ancestry.py backend.py peer.py ../anchor_ready.py ../admission_probe.py "$root/"
           sudo /usr/bin/python3 -IS -c 'import sys; sys.path.insert(0,sys.argv[1]); import stage_probe,trial,scope_binding,scope26,diskprobe,closed,receipt_diagnostics,diagnose' "$root"
           docker save "$id" | sudo tee "$disk/image.tar" >/dev/null
-          sudo timeout -k 15s 230s env -i S2_LATE=1 S2_DELAY_UNMOUNT=55 FIXTURE_PYTHON="$FIXTURE_PYTHON" PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME="$root" TMPDIR="$disk" RUNNER_TEMP="$root/out" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_JOB="$GITHUB_JOB" GITHUB_SHA="$GITHUB_SHA" /usr/bin/unshare --net /usr/bin/python3 -IS "$root/trial.py" "$id" "$disk" --closed-nine
+          sudo timeout -k 15s 230s env -i S2_LATE=1 FIXTURE_PYTHON="$FIXTURE_PYTHON" PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME="$root" TMPDIR="$disk" RUNNER_TEMP="$root/out" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_JOB="$GITHUB_JOB" GITHUB_SHA="$GITHUB_SHA" /usr/bin/unshare --net /usr/bin/python3 -IS "$root/trial.py" "$id" "$disk" --closed-deadline
           trap - EXIT
           collect
-          test -s "$out/delayed-unmount"
-          python3 -B stage_replay.py "$out" "$id" > "$out/late_review.json"
+          test -s "$out/deadline_control.json"
+          python3 -B stage_replay.py "$out" "$id" --closed-deadline > "$out/late_review.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

@@ -61,6 +61,7 @@ predelete/cold_seal.py
 predelete/cold_source.py
 predelete/cold_tail.py
 predelete/cold_upstream.py
+predelete/deadline.py
 predelete/delayed_review.py
 predelete/diskprobe.py
 predelete/host_reader.py

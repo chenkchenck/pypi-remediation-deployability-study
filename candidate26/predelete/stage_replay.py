@@ -7,7 +7,7 @@ from delayed_review import NINE,context,review
 from snapshot import need
 from request_window import unique
 
-def replay(root,identity,*,cold=False):
+def replay(root,identity,*,cold=False,deadline=False):
     def read(name):
         p=root/name
         need(p.resolve()==p and root in p.parents and p.is_file(),'file')
@@ -37,6 +37,11 @@ def replay(root,identity,*,cold=False):
     from cold_schedule import ORDER,replay_commands
     need(type(cold) is bool and cold==('cold_cell' in volume),'fixture selection')
     stages=ORDER if cold else NINE
+    need(type(deadline) is bool and not (cold and deadline),'control selection')
+    if deadline:
+        from deadline import NAME
+        stages=NINE+(NAME,)
+        need(not (root/'delayed-unmount').exists(),'unexpected delay')
     if cold:
         from receipt_diagnostics import export,canonical
         need(not (root/'delayed-unmount').exists(),'unexpected delay')
@@ -47,6 +52,15 @@ def replay(root,identity,*,cold=False):
         need(canonical(derived)==canonical(parse('measurement.json')),'cold measurement')
     else:
         commands=parse('plan')['commands']|parse('online-commands')
+    if deadline:
+        from receipt_diagnostics import export,canonical
+        records={s:read(s+'.json') for s in stages}
+        names=[str(p.relative_to(root)) for p in root.rglob('*') if p.is_file()]
+        derived=export(records,stages,volume,identity,read,names,'cgroupfs')
+        last=derived['stages'][-1]
+        need(canonical(derived)==canonical(parse('measurement.json')) and derived['decision']=='HOLD'
+             and last['measurement_validity']=='review' and last['installation_endpoint'] is last['import_endpoint'] is None
+             and {'timeout','host_kill_acknowledged','termination_without_oom_proof'}<=set(last['flags']),'deadline classification')
     docs={}
     pins={}
     need({p.name for p in root.glob('late-*')}=={'late-'+s+'.json' for s in stages},'late inventory')
@@ -70,11 +84,12 @@ def replay(root,identity,*,cold=False):
                  joined_ns=window['detached_ns'],reader_exit=m['reader_exit'],reader=m['reader'],page=m['page'])
         docs[s]=json.dumps(doc,sort_keys=True).encode()
         pins[s]=sha256(docs[s]).hexdigest()
-    result=review(read,volume['records'],identity,volume['execution_id'],commands,docs,pins,with_probe=cold)
+    result=review(read,volume['records'],identity,volume['execution_id'],commands,docs,pins,with_probe=cold,deadline=deadline)
     return dict(result,pin_source='synthetic-same-host',pins=pins)
 
 if __name__=='__main__':
     ident=dict(run_id=os.environ['GITHUB_RUN_ID'],attempt=os.environ['GITHUB_RUN_ATTEMPT'],
                commit=os.environ['GITHUB_SHA'],python_version=os.environ['FIXTURE_PYTHON'],image=sys.argv[2])
-    result=replay(Path(sys.argv[1]).resolve(),ident)
+    need(sys.argv[3:] in ([],['--closed-deadline']),'mode')
+    result=replay(Path(sys.argv[1]).resolve(),ident,deadline=bool(sys.argv[3:]))
     print(json.dumps(result,sort_keys=True))

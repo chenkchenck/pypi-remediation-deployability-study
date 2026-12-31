@@ -148,3 +148,34 @@ def reserve(volume,name,image,*,schedule=None,script=None):
     receipt=dict(stage=name,execution_id=uid,removed=False,container='unconfirmed')
     volume['records'].append(receipt)
     return row,receipt
+
+
+def wait_attached(attach,row,cmd,seconds):
+    import base64,subprocess
+    try:
+        return attach.communicate(timeout=seconds)
+    except subprocess.TimeoutExpired as exc:
+        cid=row['id']
+        row['timeout']=True
+        evidence=row['deadline']=dict(seconds=seconds,observed_ns=time.monotonic_ns(),
+            partial_out=base64.b64encode(exc.output or b'').decode(),
+            partial_err=base64.b64encode(exc.stderr or b'').decode())
+        try:
+            info,=json.loads(cmd('inspect',cid))
+            need(info['Id']==cid,'timeout container mismatch')
+            state=evidence['before']=info['State']
+            if state['Running'] is True:
+                need(state['Pid']==row['pid']>1,'timeout PID mismatch')
+                stop=row['forced_signal']=dict(container=cid,signal='KILL',begin=time.monotonic_ns())
+                stop['ack']=cmd('kill','--signal=KILL',cid)
+                stop['end']=time.monotonic_ns()
+                need(stop['ack']==cid,'timeout acknowledgement')
+            # communicate after TimeoutExpired includes the bytes already read.
+            out,err=attach.communicate(timeout=8)
+            evidence['drained_ns']=time.monotonic_ns()
+            row.update(stdout_b64=base64.b64encode(out).decode(),stderr_b64=base64.b64encode(err).decode())
+            need(out.startswith(exc.output or b'') and err.startswith(exc.stderr or b''),'timeout output loss')
+            return out,err
+        except BaseException as problem:
+            row['monitor_error']='timeout collection: '+type(problem).__name__
+            raise

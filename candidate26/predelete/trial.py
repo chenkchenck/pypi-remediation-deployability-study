@@ -206,7 +206,8 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
                 stop['ack']=cmd('kill','--signal=KILL',cid)
                 stop['end']=time.monotonic_ns()
                 need(stop['ack']==cid,'kill acknowledgement')
-            stdout,stderr=attach.communicate(timeout=180 if isinstance(script,list) else 14)
+            control=name=='deadline_control'
+            stdout,stderr=diskprobe.wait_attached(attach,row,cmd,180 if isinstance(script,list) or control else 14)
             row.update(stdout=stdout.decode(),stderr=stderr.decode(),attached=attach.returncode)
             state=row['state']=json.loads(cmd('inspect',cid))[0]['State']
             row['checked']=time.monotonic_ns()
@@ -216,14 +217,21 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
         need(event['before'][0]==opening['parent'],'scope changed at exit')
         final=event['snapshot']
         need(row['released']<event['entered']<=final['begin']<final['end']<row['checked'],'order')
+        if control:
+            need(row.get('timeout') is True,'control ended before deadline')
+        elif row.get('timeout'):
+            raise TimeoutError('stage deadline exceeded')
         need(state['Status']=='exited' and state['Pid']==0 and not state['Error'] and
-             state['ExitCode']==attach.returncode==(137 if name in ('oom','exit137','forced_stop') else 0)
+             state['ExitCode']==attach.returncode==(137 if name in ('oom','exit137','forced_stop','deadline_control') else 0)
              and state['OOMKilled'] is (name=='oom'),'runtime')
         if name=='short':need(stdout.strip()==b'started','payload')
         if name=='pids':need(stdout.strip()==b'limit 127','pid payload')
         span=row['event_span']=event_span(row['start'],final,row['baseline'],row['end'])
         need((span['pids.events']['max']>0)==(name=='pids'),'PID control')
         row['verdict']=exit_verdict(row['start'],final,span,state['OOMKilled'])
+        if control:
+            from deadline import verify
+            verify(row)
         print(name,'readback consistent',flush=True)
     finally:
         try:
@@ -459,13 +467,13 @@ def exercise(backend_args,child,expected,barrier,*,upstream=None,blobs=None):
     from contextlib import ExitStack
     with ExitStack() as pending:
         readers=pending if os.environ.get('S2_LATE')=='1' else None
-        need(readers is None or sys.argv[3:]==['--closed-nine'],'late mode')
+        need(readers is None or sys.argv[3:] in (['--closed-nine'],['--closed-deadline']),'late mode')
         return exercise_scoped(backend_args,child,expected,barrier,upstream=upstream,blobs=blobs,readers=readers)
 
 
 def exercise_scoped(backend_args,child,expected,barrier,*,upstream,blobs,readers):
     image=sys.argv[1]
-    need(sys.argv[3:] in (['--anchored-disk'],['--offline-seven'],['--closed-pair'],['--closed-nine'],['--cold-nine']),'fixture mode')
+    need(sys.argv[3:] in (['--anchored-disk'],['--offline-seven'],['--closed-pair'],['--closed-nine'],['--closed-deadline'],['--cold-nine']),'fixture mode')
     cold=cold_inputs(sys.argv[3],upstream,blobs)
     layout.select(base,driver)
     disk=Path(sys.argv[2])
@@ -478,20 +486,25 @@ def exercise_scoped(backend_args,child,expected,barrier,*,upstream,blobs,readers
                       if isinstance(n,ast.Assign) and n.targets[0].id=='programs')
         programs['forced_stop']='import time; time.sleep(10)'
         cases=['short','exit137','pids','oom','forced_stop']
-    if sys.argv[3] in ('--offline-seven','--closed-pair','--closed-nine'):
+    if sys.argv[3] in ('--offline-seven','--closed-pair','--closed-nine','--closed-deadline'):
         from offline_plan import load,STAGES
         plan=load((base/'plan.json').read_bytes(),version)
         programs=plan['commands']
         cases=STAGES
         save('plan',plan)
-    paired=sys.argv[3] in ('--closed-pair','--closed-nine')
+    paired=sys.argv[3] in ('--closed-pair','--closed-nine','--closed-deadline')
     if paired:
         import closed
         plan=closed.load((base/'closed.json').read_bytes(),plan['image'])|{'files':plan['files']}
         save('online-commands',plan['commands'])
-        if sys.argv[3]=='--closed-nine':
+        if sys.argv[3] in ('--closed-nine','--closed-deadline'):
             cases=cases[:4]+list(closed.ONLINE)+cases[4:]
             programs=programs|plan['commands']
+            if sys.argv[3]=='--closed-deadline':
+                from deadline import NAME,CONTROL
+                need(readers is not None and 'S2_DELAY_UNMOUNT' not in os.environ,'control mode')
+                cases.append(NAME)
+                programs[NAME]=CONTROL
         else:
             cases=closed.ONLINE
             programs=plan['commands']
@@ -655,13 +668,13 @@ def release_layers(disk,image):
 def dispatch(disk,mode):
     if os.environ.get('S2_LATE')!='1':
         return supervise(base,disk,exercise,mode)
-    need(sys.argv[3:]==[mode]==['--closed-nine'],'late mode')
+    need(sys.argv[3:]==[mode] and mode in ('--closed-nine','--closed-deadline'),'late mode')
     return observed_cell(disk,mode,None,None)
 
 def observed_cell(disk,mode,upstream,blobs):
     from contextlib import ExitStack
     from functools import partial
-    need(sys.argv[3:]==[mode] and mode in ('--closed-nine','--cold-nine') and
+    need(sys.argv[3:]==[mode] and mode in ('--closed-nine','--closed-deadline','--cold-nine') and
          _cold_observers.get() is None,'observer mode')
     cold=cold_inputs(mode,upstream,blobs)
     with ExitStack() as pending:
@@ -679,7 +692,7 @@ if __name__=='__main__':
     need('--cold-nine' not in sys.argv,'cold host adapter required')
     def stop(*_): raise TimeoutError('bounded trial')
     signal.signal(signal.SIGTERM,stop)
-    if sys.argv[3] in ('--closed-pair','--closed-nine'):
+    if sys.argv[3] in ('--closed-pair','--closed-nine','--closed-deadline'):
         from closed import boundary
         save('initial-network',boundary(os.getpid()))
         sp.run(['ip','link','set','lo','up'],check=True,timeout=5)
