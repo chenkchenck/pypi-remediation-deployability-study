@@ -121,7 +121,7 @@ def prepare(out,root):
     src=Path(__file__).resolve().parent
     abi=out['abi']={}
     compare_types(abi,root)
-    need(all(abi['enums'].get(k)==v for k,v in dict(PIDCG_MAX=0,PIDCG_FORKFAIL=1,MEMCG_LOW=0,MEMCG_HIGH=1,MEMCG_MAX=2,MEMCG_OOM=3,MEMCG_OOM_KILL=4,MEMCG_OOM_GROUP_KILL=5,MEMCG_SOCK_THROTTLED=6).items()),'enum')
+    need(all(abi['enums'].get(k)==v for k,v in dict(PIDCG_MAX=0,PIDCG_FORKFAIL=1,MEMCG_LOW=0,MEMCG_HIGH=1,MEMCG_MAX=2,MEMCG_OOM=3,MEMCG_OOM_KILL=4,MEMCG_OOM_GROUP_KILL=5,MEMCG_SOCK_THROTTLED=9).items()),'enum')
     need({'pids_current_read','pids_css_free','mem_cgroup_css_free','mem_cgroup_css_offline'}<=set(abi['btf']['callbacks']),'callbacks')
     sp.run(['gcc','-Wall','-Werror',src/'teardown_reader.c','-l:libbpf.so.1','-o','reader'],check=True,cwd=root)
     out['reader_sha256']=digest(root/'reader')

@@ -73,7 +73,7 @@ int mem_end(word *ctx) {
     GET(s->high,m->memory_events[1].counter);
     GET(s->max,m->memory_events[2].counter);
     GET(s->group_kill,m->memory_events[5].counter);
-    GET(s->sock_throttled,m->memory_events[6].counter);
+    GET(s->sock_throttled,m->memory_events[9].counter);
     GET(s->peak_pages,m->memory.watermark);
     GET(s->oom,m->memory_events[3].counter);
     GET(s->killed,m->memory_events[4].counter);
