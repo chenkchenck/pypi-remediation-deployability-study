@@ -24,7 +24,7 @@ def layout(raw):
         if k==6:
             for j in range(i,i+8*count,8):
                 member,value=struct.unpack_from('<II',raw,j)
-                if name(member) in ('MEMCG_OOM','MEMCG_OOM_KILL') or name(member).startswith(('PIDCG_', 'PIDS_', 'PID_CGROUP_')):
+                if name(member) in ('MEMCG_LOW','MEMCG_HIGH','MEMCG_MAX','MEMCG_OOM','MEMCG_OOM_KILL','MEMCG_OOM_GROUP_KILL','MEMCG_SOCK_THROTTLED') or name(member).startswith(('PIDCG_', 'PIDS_', 'PID_CGROUP_')):
                     enums[name(member)]=value
         i+=WIDTH[k]*(count if k in (4,5,6,13,15,19) else 1)
     return offsets,enums

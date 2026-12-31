@@ -5,6 +5,7 @@ typedef unsigned long long word;
 struct counts {
     word serial, bound, pid_seen, maximum, local_max, local_failed, mem_seen, peak_pages, oom, killed, errors;
     word offline, off_peak, off_oom, off_killed, off_usage, offline_ns, free_ns;
+    word pid_free_ns, leaf_id, low, high, max, group_kill, sock_throttled;
 };
 struct {
     int (*type)[2]; /* ARRAY */
@@ -31,6 +32,7 @@ int bind_fixture(word *ctx) {
     if (!s || s->bound) return 0;
     word serial=css->cgroup->self.serial_nr;
     if (!serial) { s->errors++; return 0; }
+    s->leaf_id=css->cgroup->kn->id;
     s->serial=serial;
     s->bound=1;
     return 0;
@@ -43,6 +45,7 @@ SEC("fentry/pids_css_free")
 int pid_end(word *ctx) {
     SELECT();
     struct pids_cgroup *p=(void *)((char *)css-__builtin_offsetof(struct pids_cgroup,css));
+    s->pid_free_ns=clock_ns();
     GET(s->maximum,p->events[0].counter);
     GET(s->local_max,p->events_local[0].counter);
     GET(s->local_failed,p->events_local[1].counter);
@@ -66,6 +69,11 @@ int mem_end(word *ctx) {
     SELECT();
     struct mem_cgroup *m=(void *)((char *)css-__builtin_offsetof(struct mem_cgroup,css));
     s->free_ns=clock_ns();
+    GET(s->low,m->memory_events[0].counter);
+    GET(s->high,m->memory_events[1].counter);
+    GET(s->max,m->memory_events[2].counter);
+    GET(s->group_kill,m->memory_events[5].counter);
+    GET(s->sock_throttled,m->memory_events[6].counter);
     GET(s->peak_pages,m->memory.watermark);
     GET(s->oom,m->memory_events[3].counter);
     GET(s->killed,m->memory_events[4].counter);

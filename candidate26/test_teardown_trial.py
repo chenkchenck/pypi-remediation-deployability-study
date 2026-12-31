@@ -5,8 +5,8 @@ def fixture():
     def live(n):
         return {'pids.max':'1\n','pids.current':'1\n','pids.events':f'max {n}\n',
                 'pids.events.local':f'max {n}\n','memory.max':'134217728\n','memory.peak':'4096\n'}
-    return dict(mode='control',removed=True,absent=True,exit=0,reader_exit=0,oom=False,page=4096,
-                before=live(0),after=live(1),reader='BOUND 25\nFINAL 25 1 1 1 1 1 1 2 0 0 0 1 2 0 0 1 100 102\n')
+    return dict(mode='control',removed=True,absent=True,exit=0,reader_exit=0,oom=False,page=4096,inode=73,
+                before=live(0),after=live(1),reader='BOUND 25\nFINAL 25 1 1 1 1 1 1 2 0 0 0 1 2 0 0 1 100 102 101 73 0 0 0 0 0\n')
 class Teardown(unittest.TestCase):
     def test_callbacks(self):
         row=fixture()
@@ -19,7 +19,7 @@ class Teardown(unittest.TestCase):
     def test_positive_oom_and_delayed_release(self):
         row=fixture()
         row.update(mode='oom',oom=True,exit=137,
-                   reader='BOUND 25\nFINAL 25 1 1 1 1 1 1 2 2 1 0 1 2 2 1 1 100 102\n')
+                   reader='BOUND 25\nFINAL 25 1 1 1 1 1 1 2 2 1 0 1 2 2 1 1 100 102 101 73 0 0 0 0 0\n')
         check(row)
         for i in (6,8,9,11,12,13,14,16,17):
             words=row['reader'].split()
@@ -45,7 +45,7 @@ class AsyncBinding(unittest.TestCase):
         for i,mode in enumerate(['control','control','oom']):
             t=i*10
             cases.append(dict(mode=mode,id=str(i),inode=i+1,execution_id=str(i),
-                binding=f'BOUND {i+1}',reader=f'BOUND {i+1}\nFINAL {i+1} 1 1 1 1 1 1 2 0 0 0 1 2 0 0 1 {t+4} 35',
+                binding=f'BOUND {i+1}',reader=f'BOUND {i+1}\nFINAL {i+1} 1 1 1 1 1 1 2 0 0 0 1 2 0 0 1 {t+4} 35 {t+5} {i+1} 0 0 0 0 0',
                 start_ns=t+1,bound_ns=t+2,released_ns=t+3,clean_ns=t+4,
                 joined_ns=40-i,removed=True,absent=True,reader_exit=0,
                 mount='a',image='b',image_id='c'))

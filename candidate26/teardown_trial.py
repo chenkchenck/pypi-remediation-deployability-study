@@ -44,10 +44,11 @@ def check(out):
          and out['reader_exit']==0 and out['oom'] is expected,'teardown')
     lines=out['reader'].splitlines()
     need(len(lines)==2 and re.fullmatch('BOUND [1-9][0-9]*',lines[0])
-         and re.fullmatch('FINAL( [0-9]+){18}',lines[1]),'complete transcript')
+         and re.fullmatch('FINAL( [0-9]+){25}',lines[1]),'complete transcript')
     values=list(map(int,lines[1].split()[1:]))
     serial,bound,pids,maximum,local,failed,mem,pages,oom,killed,errors=values[:11]
-    offline,peak,attempts,victims,usage,offline_ns,free_ns=values[11:]
+    offline,peak,attempts,victims,usage,offline_ns,free_ns=values[11:18]
+    need(values[18]>0 and values[19]==out["inode"],"PID time or leaf")
     need(serial==int(lines[0].split()[1]) and bound==1 and errors==0,'binding')
     need(pids==1 and maximum==local==failed==1,'pid callback')
     need(offline==1 and 0<peak<2**52 and usage<=peak and offline_ns>0,'offline callback')
@@ -67,10 +68,10 @@ def reader_window(out):
     need(len(lines)==3 and re.fullmatch(r'WINDOW [1-9][0-9]* [1-9][0-9]* [1-9][0-9]*',lines[1]),'reader window')
     armed,closing,detached=map(int,lines[1].split()[1:])
     need(armed<=out['bound_ns']<closing<=detached<=out['joined_ns'],'reader lifetime')
-    need(lines[0]==out['binding'] and re.fullmatch(r'FINAL( [0-9]+){18}',lines[2]),'reader transcript')
+    need(lines[0]==out['binding'] and re.fullmatch(r'FINAL( [0-9]+){25}',lines[2]),'reader transcript')
     counters=list(map(int,lines[2].split()[1:]))
-    for seen,stamp in ((counters[11],counters[16]),(counters[6],counters[17])):
-        need((seen==0 and stamp==0) or (seen==1 and armed<stamp<=detached),'callback outside links')
+    for seen,stamp in ((counters[2],counters[18]),(counters[11],counters[16]),(counters[6],counters[17])):
+        need((seen==0 and stamp==0) or (seen==1 and armed<stamp<=closing),'callback outside links')
     return dict(armed_ns=armed,closing_ns=closing,detached_ns=detached),lines[0]+'\n'+lines[2]+'\n'
 
 def release_pipe(out,proc,stack):
@@ -104,9 +105,10 @@ def ordered(cases):
         # bpf_ktime_get_ns and Python monotonic_ns use host CLOCK_MONOTONIC.
         # Deletion can precede the callback. Only the detached reader is an upper bound.
         transcript=c['reader'].splitlines()
-        need(len(transcript)==2 and re.fullmatch('FINAL( [0-9]+){18}',transcript[1]),'transcript')
+        need(len(transcript)==2 and re.fullmatch('FINAL( [0-9]+){25}',transcript[1]),'transcript')
         nums=list(map(int,transcript[1].split()[1:]))
         need(c['binding']==f'BOUND {nums[0]}' and nums[0]>0,'serial')
+        need(c["released_ns"]<nums[18]<=c["joined_ns"] and nums[19]==c["inode"],"callback window")
         offline_ns,free_ns=nums[16:18]
         need(c['released_ns']<offline_ns<=c['joined_ns'] and
              ((nums[6]==0 and free_ns==0) or
@@ -119,7 +121,7 @@ def prepare(out,root):
     src=Path(__file__).resolve().parent
     abi=out['abi']={}
     compare_types(abi,root)
-    need(all(abi['enums'].get(k)==v for k,v in dict(PIDCG_MAX=0,PIDCG_FORKFAIL=1,MEMCG_OOM=3,MEMCG_OOM_KILL=4).items()),'enum')
+    need(all(abi['enums'].get(k)==v for k,v in dict(PIDCG_MAX=0,PIDCG_FORKFAIL=1,MEMCG_LOW=0,MEMCG_HIGH=1,MEMCG_MAX=2,MEMCG_OOM=3,MEMCG_OOM_KILL=4,MEMCG_OOM_GROUP_KILL=5,MEMCG_SOCK_THROTTLED=6).items()),'enum')
     need({'pids_current_read','pids_css_free','mem_cgroup_css_free','mem_cgroup_css_offline'}<=set(abi['btf']['callbacks']),'callbacks')
     sp.run(['gcc','-Wall','-Werror',src/'teardown_reader.c','-l:libbpf.so.1','-o','reader'],check=True,cwd=root)
     out['reader_sha256']=digest(root/'reader')

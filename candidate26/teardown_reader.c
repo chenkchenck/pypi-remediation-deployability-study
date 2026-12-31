@@ -41,7 +41,7 @@ int main(int argc,char **argv) {
     }
     armed_ns=stamp();
     unsigned key=0;
-    word row[18]={0};
+    word row[25]={0};
     int armed=0,partial=0;
     for(int i=0;i<180;i++){
         if (bpf_map_lookup_elem(fd,&key,row)) goto done;
@@ -76,7 +76,7 @@ done:
         if (bpf_map_lookup_elem(fd,&key,row)) rc=4;
         else {
             printf("%s",partial ? "PARTIAL" : "FINAL");
-            for(int i=0;i<18;i++) printf(" %llu",row[i]);
+            for(int i=0;i<25;i++) printf(" %llu",row[i]);
             puts("");
         }
     }

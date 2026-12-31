@@ -83,7 +83,7 @@ def replay(root,identity,*,cold=False,deadline=False):
         need(type(m['cell_released_ns']) is int and type(m['signal_ns']) is int and
              m['cell_released_ns']==released<=m['signal_ns']<window['closing_ns'],'observer release')
         doc=dict(context=context(r,read(s+'.json')),scope=m['scope'],armed_ns=m['bound_ns'],
-                 joined_ns=window['detached_ns'],reader_exit=m['reader_exit'],reader=m['reader'],page=m['page'])
+                 joined_ns=window['closing_ns'],reader_exit=m['reader_exit'],reader=m['reader'],page=m['page'])
         docs[s]=json.dumps(doc,sort_keys=True).encode()
         pins[s]=sha256(docs[s]).hexdigest()
     result=review(read,volume['records'],identity,volume['execution_id'],commands,docs,pins,with_probe=cold,deadline=deadline)

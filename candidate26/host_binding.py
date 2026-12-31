@@ -20,10 +20,11 @@ def verify(row):
     need(row['start_ns']<row['bound_ns']<row['released_ns']<row['clean_ns']<=row['joined_ns'],'time')
     a,b=row['reader'].splitlines()
     need(a==row['binding'] and re.fullmatch('BOUND [1-9][0-9]*',a)
-         and re.fullmatch('FINAL( [0-9]+){18}',b),'transcript')
+         and re.fullmatch('FINAL( [0-9]+){25}',b),'transcript')
     v=list(map(int,b.split()[1:]))
     need(all(n<2**64 for n in v) and a==f'BOUND {v[0]}' and v[1:6]==[1,1,0,0,0]
          and v[10:12]==[0,1] and v[13:15]==[0,0],'event identity')
+    need(row['released_ns']<v[18]<=row['joined_ns'] and v[19]==row['inode'] and not any(v[20:]),'release')
     need(row['released_ns']<v[16]<=row['joined_ns'] and
          0<int(row['before']['memory.peak'])<=v[12]*row['page'] and v[15]<=v[12],'offline')
     need(v[6]==1 and v[12]<=v[7] and v[8:10]==[0,0] and v[16]<=v[17]<=row['joined_ns'],'free')

@@ -9,7 +9,7 @@ CHECK(pids_cgroup,events[0].counter);
 CHECK(cgroup,self.serial_nr);
 CHECK(kernfs_node,id);
 #define LENGTH(t,f) (sizeof(((struct t *)0)->f)/sizeof(((struct t *)0)->f[0]))
-_Static_assert(LENGTH(mem_cgroup,memory_events)>KILL,"oom indices");
+_Static_assert(LENGTH(mem_cgroup,memory_events)==7,"memory event inventory");
 _Static_assert(LENGTH(pids_cgroup,events)==2,"unexpected PID array extent");
 #define OFF(t,f) __builtin_offsetof(struct t,f)
 const unsigned long long layout[] = {

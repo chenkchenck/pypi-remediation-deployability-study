@@ -63,8 +63,8 @@ def review(read,names,identity):
               and 'signal_ns' not in m and 'cell_released_ns' not in m,'partial status')
         lines=m['reader_raw'].splitlines()
         check(len(lines)==3 and lines[0]==m['binding'] and re.fullmatch(r'BOUND [1-9][0-9]*',lines[0])
-              and re.fullmatch(r'PARTIAL( [0-9]+){18}',lines[2])
-              and lines[2].split()[1]==lines[0].split()[1],'partial transcript')
+              and re.fullmatch(r'PARTIAL( [0-9]+){25}',lines[2])
+              and int(lines[2].split()[20])==m['group'][1] and lines[2].split()[1]==lines[0].split()[1],'partial transcript')
         if name!=STAGE:check(r['attached']==0 and 'interrupted' not in r,'prefix')
     prefix=['/usr/local/bin/python','-I','-S','-B','-c']
     check(r['command']==prefix+[BOOT]+prefix+[SCRIPT] and r['stdout']=='synthetic-interruption\n'

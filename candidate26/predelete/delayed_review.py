@@ -25,19 +25,25 @@ def match(row,raw,resource,receipt,pin):
          doc['reader_exit']==0 and doc['page']==4096,'reader state')
     lines=doc['reader'].splitlines()
     need(len(lines)==2 and re.fullmatch('BOUND [1-9][0-9]*',lines[0])
-         and re.fullmatch('FINAL( [0-9]+){18}',lines[1]),'transcript')
+         and re.fullmatch('FINAL( [0-9]+){25}',lines[1]),'transcript')
     nums=list(map(int,lines[1].split()[1:]))
     serial,bound,pid_seen,pid,local,failed,mem_seen,pages,oom,killed,errors=nums[:11]
-    off_seen,opages,off_oom,off_killed,usage,offline,free=nums[11:]
+    off_seen,opages,off_oom,off_killed,usage,offline,free=nums[11:18]
     need(all(0<=n<2**64 for n in nums) and lines[0]==f'BOUND {serial}' and
          bound==pid_seen==mem_seen==off_seen==1 and errors==0,'callback inventory')
     need(row['start']['end']<=doc['armed_ns']<row['released']<resource['delete_begin_ns']
          <=offline<=free<=doc['joined_ns'],'callback window')
+    pid_ns,inode,low,high,maximum,group_kill,sock=nums[18:]
+    need(resource['delete_begin_ns']<=pid_ns<=doc['joined_ns'],'PID release window')
+    need(inode==row['start']['group'][1] and inode>0,'kernel leaf identity')
     events=resource['events']
     need(pid==local==failed==events['pids.events']['max'],'PID disagreement')
     need(oom==off_oom==events['memory.events']['oom'] and
          killed==off_killed==events['memory.events']['oom_kill'] and
          row['state']['OOMKilled'] is (killed>0),'OOM disagreement')
+    final=dict(low=low,high=high,max=maximum,oom=oom,oom_kill=killed,
+               oom_group_kill=group_kill,sock_throttled=sock)
+    need(canonical(final)==canonical(events['memory.events']),'released memory events')
     need(usage<=opages and resource['leaf_tail_peak_bytes']<=opages*doc['page']<=pages*doc['page']
          <=resource['retained_parent_peak_bytes'],'peak disagreement')
     return serial
