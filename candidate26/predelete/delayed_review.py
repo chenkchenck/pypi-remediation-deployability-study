@@ -48,9 +48,15 @@ def match(row,raw,resource,receipt,pin):
          <=resource['retained_parent_peak_bytes'],'peak disagreement')
     return serial
 
-def review(read,records,identity,cell,commands,receipts,pins,*,with_probe=False,deadline=False):
+def review(read,records,identity,cell,commands,receipts,pins,*,with_probe=False,deadline=False,pressure=False):
     order=tuple(ORDER) if with_probe else NINE
     need(type(deadline) is bool and not (deadline and with_probe),'control selection')
+    need(type(pressure) is bool and not (pressure and (with_probe or deadline)),'pressure selection')
+    controls={}
+    if pressure:
+        import pressure as stress
+        controls=stress.programs()
+        order=order+stress.NAMES
     if deadline:
         from deadline import NAME
         order=order+(NAME,)
@@ -62,8 +68,11 @@ def review(read,records,identity,cell,commands,receipts,pins,*,with_probe=False,
     for name,rec in zip(order,records,strict=True):
         raw=read(name+'.json')
         row=json.loads(raw,object_pairs_hook=unique)
-        if deadline and name==NAME:
-            from deadline import verify,CONTROL
+        if (deadline and name==NAME) or name in controls:
+            if deadline:
+                from deadline import verify,CONTROL
+            else:
+                verify,CONTROL=stress.verify,controls[name]
             from admission26 import BOOT
             from runtime26 import fingerprint
             verify(row)
@@ -76,8 +85,11 @@ def review(read,records,identity,cell,commands,receipts,pins,*,with_probe=False,
                  row['removed'] is rec['removed'] is row['group_removed'] is True,'control identity')
             start=row['outer_before']
             need(prior['at']<start['at'] and prior['parent']==start['parent']==row['closed']['parent']
-                 and canonical(prior['counts'])==canonical(start['counts'])==canonical(row['closed']['counts'])
+                 and canonical(prior['counts'])==canonical(start['counts'])
+                 and canonical(row['outer_after'])==canonical(row['closed']['counts'])
+                 and (not deadline or canonical(start['counts'])==canonical(row['closed']['counts']))
                  and row['closed']['at']>row['empty_after']['end'],'control closure')
+            prior=row['closed']
         else:
             prior=before_next(raw,name,commands[name],rec,identity,cell,prior,read)
         resource=replay_resource(row,read)

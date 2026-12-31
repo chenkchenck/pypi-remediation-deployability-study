@@ -141,6 +141,7 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
             from cold_tail import admit
             admit(root,schedule,name)
     row,receipt=diskprobe.reserve(volume,name,image,schedule=schedule,script=script)
+    if name=='oom':row['host_available_kib']=free
     if link is not None:link.begin(row)
     elif online:closed.begin(cmd,root,row,volume['bridge'])
     row['disk_before']=diskprobe.point(root,volume)
@@ -238,7 +239,7 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
                 from cell_window import release_payload
                 seconds=release_payload(readers.cold_start_ns,row,attach.stdin)
             else:
-                seconds=180 if isinstance(script,list) or control else 14
+                seconds=180 if isinstance(script,list) or control or sys.argv[3:]==['--closed-pressure'] else 14
                 row['released']=time.monotonic_ns()
                 attach.stdin.write(b'G');attach.stdin.flush()
             if name=='forced_stop':
@@ -506,13 +507,13 @@ def exercise(backend_args,child,expected,barrier,*,upstream=None,blobs=None):
     from contextlib import ExitStack
     with ExitStack() as pending:
         readers=pending if os.environ.get('S2_LATE')=='1' else None
-        need(readers is None or sys.argv[3:] in (['--closed-nine'],['--closed-deadline']),'late mode')
+        need(readers is None or sys.argv[3:] in (['--closed-nine'],['--closed-deadline'],['--closed-pressure']),'late mode')
         return exercise_scoped(backend_args,child,expected,barrier,upstream=upstream,blobs=blobs,readers=readers)
 
 
 def exercise_scoped(backend_args,child,expected,barrier,*,upstream,blobs,readers):
     image=sys.argv[1]
-    need(sys.argv[3:] in (['--anchored-disk'],['--offline-seven'],['--closed-pair'],['--closed-nine'],['--closed-deadline'],['--cold-nine']),'fixture mode')
+    need(sys.argv[3:] in (['--anchored-disk'],['--offline-seven'],['--closed-pair'],['--closed-nine'],['--closed-deadline'],['--closed-pressure'],['--cold-nine']),'fixture mode')
     cold=cold_inputs(sys.argv[3],upstream,blobs)
     layout.select(base,driver)
     disk=Path(sys.argv[2])
@@ -525,20 +526,25 @@ def exercise_scoped(backend_args,child,expected,barrier,*,upstream,blobs,readers
                       if isinstance(n,ast.Assign) and n.targets[0].id=='programs')
         programs['forced_stop']='import time; time.sleep(10)'
         cases=['short','exit137','pids','oom','forced_stop']
-    if sys.argv[3] in ('--offline-seven','--closed-pair','--closed-nine','--closed-deadline'):
+    if sys.argv[3] in ('--offline-seven','--closed-pair','--closed-nine','--closed-deadline','--closed-pressure'):
         from offline_plan import load,STAGES
         plan=load((base/'plan.json').read_bytes(),version)
         programs=plan['commands']
         cases=STAGES
         save('plan',plan)
-    paired=sys.argv[3] in ('--closed-pair','--closed-nine','--closed-deadline')
+    paired=sys.argv[3] in ('--closed-pair','--closed-nine','--closed-deadline','--closed-pressure')
     if paired:
         import closed
         plan=closed.load((base/'closed.json').read_bytes(),plan['image'])|{'files':plan['files']}
         save('online-commands',plan['commands'])
-        if sys.argv[3] in ('--closed-nine','--closed-deadline'):
+        if sys.argv[3] in ('--closed-nine','--closed-deadline','--closed-pressure'):
             cases=cases[:4]+list(closed.ONLINE)+cases[4:]
             programs=programs|plan['commands']
+            if sys.argv[3]=='--closed-pressure':
+                import pressure
+                need(readers is not None and 'S2_DELAY_UNMOUNT' not in os.environ,'pressure mode')
+                cases.extend(pressure.NAMES)
+                programs.update(pressure.programs())
             if sys.argv[3]=='--closed-deadline':
                 from deadline import NAME,CONTROL
                 need(readers is not None and 'S2_DELAY_UNMOUNT' not in os.environ,'control mode')
@@ -634,7 +640,10 @@ def exercise_scoped(backend_args,child,expected,barrier,*,upstream,blobs,readers
                             previous=before_next(retained[case],case,programs[case],volume['records'][-1],
                                                  identity,volume['execution_id'],previous,lambda key:(out/key).read_bytes())
                         else:
-                            previous=json.loads(retained[case])['closed']
+                            observed=json.loads(retained[case])
+                            if sys.argv[3]=='--closed-pressure':
+                                pressure.verify(observed)
+                            previous=observed['closed']
                         barrier(case+':removed')
                         if paired and case==closed.ONLINE[-1]:
                             proxy.close()
@@ -713,13 +722,13 @@ def release_layers(disk,image):
 def dispatch(disk,mode):
     if os.environ.get('S2_LATE')!='1':
         return supervise(base,disk,exercise,mode)
-    need(sys.argv[3:]==[mode] and mode in ('--closed-nine','--closed-deadline'),'late mode')
+    need(sys.argv[3:]==[mode] and mode in ('--closed-nine','--closed-deadline','--closed-pressure'),'late mode')
     return observed_cell(disk,mode,None,None)
 
 def observed_cell(disk,mode,upstream,blobs):
     from contextlib import ExitStack
     from functools import partial
-    need(sys.argv[3:]==[mode] and mode in ('--closed-nine','--closed-deadline','--cold-nine') and
+    need(sys.argv[3:]==[mode] and mode in ('--closed-nine','--closed-deadline','--closed-pressure','--cold-nine') and
          _cold_observers.get() is None,'observer mode')
     cold=cold_inputs(mode,upstream,blobs)
     with ExitStack() as pending:
@@ -743,7 +752,7 @@ if __name__=='__main__':
     need('--cold-nine' not in sys.argv,'cold host adapter required')
     def stop(*_): raise TimeoutError('bounded trial')
     signal.signal(signal.SIGTERM,stop)
-    if sys.argv[3] in ('--closed-pair','--closed-nine','--closed-deadline'):
+    if sys.argv[3] in ('--closed-pair','--closed-nine','--closed-deadline','--closed-pressure'):
         from closed import boundary
         save('initial-network',boundary(os.getpid()))
         sp.run(['ip','link','set','lo','up'],check=True,timeout=5)

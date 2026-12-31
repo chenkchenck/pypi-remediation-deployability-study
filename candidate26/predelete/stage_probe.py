@@ -21,7 +21,7 @@ def materialize(cache,root,info):
 
 def arm(stack,out,row,leaf):
     cold=sys.argv[3:]==['--cold-nine'] and os.environ.get('S2_COLD_LATE')=='1'
-    need(os.getuid()==0 and (sys.argv[3:] in (['--closed-nine'],['--closed-deadline']) or cold) and
+    need(os.getuid()==0 and (sys.argv[3:] in (['--closed-nine'],['--closed-deadline'],['--closed-pressure']) or cold) and
          os.environ['GITHUB_RUN_ATTEMPT']=='1' and row['synthetic'] is True and
          row['production'] is False and leaf.name==row['id'],'closed fixture scope')
     root=Path(stack.enter_context(tempfile.TemporaryDirectory(prefix='s2-reader-',dir='/var/tmp')))

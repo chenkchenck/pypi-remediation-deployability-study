@@ -7,7 +7,7 @@ from delayed_review import NINE,context,review
 from snapshot import need
 from request_window import unique
 
-def replay(root,identity,*,cold=False,deadline=False):
+def replay(root,identity,*,cold=False,deadline=False,pressure=False):
     def read(name):
         p=root/name
         need(p.resolve()==p and root in p.parents and p.is_file(),'file')
@@ -38,6 +38,11 @@ def replay(root,identity,*,cold=False,deadline=False):
     need(type(cold) is bool and cold==('cold_cell' in volume),'fixture selection')
     stages=ORDER if cold else NINE
     need(type(deadline) is bool and not (cold and deadline),'control selection')
+    need(type(pressure) is bool and not (pressure and (cold or deadline)),'pressure selection')
+    if pressure:
+        from pressure import NAMES
+        stages=NINE+NAMES
+        need(not (root/'delayed-unmount').exists(),'unexpected delay')
     if deadline:
         from deadline import NAME
         stages=NINE+(NAME,)
@@ -82,12 +87,12 @@ def replay(root,identity,*,cold=False,deadline=False):
                  joined_ns=window['closing_ns'],reader_exit=m['reader_exit'],reader=m['reader'],page=m['page'])
         docs[s]=json.dumps(doc,sort_keys=True).encode()
         pins[s]=sha256(docs[s]).hexdigest()
-    result=review(read,volume['records'],identity,volume['execution_id'],commands,docs,pins,with_probe=cold,deadline=deadline)
+    result=review(read,volume['records'],identity,volume['execution_id'],commands,docs,pins,with_probe=cold,deadline=deadline,pressure=pressure)
     return dict(result,pin_source='synthetic-same-host',pins=pins)
 
 if __name__=='__main__':
     ident=dict(run_id=os.environ['GITHUB_RUN_ID'],attempt=os.environ['GITHUB_RUN_ATTEMPT'],
                commit=os.environ['GITHUB_SHA'],python_version=os.environ['FIXTURE_PYTHON'],image=sys.argv[2])
-    need(sys.argv[3:] in ([],['--closed-deadline']),'mode')
-    result=replay(Path(sys.argv[1]).resolve(),ident,deadline=bool(sys.argv[3:]))
+    need(sys.argv[3:] in ([],['--closed-deadline'],['--closed-pressure']),'mode')
+    result=replay(Path(sys.argv[1]).resolve(),ident,deadline=sys.argv[3:]==['--closed-deadline'],pressure=sys.argv[3:]==['--closed-pressure'])
     print(json.dumps(result,sort_keys=True))
