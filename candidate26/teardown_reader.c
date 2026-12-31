@@ -20,6 +20,14 @@ static word stamp(void) {
     if (clock_gettime(CLOCK_MONOTONIC,&t)) return 0;
     return (word)t.tv_sec*1000000000ULL+t.tv_nsec;
 }
+/* A callback after the last accepted map read cannot repair missing proof.
+ * Closing a link must not change the accepted snapshot. */
+static int complete(const word *r, word serial, word armed, word closing) {
+    return serial && r[0]==serial && r[1]==1 && r[2]==1 && r[6]==1 &&
+           r[10]==0 && r[11]==1 && r[19] && armed &&
+           armed<r[16] && r[16]<=r[17] && r[17]<=closing &&
+           armed<r[18] && r[18]<=closing;
+}
 int main(int argc,char **argv) {
     int owned=argc==2 && strcmp(argv[1],"--cell")==0;
     if (argc!=1 && !owned) return 5;
@@ -41,11 +49,12 @@ int main(int argc,char **argv) {
     }
     armed_ns=stamp();
     unsigned key=0;
-    word row[25]={0};
+    word row[25]={0}, snapshot[25]={0}, serial=0;
     int armed=0,partial=0;
     for(int i=0;i<180;i++){
         if (bpf_map_lookup_elem(fd,&key,row)) goto done;
         if (!armed && row[1]==1 && row[0]) {
+            serial=row[0];
             printf("BOUND %llu\n",row[0]); fflush(stdout); armed=1;
         }
         if (owned && armed) {
@@ -66,6 +75,7 @@ int main(int argc,char **argv) {
         usleep(armed ? 220000 : 100000);
     }
     if (owned && !armed) goto done;
+    memcpy(snapshot,row,sizeof(row));
     closing_ns=stamp();
     rc=partial ? 6 : 0;
 done:
@@ -75,7 +85,9 @@ done:
         printf("WINDOW %llu %llu %llu\n",armed_ns,closing_ns,detached_ns);
         if (bpf_map_lookup_elem(fd,&key,row)) rc=4;
         else {
-            printf("%s",partial ? "PARTIAL" : "FINAL");
+            if (!partial && (!complete(snapshot,serial,armed_ns,closing_ns) ||
+                detached_ns<closing_ns || memcmp(snapshot,row,sizeof(row)))) rc=7;
+            printf("%s",rc==0 ? "FINAL" : "PARTIAL");
             for(int i=0;i<25;i++) printf(" %llu",row[i]);
             puts("");
         }

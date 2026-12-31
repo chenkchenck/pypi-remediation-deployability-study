@@ -7,7 +7,12 @@ import unittest
 from teardown_trial import release_pipe
 
 STUB=r"""
+#include <stdlib.h>
+#include <time.h>
 typedef unsigned long long word;
+int usleep(unsigned int ignored){return 0;}
+static int detached;
+
 void *bpf_object__open_file(const char *p,const void *v){return (void*)p;}
 long libbpf_get_error(const void *p){return 0;}
 int bpf_object__load(void *p){return 0;}
@@ -17,9 +22,28 @@ int bpf_object__find_map_fd_by_name(const void *p,const char *n){return 1;}
 int bpf_map_lookup_elem(int fd,const void *key,void *v){
     word *row=v;
     row[0]=432;row[1]=row[2]=row[6]=row[11]=1;
+    static word t;
+    if(!t){
+        struct timespec now;
+        clock_gettime(CLOCK_MONOTONIC,&now);
+        t=(word)now.tv_sec*1000000000ULL+now.tv_nsec;
+    }
+    row[16]=row[17]=row[18]=t;
+    row[19]=77;
+    char *fault=getenv("FAULT");
+    switch(fault ? atoi(fault) : 0){
+        case 1: row[6]=row[17]=0;break;
+        case 2: row[2]=2;break;
+        case 3: row[10]=1;break;
+        case 4: row[18]=0;break;
+        case 5: row[11]=row[16]=0;break;
+        case 6: row[9]=detached;break;
+        case 7: row[2]=detached;break;
+        case 8: row[17]=(word)-1;break;
+    }
     return 0;
 }
-int bpf_link__destroy(void *p){return 0;}
+int bpf_link__destroy(void *p){detached=1;return 0;}
 void bpf_object__close(void *p){}
 """
 
@@ -57,6 +81,14 @@ class Pipe(unittest.TestCase):
             t=int(raw.splitlines()[1].split()[1])
             with self.assertRaisesRegex(RuntimeError,'reader transcript'):
                 reader_window(dict(reader_raw=raw,bound_ns=t,joined_ns=2**63,binding='BOUND 432'))
+    def test_incomplete_callbacks(self):
+        for fault in range(1,9):
+            with self.subTest(fault=fault):
+                r=sp.run([self.reader,'--cell'],input=b'D',env={'FAULT':str(fault)},
+                         capture_output=True,timeout=3)
+                self.assertEqual(r.returncode,7)
+                self.assertIn(b'PARTIAL 432 ',r.stdout)
+                self.assertNotIn(b'FINAL',r.stdout)
     def test_dead_reader(self):
         with sp.Popen([self.reader,'--invalid'],stdin=sp.PIPE) as p:
             self.assertEqual(p.wait(timeout=3),5)
