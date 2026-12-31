@@ -26,3 +26,6 @@ jobs:
       - run: python -B -m unittest discover -s candidate26 -p test_teardown_pipe.py -v
       - run: python -B -m unittest discover -s candidate26/predelete -p test_cold_entry.py -v
       - run: python -ISB candidate26/predelete/stage_host.py
+      - name: Reject interrupted stages and truncated cold observation windows
+        working-directory: candidate26/predelete
+        run: python -B -m unittest -v test_aborted test_deadline test_cell_window test_host_reader
