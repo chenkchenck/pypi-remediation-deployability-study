@@ -547,6 +547,12 @@ def exercise_scoped(backend_args,child,expected,barrier,*,upstream,blobs,readers
         else:
             cases=closed.ONLINE
             programs=plan['commands']
+    if 'S2_ABORT_EXIT' in os.environ:
+        need(os.environ['S2_ABORT_EXIT']=='137' and sys.argv[3:]==['--closed-nine']
+             and readers is not None and not cold and 'S2_DELAY_UNMOUNT' not in os.environ,
+             'abort control scope')
+        from abort_check import STAGE,SCRIPT
+        programs[STAGE]=SCRIPT
     (base/'runtime').mkdir(mode=0o700)
     (base/'empty.json').write_text('{}')
     shim=Path('/usr/bin/containerd-shim-runc-v2').resolve(strict=True)
