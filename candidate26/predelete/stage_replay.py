@@ -43,25 +43,21 @@ def replay(root,identity,*,cold=False,deadline=False):
         stages=NINE+(NAME,)
         need(not (root/'delayed-unmount').exists(),'unexpected delay')
     if cold:
-        from receipt_diagnostics import export,canonical
         need(not (root/'delayed-unmount').exists(),'unexpected delay')
         from cell_window import review as review_clock
         review_clock(parse('cold-timing'),parse,released)
         commands=replay_commands(volume,identity)
-        records={s:read(s+'.json') for s in stages}
-        names=[str(p.relative_to(root)) for p in root.rglob('*') if p.is_file()]
-        derived=export(records,stages,volume,identity,read,names,'cgroupfs')
-        need(canonical(derived)==canonical(parse('measurement.json')),'cold measurement')
     else:
         commands=parse('plan')['commands']|parse('online-commands')
+    from receipt_diagnostics import export,canonical
+    records={s:read(s+'.json') for s in stages}
+    names=[str(p.relative_to(root)) for p in root.rglob('*') if p.is_file()]
+    derived=export(records,stages,volume,identity,read,names,'cgroupfs')
+    need(canonical(derived)==canonical(parse('measurement.json')) and derived['decision']=='HOLD'
+         and derived['production_eligible'] is False,'cold measurement' if cold else 'closed measurement')
     if deadline:
-        from receipt_diagnostics import export,canonical
-        records={s:read(s+'.json') for s in stages}
-        names=[str(p.relative_to(root)) for p in root.rglob('*') if p.is_file()]
-        derived=export(records,stages,volume,identity,read,names,'cgroupfs')
         last=derived['stages'][-1]
-        need(canonical(derived)==canonical(parse('measurement.json')) and derived['decision']=='HOLD'
-             and last['measurement_validity']=='review' and last['installation_endpoint'] is last['import_endpoint'] is None
+        need(last['measurement_validity']=='review' and last['installation_endpoint'] is last['import_endpoint'] is None
              and {'timeout','host_kill_acknowledged','termination_without_oom_proof'}<=set(last['flags']),'deadline classification')
     docs={}
     pins={}
