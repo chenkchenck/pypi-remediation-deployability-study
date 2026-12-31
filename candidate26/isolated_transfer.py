@@ -155,7 +155,23 @@ def install_private(src):
     proxy.write_text(code)
 
 
-def serve_cell(requests,replies,control,expected_sha256):
+# A worker starts before either client is released. The only waiting
+# allowance is the observed cold cell's shared setup/control reserve.
+# This is not a transport timeout and grants no new route or request.
+STAGE_SECONDS=180
+CONTROL_SECONDS=240
+PAIR_SECONDS=CONTROL_SECONDS+2*STAGE_SECONDS
+
+
+def wait_marker(path,deadline,interval,reason):
+    while True:
+        ready=os.path.lexists(path)
+        if time.monotonic()>=deadline:raise TimeoutError(reason)
+        if ready:return
+        time.sleep(interval)
+
+
+def serve_cell(requests,replies,control,expected_sha256,*,pair_start=None):
     """One synthetic upstream worker. Host supplies a read-only control directory and pin."""
     from cold_control import restricted_transport
     from cold_sidecar import manifest
@@ -167,12 +183,13 @@ def serve_cell(requests,replies,control,expected_sha256):
     # A restart after any interruption requires a new cell, even before the first fetch.
     once(replies,'worker',expected_sha256.encode())
     for step in range(3):
-        deadline=time.monotonic()+180
-        while not os.path.lexists(requests/str(step)):
-            if time.monotonic()>=deadline:raise TimeoutError('missing transfer step')
-            time.sleep(.01)
+        phase=transfer_phase(doc['bindings'][0]['python_version'],step)
+        deadline=(time.monotonic()+STAGE_SECONDS if pair_start is None else
+                  pair_start+CONTROL_SECONDS+(phase+1)*STAGE_SECONDS)
+        wait_marker(requests/str(step),deadline,.01,'missing transfer step')
         require(read(control,'control.json',4096)==raw,'control changed')
         serve_one(requests,replies,control/'context',doc,step,restricted_transport)
+        if time.monotonic()>=deadline:raise TimeoutError('late transfer receipt')
     require(read(control,'control.json',4096)==raw,'control changed')
     once(replies,'complete',canonical(dict(manifest=expected_sha256,
          receipts=[digest(read(replies,str(i)+'.done',4096)) for i in range(3)])))
@@ -208,12 +225,10 @@ def check_complete(requests,replies,doc,objects):
     return digest(final)
 
 
-def wait_shutdown(control,pin):
+def wait_shutdown(control,pin,*,pair_start=None):
     """A supervised proxy stays available until both client cgroups have closed."""
-    deadline=time.monotonic()+400
-    while not os.path.lexists(control/'shutdown'):
-        if time.monotonic()>=deadline:raise TimeoutError('proxy shutdown')
-        time.sleep(.05)
+    deadline=time.monotonic()+400 if pair_start is None else pair_start+PAIR_SECONDS
+    wait_marker(control/'shutdown',deadline,.05,'proxy shutdown')
     require(not os.path.lexists(control/'context') and digest(read(control,'control.json',4096))==pin
             and read(control,'shutdown',4096)==canonical(dict(manifest=pin,action='stop')),
             'proxy shutdown binding')
@@ -221,8 +236,9 @@ def wait_shutdown(control,pin):
 
 def supervised_upstream(requests,replies,control,pin):
     require(not os.path.lexists(control/'shutdown'),'stale shutdown')
-    serve_cell(requests,replies,control,pin)
-    wait_shutdown(control,pin)
+    start=time.monotonic()
+    serve_cell(requests,replies,control,pin,pair_start=start)
+    wait_shutdown(control,pin,pair_start=start)
 
 
 def supervised_private(control,pin):
@@ -231,12 +247,13 @@ def supervised_private(control,pin):
     from stage2_framework.layer_b_proxy import start_layer_b_proxy
     require(control==Path('/transfer/control') and digest(read(control,'control.json',4096))==pin
             and not os.path.lexists(control/'shutdown'),'private control')
+    start=time.monotonic()
     server,thread,port=start_layer_b_proxy(Path('/cache'),Path('/audit/log'),
         host='172.30.0.2',port=18080,context_file=control/'context')
     try:
         require(port==18080 and thread.is_alive(),'private startup')
         print('ready',flush=True)
-        wait_shutdown(control,pin)
+        wait_shutdown(control,pin,pair_start=start)
         require(thread.is_alive(),'proxy stopped early')
     finally:
         if thread.is_alive():server.shutdown()

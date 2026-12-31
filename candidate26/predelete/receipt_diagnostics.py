@@ -124,6 +124,8 @@ def export(records,cases,volume,identity,read,names,driver):
             ('cold_cell','cold_schedule_sha256','private_network','cold_seal')):
         from private_network_review import review
         from request_window import unique
+        from cold_source import review_sources
+        closure['private_sources']=review_sources(volume)
         closure['cold_network']=review(volume,{k:json.loads(v,object_pairs_hook=unique)
                                                for k,v in records.items()},identity['image'])
         need(volume['network_review']==closure['cold_network'],'network review drift')

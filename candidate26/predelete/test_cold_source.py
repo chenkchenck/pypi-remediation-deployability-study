@@ -53,3 +53,14 @@ assert cold_sidecar.private_client is isolated_transfer.client
         (self.src/'__pycache__').mkdir()
         self.src.chmod(0o555)
         with self.assertRaisesRegex(ValueError,'source member'):cs.verify_tree(self.src,cs.PIN)
+
+    def test_archived_pin(self):
+        inventory=cs.manifest(self.blobs)
+        bound=dict(private_sources=inventory)
+        self.assertEqual(cs.review_sources(bound),dict(pin=cs.PIN,stage_seconds=180,pair_seconds=600))
+        for replacement in ({},dict(inventory,extra=[0,'0'*64]),
+                            dict(inventory,**{'isolated_transfer.py':[10,'0'*64]})):
+            with self.assertRaisesRegex(ValueError,'archived source pin'):
+                cs.review_sources(dict(private_sources=replacement))
+        with patch('isolated_transfer.PAIR_SECONDS',400),self.assertRaisesRegex(ValueError,'pair timing policy'):
+            cs.review_sources(bound)

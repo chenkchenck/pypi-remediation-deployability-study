@@ -6,8 +6,8 @@ from index_evidence import digest
 from transfer_mounts import provision
 from transfer_host import Windows
 
-# Engineering pin only. Also checked against the prior frozen 3.12 bridge capture.
-PIN='1fe38fa4720efa854be82456ecd2c11b3b8ce29bbdf3c976d0b229f8104702c6'
+# Synthetic pair-clock overlay. Historical bridge captures keep their original pin.
+PIN='4d6a33b1b982cd23b69dcd2eb189d3457e57198e7733c00173bf7fbcd1d0e864'
 FILES=tuple(sorted([k+'.py' for k in (
     'isolated_transfer','cold_review','cold_target','cold_sidecar','cold_control','onefile',
     'request_window','cache_admission','index_evidence','stage2_framework/__init__',
@@ -74,11 +74,23 @@ def verify_tree(src,pin):
     return inventory
 
 
+def review_sources(volume):
+    from isolated_transfer import PAIR_SECONDS,STAGE_SECONDS,CONTROL_SECONDS
+    from cell_window import SETUP_AND_CONTROL,STAGE
+    require(STAGE_SECONDS==STAGE and CONTROL_SECONDS==SETUP_AND_CONTROL and
+            PAIR_SECONDS==2*STAGE+SETUP_AND_CONTROL,'pair timing policy')
+    inventory=volume.get('private_sources')
+    require(type(inventory) is dict and set(inventory)==set(FILES) and
+            digest(canonical(inventory))==PIN,'archived source pin')
+    return dict(pin=PIN,stage_seconds=STAGE,pair_seconds=PAIR_SECONDS)
+
+
 def prepare(root,schedule,blobs):
     require(os.geteuid()==0 and schedule.cursor==4 and schedule.volume['prefix_attempt']==
             dict(status='retired',schedule=schedule.pin),'source admission')
     src=root/'src'
     schedule.volume['private_sources']=materialize(src,blobs,PIN)
+    review_sources(schedule.volume)
     cache=root/'proxy'
     cache.mkdir(mode=0o755)
     cache.chmod(0o755)
