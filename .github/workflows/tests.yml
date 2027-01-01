@@ -10,7 +10,7 @@ permissions:
 jobs:
   parser-tests:
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 2
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -76,11 +76,15 @@ jobs:
         timeout-minutes: 7
         run: python -ISB candidate26/predelete/hosted_egress.py
   trial:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/stage2-terminal-evidence-rc6' && github.event.before == '141d3c65a36e2b1982ff5be5f0544b8bf7a660d0' && github.run_attempt == 1
+    if: github.event_name == 'push' && github.ref == 'refs/heads/stage2-terminal-evidence-rc6' && github.event.before == '73816466de4436fc669d754e420dcb46d3f702d7' && github.run_attempt == 1
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 2
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12', '3.13']
     env:
-      FIXTURE_PYTHON: '3.11'
+      FIXTURE_PYTHON: ${{ matrix.python }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -92,7 +96,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: synthetic-dual-311
+          name: synthetic-dual-${{ matrix.python }}
           path: ${{ runner.temp }}/dual
           retention-days: 7
           if-no-files-found: error
