@@ -52,6 +52,24 @@ for d in sys.argv[1:]:
 """,root,disk)
     (out/'cleanup').write_text('cleaned\n')
 
+def teardown(root,disk,out,image,net,snapshot):
+    # On this disposable host keep the restrictive table until cleanup is proven.
+    # An aborted controller must never relax egress for a surviving private daemon.
+    try:
+        cleanup(root,disk,out,image)
+        require((out/'cleanup').read_bytes()==b'cleaned\n','missing cleanup proof')
+    except BaseException:
+        print('QUARANTINE: cleanup unconfirmed, retain restrictive policy until runner disposal',
+              file=sys.stderr,flush=True)
+        raise
+    require(not docker('ps','-aq') and bridge([])['Id']==net and observe()==snapshot,'quarantine')
+    table,=[o['table'] for o in snapshot['table']['nftables'] if 'table' in o]
+    require(table['name']==TABLE and table['family']=='inet' and type(table['handle']) is int,'owned table')
+    nft('delete','table','inet','handle',str(table['handle']))
+    require(not any(x.get('table',{}).get('name')==TABLE for x in
+                json.loads(nft('-j','list','tables'))['nftables']),'table remains')
+    save(out,'policy-removed',table)
+
 def main():
     e=os.environ
     require(e['S2_DISPOSABLE_HOST']=='github-hosted' and e['GITHUB_RUN_ATTEMPT']=='1' and
@@ -88,16 +106,7 @@ def main():
         validate(snapshot,addresses,host)
         run(out,root,disk,image,version)
     finally:
-        try:
-            cleanup(root,disk,out,image)
-        finally:
-            require(not docker('ps','-aq') and bridge([])['Id']==net and observe()==snapshot,'quarantine')
-            table,=[o['table'] for o in snapshot['table']['nftables'] if 'table' in o]
-            require(table['name']==TABLE and table['family']=='inet' and type(table['handle']) is int,'owned table')
-            nft('delete','table','inet','handle',str(table['handle']))
-            require(not any(x.get('table',{}).get('name')==TABLE for x in
-                        json.loads(nft('-j','list','tables'))['nftables']),'table remains')
-            save(out,'policy-removed',table)
+        teardown(root,disk,out,image,net,snapshot)
     save(out,'late_review.json',replay(out,identity,cold=True))
 
 if __name__=='__main__':
