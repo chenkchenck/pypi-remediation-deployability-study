@@ -6,7 +6,7 @@ from cold_host import preflight
 from cold_seal import daemon
 from cold_cell import run
 from cold_link import PrivateLink,PROGRAM,digest
-from transfer_mounts import binds,check
+from transfer_mounts import binds
 import trial,closed
 import cold_source,cold_upstream
 
@@ -55,13 +55,18 @@ def create_private(cmd,engine,owners,root,src,windows,schedule,nid,env):
             *['--volume='+m for m in mounts],h['image'],'/usr/local/bin/python',*args)
     link=PrivateLink(cmd,root,src,schedule,windows,cid,nid,env)
     info=link.inspect('inspect',cid)
-    check(root,'private',info)
+    state=info['State']
+    require(state['Running'] is state['Paused'] is state['Restarting'] is False
+            and state['Dead'] is state['OOMKilled'] is False and state['Error']==''
+            and type(state['Pid']) is int and state['Pid']==0 and info['RestartCount']==0,
+            'private initial state')
+    link.confinement(info)
     cfg,host=info['Config'],info['HostConfig']
     require(info['Id']==cid and info['Image']==cfg['Image']==h['image']
             and info['Path']=='/usr/local/bin/python' and info['Args']==args and info['State']['Status']=='created'
             and sorted(cfg['Env'])==env and cfg['User']=='65534:65534' and host['NetworkMode']==name
             and sorted(host['Binds'])==sorted(mounts) and len(info['Mounts'])==len(mounts)
-            and not host['Privileged'] and host['ReadonlyRootfs'] and host['CapDrop']==['ALL']
+            and host['Privileged'] is False and host['ReadonlyRootfs'] is True and host['CapDrop']==['ALL']
             and not host['CapAdd'] and 'no-new-privileges' in host['SecurityOpt']
             and not host['PortBindings'] and not host['ExtraHosts'] and host['Dns']==['127.0.0.1']
             and host['Memory']==host['MemorySwap']==268435456 and host['PidsLimit']==32

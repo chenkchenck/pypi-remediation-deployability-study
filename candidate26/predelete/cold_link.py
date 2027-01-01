@@ -27,6 +27,24 @@ class PrivateLink:
         obj,=json.loads(self.cmd(*args),object_pairs_hook=unique)
         return obj
 
+    def confinement(self,peer):
+        # Inspect actual bind mappings before first execution and again while live.
+        h=peer['HostConfig']
+        need(h['Memory']==h['MemorySwap']==268435456 and h['PidsLimit']==32
+             and h['NanoCpus']==1000000000 and not h['PidMode']
+             and h['SecurityOpt']==['no-new-privileges'] and h['PublishAllPorts'] is False
+             and h['RestartPolicy']['Name']=='no' and all(not h.get(k) for k in
+             ('Links','Ports','Mounts','DnsSearch','DnsOptions','GroupAdd','Devices','DeviceRequests','DeviceCgroupRules','Tmpfs','VolumesFrom')),
+             'private proxy limits')
+        check(self.root,'private',peer)
+        need(all(type(m['RW']) is bool for m in peer['Mounts']),'private mount mode')
+        mounts={m['Destination']:(m['Source'],m['RW']) for m in peer['Mounts']
+                if not m['Destination'].startswith('/transfer/')}
+        need(mounts=={'/src':(str(self.src),False),'/cache':(str(self.root/'proxy'),False),
+                      '/cache/files':(str(self.root/'proxy/files'),True),
+                      '/cache/simple':(str(self.root/'proxy/simple'),True),
+                      '/audit':(str(self.root/'audit'),True)} and len(peer['Mounts'])==8,'private mounts')
+
     def observe(self,row,target=None):
         name,nid=self.name,self.nid
         net=self.inspect('network','inspect',nid)
@@ -47,19 +65,7 @@ class PrivateLink:
              and peer['Path']=='/usr/local/bin/python' and peer['Args']==[
                  '-I','-S','-B','-c',PROGRAM,digest(self.windows.raw)]
              and sorted(peer['Config']['Env'])==self.env,'private proxy')
-        h=peer['HostConfig']
-        need(h['Memory']==h['MemorySwap']==268435456 and h['PidsLimit']==32
-             and h['NanoCpus']==1000000000 and not h['PidMode']
-             and h['RestartPolicy']['Name']=='no' and all(not h.get(k) for k in
-             ('GroupAdd','Devices','DeviceRequests','DeviceCgroupRules','Tmpfs','VolumesFrom')),
-             'private proxy limits')
-        check(self.root,'private',peer)
-        mounts={m['Destination']:(m['Source'],m['RW']) for m in peer['Mounts']
-                if not m['Destination'].startswith('/transfer/')}
-        need(mounts=={'/src':(str(self.src),False),'/cache':(str(self.root/'proxy'),False),
-                      '/cache/files':(str(self.root/'proxy/files'),True),
-                      '/cache/simple':(str(self.root/'proxy/simple'),True),
-                      '/audit':(str(self.root/'audit'),True)} and len(peer['Mounts'])==8,'private mounts')
+        self.confinement(peer)
         # Client receipt remains bound to joined_cell. The transport uses its own manifest schema.
         transport=dict(self.schedule.doc['bindings'][self.schedule.cursor-5],synthetic=True,
                        production_eligible=False,admission_probe=True,attempt='1',cold_manifest=self.schedule.doc)

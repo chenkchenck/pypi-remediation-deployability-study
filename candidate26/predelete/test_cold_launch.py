@@ -59,7 +59,7 @@ class Launch(unittest.TestCase):
             self.addCleanup(fixture.doCleanups)
             e=Engine('a')
             e.peer=fixture.peer
-            e.peer['State']['Status']='created'
+            e.peer['State'].update(Status='created',Running=False,Pid=0,Error='',Dead=False,OOMKilled=False)
             if corrupt:e.peer['Config']['Env'].append('http_proxy=foreign')
             p=Peers({})
             l=fixture.link
@@ -70,6 +70,35 @@ class Launch(unittest.TestCase):
             self.assertEqual(p.log[0]['id'],fixture.pid)
             self.assertEqual(any(x[0]=='start' for x in e.ops),not corrupt)
             self.assertIn(PROGRAM,next(x for x in e.ops if x[0]=='create'))
+
+    def test_prestart(self):
+        for case,why in [('running','private initial state'),('pid','private initial state'),
+                         ('/cache','private mounts'),('/src','private mounts'),('/audit','private mounts'),
+                         ('alias','private mounts'),('mode','private mount mode'),
+                         *[(k,'private proxy limits') for k in
+                           ('PidMode','RestartPolicy','Tmpfs','SecurityOpt','PublishAllPorts','Devices')]]:
+            with self.subTest(case=case):
+                f=test_cold_link.Link()
+                f.setUp()
+                self.addCleanup(f.doCleanups)
+                e=Engine('a')
+                e.peer=f.peer
+                e.peer['State'].update(Status='created',Running=case=='running',Pid=8 if case=='pid' else 0,
+                                       Error='',Dead=False,OOMKilled=False)
+                for m in e.peer['Mounts']:
+                    if m['Destination']==case:m['RW']=not m['RW']
+                    if m['Destination']=='/audit':
+                        if case=='alias':m['Source']=str(f.link.src)
+                        if case=='mode':m['RW']=1
+                bad=dict(PidMode='host',RestartPolicy=dict(Name='always'),Tmpfs={'/tmp':'rw'},
+                         SecurityOpt=['no-new-privileges','label=disable'],PublishAllPorts=True,Devices=['extra'])
+                if case in bad:e.peer['HostConfig'][case]=bad[case]
+                peers=Peers({})
+                l=f.link
+                with self.assertRaisesRegex(ValueError,why):
+                    create_private(e,e.id,peers,l.root,l.src,l.windows,l.schedule,l.nid,l.env)
+                self.assertEqual(peers.log,[dict(id=f.pid,daemon=e.id,status='owned')])
+                self.assertFalse(any(op[0] in ('start','exec') for op in e.ops))
 
     def test_cell_network_failure_evidence(self):
         from cold_launch import network_window
