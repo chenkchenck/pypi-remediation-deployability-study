@@ -101,3 +101,4 @@ transfer_host.py
 transfer_mounts.py
 type_dump.c
 volume_guard.py
+predelete/dual_trial.py

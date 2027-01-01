@@ -10,7 +10,7 @@ permissions:
 jobs:
   parser-tests:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -75,3 +75,24 @@ jobs:
           S2_DISPOSABLE_HOST: ${{ runner.environment }}
         timeout-minutes: 7
         run: python -ISB candidate26/predelete/hosted_egress.py
+  trial:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/stage2-terminal-evidence-rc6' && github.event.before == '141d3c65a36e2b1982ff5be5f0544b8bf7a660d0' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      FIXTURE_PYTHON: '3.11'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Isolated dual-engine synthetic handoff and terminal capture
+        env:
+          S2_DISPOSABLE_HOST: ${{ runner.environment }}
+        run: /usr/bin/python3 -ISB candidate26/predelete/hosted_dual.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: synthetic-dual-311
+          path: ${{ runner.temp }}/dual
+          retention-days: 7
+          if-no-files-found: error

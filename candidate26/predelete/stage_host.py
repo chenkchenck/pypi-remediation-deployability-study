@@ -15,7 +15,7 @@ def stage(dest):
         path=Path(k)
         if path.parent not in (Path('.'),Path('predelete')) or path.name.startswith('.'):
             raise ValueError('host inventory')
-        files['candidate26/'+k]=path.name if path.parent.name=='predelete' else 'host/candidate26/'+k
+        files['candidate26/'+k]=path.name if path.parent.name=='predelete' or k=='scope_binding.py' else 'host/candidate26/'+k
     if len(files)!=len(modules)+len(PINS)+3 or len(set(files.values()))!=len(files):raise ValueError('duplicate')
     pins={}
     for key,name in files.items():
