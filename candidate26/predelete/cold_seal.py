@@ -21,7 +21,8 @@ def observe(cmd,cid,image):
     state=info['State']
     need(info['Id']==cid and info['Image']==image and info['RestartCount']==0
          and state['Running'] is True and not state['Paused'] and not state['Restarting']
-         and state['Pid']>0 and state['StartedAt'] and daemon(cmd)==engine,'proxy identity')
+         and state['Status']=='running' and state.get('Dead') is state.get('OOMKilled') is False
+         and state.get('Error')=='' and type(state['Pid']) is int and state['Pid']>1 and state['StartedAt'] and daemon(cmd)==engine,'proxy identity')
     return dict(daemon=engine,id=cid,image=image,pid=state['Pid'],started=state['StartedAt'],
                 at=time.monotonic_ns())
 

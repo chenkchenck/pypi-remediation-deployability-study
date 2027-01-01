@@ -181,7 +181,7 @@ class Schedule:
         before removal. No unverified client bytes may enter the offline cache.
         """
         from contextlib import ExitStack
-        from proxy_lifetime import monitor,release,removed,validate
+        from proxy_lifetime import monitor,release,removed,validate,bind_upstream
         volume,image=self.volume,self.head['image']
         self.verify(volume,image)
         require(volume.get('prefix_attempt')==dict(schedule=self.pin,status='retired'),'prefix not retired')
@@ -194,6 +194,7 @@ class Schedule:
                    for cmd,cid in zip(commands,ids,strict=True)]
             require(len({p['daemon'] for p in peers})==2 and len({p['pid'] for p in peers})==2,
                     'distinct proxy processes')
+            bind_upstream(volume,peers[1])
             for i,identity in enumerate(self.doc['bindings']):
                 with windows.phase(self.doc,identity):
                     execute(identity['stage'],self.argv[identity['stage']][1:])

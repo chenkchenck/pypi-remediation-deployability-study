@@ -33,7 +33,8 @@ def review(volume,rows,image):
     for cid,engine,owner,peer in zip(ids,engines,volume['owned_peers'],volume['cold_seal']['peers'],strict=True):
         need(owner==dict(id=cid,daemon=engine,status='removed') and
              peer['id']==cid and peer['daemon']==engine and peer['image']==image,'peer closure')
-    from proxy_lifetime import validate_interval
+    from proxy_lifetime import validate_interval,bind_upstream
+    bind_upstream(volume,volume['cold_seal']['peers'][1])
     left,right=(rows[k] for k in ONLINE)
     boot=left['parent']['boot']
     need(boot and boot==right['parent']['boot'] and

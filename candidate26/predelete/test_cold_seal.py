@@ -20,7 +20,7 @@ class Shutdown(unittest.TestCase):
             if args==('ps','-aq','--no-trunc'):return self.live[i]
             if args==('inspect',self.ids[i]):
                 return json.dumps([dict(Id=self.ids[i],Image=self.image,RestartCount=0,
-                    State=dict(Running=True,Paused=False,Restarting=False,Pid=50+i,StartedAt='start'))])
+                    State=dict(Status="running",Dead=False,OOMKilled=False,Error="",Running=True,Paused=False,Restarting=False,Pid=50+i,StartedAt='start'))])
             raise AssertionError(args)
         return cmd
 

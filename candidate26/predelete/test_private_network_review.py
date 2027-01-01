@@ -20,7 +20,7 @@ class Review(unittest.TestCase):
         for i,p in enumerate(peers):
             p.update(at=1,confirmed=2,last_live=5,exit_seen=6,checked=7,absent=8,birth=1,pid=42+i,
                      ppid=41,boot='fixture',poll_events=1,state=dict(StartedAt='t',Status='exited',
-                     Pid=0,Running=False,Error='',OOMKilled=False,ExitCode=0,FinishedAt='y'))
+                     Pid=0,Running=False,Dead=False,Error='',OOMKilled=False,ExitCode=0,FinishedAt='y'))
         n=f.net
         n.update(Labels=dict(stage2=cell),Containers={})
         b=dict(net='net:[2]',host='net:[1]',daemon='net:[2]',routes=[],routes6=[],links=['lo'])
@@ -30,6 +30,7 @@ class Review(unittest.TestCase):
             cold_cell=dict(status='synthetic-retired',production_eligible=False,terminal='INCONCLUSIVE',schedule=pair['schedule']),
             cold_schedule_sha256=pair['schedule'],daemon_facts=[dict(engine=e) for e in engines],
             owned_peers=[dict(id=p['id'],daemon=p['daemon'],status='removed') for p in peers],
+            upstream=dict(live=dict(id=pair['ids'][1],engine=engines[1],image=f.image,pid=43,started='t')),
             seal_attempt=9,cold_seal=dict(peers=peers))))
         self.rows=dict.fromkeys(ORDER)
         for i,k in enumerate(ONLINE):
@@ -46,6 +47,9 @@ class Review(unittest.TestCase):
         t=self.v['private_network']
         d=self.rows[ONLINE[1]]['proxy_during']
         for obj,k,val,reason in [
+            (self.v['upstream']['live'],'started','other','upstream process'),
+            (self.v['upstream']['live'],'pid',42,'upstream process'),
+            (self.v['upstream']['live'],'engine',self.v['daemon_facts'][0]['engine'],'upstream process'),
             (t,'removed',False,'network closure'),(t['final'],'net','net:[9]','namespace continuity'),
             (t['admission'],'Internal',False,'network admission'),
             (self.v['owned_peers'][1],'status','unconfirmed','peer closure'),

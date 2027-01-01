@@ -9,17 +9,21 @@ class Lifecycle(unittest.TestCase):
     def setUp(self):
         self.record=dict(at=1,confirmed=2,last_live=5,exit_seen=6,checked=7,absent=8,birth=1,pid=42,ppid=41,
             boot=Path('/proc/sys/kernel/random/boot_id').read_text().strip(),started='x',poll_events=select.POLLIN,
-            state=dict(StartedAt='x',Status='exited',Pid=0,Running=False,Error='',OOMKilled=False,
+            state=dict(StartedAt='x',Status='exited',Pid=0,Running=False,Dead=False,Error='',OOMKilled=False,
                        ExitCode=0,FinishedAt='y'))
 
     def test_missing_or_late(self):
         validate(self.record,3,4)
+        validate(dict(self.record,poll_events=select.POLLIN|select.POLLHUP),3,4)
+        for mask in (True,select.POLLIN|select.POLLERR,select.POLLIN|select.POLLNVAL):
+            with self.subTest(mask=mask),self.assertRaisesRegex(ValueError,'lifecycle'):
+                validate(dict(self.record,poll_events=mask),3,4)
         for name,value in [('confirmed',3),('last_live',4),('exit_seen',5),('absent',7),('poll_events',0),('boot','other')]:
             with self.subTest(name=name),self.assertRaisesRegex(ValueError,'lifecycle'):
                 validate(dict(self.record,**{name:value}),3,4)
 
     def test_status(self):
-        for name,value in [('StartedAt','changed'),('Running',True),('OOMKilled',True),('ExitCode',137),('Pid',1)]:
+        for name,value in [('StartedAt','changed'),('Running',True),('OOMKilled',True),('ExitCode',137),('Pid',1),('ExitCode',False),('Pid',False),('Error',None),('Dead',True)]:
             with self.subTest(name=name),self.assertRaisesRegex(ValueError,'runtime'):
                 validate(dict(self.record,state=dict(self.record['state'],**{name:value})),3,4)
 
@@ -58,7 +62,7 @@ class HostRelease(unittest.TestCase):
                 live=child.poll() is None
                 state=dict(Running=live,Paused=False,Restarting=False,Pid=child.pid if live else 0,
                            StartedAt='start',FinishedAt='' if live else 'end',Status='running' if live else 'exited',
-                           Error='',ExitCode=child.returncode,OOMKilled=False)
+                           Dead=False,Error='',ExitCode=child.returncode,OOMKilled=False)
                 return json.dumps([dict(Id=cid,Image='fixture',RestartCount=0,State=state)])
             return cmd
         with tempfile.TemporaryDirectory() as tmp, ExitStack() as cleanup:

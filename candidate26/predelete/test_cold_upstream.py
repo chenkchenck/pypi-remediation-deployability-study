@@ -38,7 +38,7 @@ class Worker(Engine):
         obj=dict(Id=self.cid,Image='image',Config=dict(Image='image',Env=[],User='65534:65534'),
             Path=self.argv[-5],Args=self.argv[-4:],RestartCount=0,
             State=dict(Status='running' if live else 'created',Running=live,Paused=False,Restarting=False,
-                       Error='',StartedAt='t'),
+                       Error='',StartedAt='t',Pid=43 if live else 0,OOMKilled=False,Dead=False),
             HostConfig=dict(Dns=[a[6:] for a in self.argv if a.startswith('--dns=')],
                 ExtraHosts=[a[11:] for a in self.argv if a.startswith('--add-host=')],NetworkMode='bridge',ReadonlyRootfs=True,Privileged=False,CapDrop=['ALL'],
                 SecurityOpt=['no-new-privileges'],Memory=268435456,MemorySwap=268435456,PidsLimit=32,
@@ -123,3 +123,17 @@ class Upstream(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'upstream coverage'):check_peers(addr,obs[:-1])
         obs[-1][2].update(selected='151.101.2.63',addresses=['151.101.2.63'])
         with self.assertRaisesRegex(ValueError,'upstream peer drift'):check_peers(addr,obs)
+
+    def test_broken_launch(self):
+        for field,value in [('Pid',0),('Pid',True),('OOMKilled',True),('Dead',True)]:
+            with self.subTest(field=field):
+                case=Upstream()
+                self.addCleanup(case.doCleanups)
+                case.setUp()
+                w=case.worker
+                def edit(d):
+                    if w.started:d['State'][field]=value
+                w.change=edit
+                with self.assertRaisesRegex(ValueError,'upstream runtime'):
+                    case.launch()
+                self.assertNotIn('live',case.schedule.volume['upstream'])

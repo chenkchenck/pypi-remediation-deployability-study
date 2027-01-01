@@ -28,9 +28,9 @@ jobs:
       - run: python -ISB candidate26/predelete/stage_host.py
       - name: Reject interrupted stages and truncated cold observation windows
         working-directory: candidate26/predelete
-        run: python -B -m unittest -v test_aborted test_deadline test_cell_window test_host_reader test_cold_policy test_cold_upstream
+        run: python -B -m unittest -v test_aborted test_deadline test_cell_window test_host_reader test_cold_policy test_cold_upstream test_cold_schedule test_private_network_review
       - name: Check supervised transfer deadlines and source binding
         working-directory: candidate26
         run: |
           python -B -m unittest -v test_transfer_clock test_isolated_transfer test_transfer_host test_selected_transfer
-          (cd predelete && python -B -m unittest -v test_cold_source test_proxy_lifetime)
+          (cd predelete && python -B -m unittest -v test_cold_source test_proxy_lifetime test_cold_seal)

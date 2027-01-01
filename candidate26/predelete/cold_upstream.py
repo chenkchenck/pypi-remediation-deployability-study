@@ -20,6 +20,10 @@ def inspect(cmd,engine,cid,root,src,image,env,pin,hosts,live):
     require(r['Id']==cid and r['Image']==c['Image']==image and r['RestartCount']==0
             and s['Running'] is live and s['Status']==('running' if live else 'created')
             and not s['Paused'] and not s['Restarting'] and not s['Error'],'upstream identity')
+    require(type(s['Pid']) is int and (s['Pid']>1 if live else s['Pid']==0)
+            and s['Dead'] is s['OOMKilled'] is False
+            and (not live or (type(s['StartedAt']) is str and s['StartedAt'])),
+            'upstream runtime')
     require(r['Path']=='/usr/local/bin/python' and r['Args']==['-ISB','-c',PROGRAM,pin]
             and c['User']=='65534:65534' and sorted(c['Env'])==env,'upstream command')
     require(h['Dns']==['127.0.0.1'] and h['ExtraHosts']==hosts,'pinned resolver')
@@ -45,7 +49,7 @@ def inspect(cmd,engine,cid,root,src,image,env,pin,hosts,live):
                 and n['Containers'][cid]['IPv4Address']==addr['IPAddress']+'/'+str(addr['IPPrefixLen']),
                 'upstream endpoint')
     require(daemon(cmd)==engine,'upstream daemon changed')
-    return dict(id=cid,engine=engine,image=image,networks=networks,dns=h['Dns'],hosts=h['ExtraHosts'],started=s['StartedAt'],
+    return dict(id=cid,engine=engine,image=image,networks=networks,dns=h['Dns'],hosts=h['ExtraHosts'],started=s['StartedAt'],pid=s['Pid'],
                 mounts=r['Mounts'],command_sha256=digest(canonical(r['Args'])),environment_keys=[
                 e.partition('=')[0] for e in env])
 

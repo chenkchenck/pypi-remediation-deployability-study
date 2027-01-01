@@ -91,7 +91,7 @@ class Scheduled(unittest.TestCase):
     def test_pair_routing(self):
         from contextlib import nullcontext
         from unittest.mock import Mock
-        for failure in ('same','retirement','exit','premature','residual','seal',None):
+        for failure in ('same','pid','restart','retirement','exit','premature','residual','seal',None):
             with self.subTest(failure=failure):
                 volume,image=setup('3.13')
                 s=Schedule(volume,image)
@@ -104,10 +104,12 @@ class Scheduled(unittest.TestCase):
                 windows=Mock(index=0)
                 windows.phase.side_effect=lambda doc,identity:nullcontext()
                 ids=['a'*64,'b'*64]
+                volume['upstream']={'live':dict(id=ids[1],engine=1,image=image,
+                     started='new' if failure=='restart' else 't',pid=22 if failure=='pid' else 21)}
                 commands=[Mock(),Mock()]
                 def watch(cmd,cid,image):
                     i=ids.index(cid)
-                    return nullcontext(dict(id=cid,daemon=0 if failure=='same' else i,pid=20+i))
+                    return nullcontext(dict(id=cid,daemon=0 if failure=='same' else i,pid=20+i,started='t',image=image))
                 collect=Mock(return_value=(dict(proxy_id=ids[0],proxy_removed=failure=='premature'),[]))
                 remove=Mock()
                 with patch('proxy_lifetime.monitor',watch),patch('proxy_lifetime.release') as release, \
@@ -120,8 +122,11 @@ class Scheduled(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError,'prefix not retired'):start()
                     volume['prefix_attempt']=dict(schedule=s.pin,status='retired')
                     if failure:
-                        reason={'same':'distinct proxy','retirement':'unretired'}.get(failure,failure)
+                        reason={'pid':'upstream process','restart':'upstream process','same':'distinct proxy','retirement':'unretired'}.get(failure,failure)
                         with self.assertRaisesRegex(ValueError,reason):start()
+                        if failure in ('pid','restart'):
+                            windows.phase.assert_not_called()
+                            collect.assert_not_called()
                         self.assertEqual(volume['pair_attempt']['status'],'incomplete')
                         with self.assertRaisesRegex(ValueError,'pair order'):start()
                         if failure!='seal':seal.assert_not_called()
