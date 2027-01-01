@@ -56,6 +56,18 @@ def validate(report,addresses,host):
     require(canonical(rules)==canonical(dict(input=[deny],forward=allowed+[deny])),'egress boundary')
 
 
+def endpoint(live,cid,network):
+    """Bind Docker's container view to the independent bridge inspection."""
+    addr=live['networks']['bridge']
+    require(live['id']==cid and set(live['networks'])=={'bridge'} and addr['NetworkID']==network
+            and type(addr['EndpointID']) is str and addr['EndpointID']
+            and type(addr['IPAddress']) is str and addr['IPAddress']
+            and addr['GlobalIPv6Address']=='' and type(addr['IPPrefixLen']) is int
+            and 0<addr['IPPrefixLen']<=32,'bridge endpoint drift')
+    return dict(EndpointID=addr['EndpointID'],
+                IPv4Address=addr['IPAddress']+'/'+str(addr['IPPrefixLen']),IPv6Address='')
+
+
 def capture(cmd,engine,audit,host,phase,active=None):
     log=audit.setdefault('policy_observations',[])
     sample=dict(phase=phase,engine=engine,active=active,status='incomplete')
@@ -68,6 +80,11 @@ def capture(cmd,engine,audit,host,phase,active=None):
     require(net['Name']=='bridge' and net['Options'][BRIDGE]=='docker0' and net['Driver']=='bridge'
             and net['Scope']=='local' and net['EnableIPv6'] is False and
             set(net['Containers'])==({active} if active else set()),'upstream bridge scope')
+    if active:
+        peer=net['Containers'][active]
+        seen=sample['bridge']['endpoint']={k:peer.get(k) for k in
+                                            ('EndpointID','IPv4Address','IPv6Address')}
+        require(seen==endpoint(audit['live'],active,net['Id']),'bridge endpoint drift')
     report=json.loads(canonical(read(phase)))
     sample['policy']=report
     validate(report,audit['resolved'],host)
@@ -92,10 +109,15 @@ def replay(audit,engine,cid,host):
     require(ref==audit['running']==audit['after'] and ref['network']==audit['live']['networks']['bridge']['NetworkID']
             and ref['engine']==engine,'archived firewall drift')
     validate(ref['policy'],audit['resolved'],host)
+    history=audit['policy_observations']
+    require(len(history)==4,'policy observation history')
+    observed=history[2]['bridge'].get('endpoint')
+    require(observed==endpoint(audit['live'],cid,ref['network']),'bridge endpoint drift')
     expected=[]
     for phase in ('before','prestart','running','after'):
         active=cid if phase=='running' else None
         expected.append(dict(phase=phase,engine=engine,active=active,status='observed',
                              bridge=dict(id=ref['network'],device='docker0',members=[cid] if active else []),
                              policy=ref['policy']))
+        if active:expected[-1]['bridge']['endpoint']=observed
     require(canonical(expected)==canonical(audit['policy_observations']),'policy observation history')

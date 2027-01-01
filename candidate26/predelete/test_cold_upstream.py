@@ -31,7 +31,7 @@ class Worker(Engine):
             return self.cid
         if args[:2]==('network','inspect'):
             return json.dumps([dict(Name='bridge',Options={'com.docker.network.bridge.name':'docker0'},Id='net',Driver='bridge',Scope='local',EnableIPv6=False,
-                Containers={self.cid:dict(EndpointID='e',IPv4Address='172.17.0.2/16')} if self.started else {})])
+                Containers={self.cid:dict(EndpointID='e',IPv4Address='172.17.0.2/16',IPv6Address='')} if self.started else {})])
         if args[0]!='inspect':return super().__call__(*args)
         live=self.started
         mounts=dict(contract(self.root,'upstream'),**{'/src':(self.root/'src',False)})

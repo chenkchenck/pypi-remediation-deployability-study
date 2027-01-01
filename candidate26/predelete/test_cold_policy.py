@@ -80,3 +80,50 @@ class Policy(unittest.TestCase):
         replay(*args)
         del volume['upstream']['policy_observations'][1]
         with self.assertRaisesRegex(ValueError,'policy observation history'):replay(*args)
+
+    def test_reconnected_endpoint(self):
+        import json
+        worker=self.worker
+        seen=[]
+        def changed(*args):
+            raw=worker(*args)
+            if worker.started and args[:2]==('network','inspect'):
+                seen.append(True)
+                if len(seen)==2:
+                    obj=json.loads(raw)
+                    obj[0]['Containers'][worker.cid]['EndpointID']='replacement'
+                    return json.dumps(obj)
+            return raw
+        changed.resolve_public=worker.resolve_public
+        changed.read_policy=worker.read_policy
+        changed.id=worker.id
+        self.case.worker=changed
+        with self.assertRaisesRegex(ValueError,'bridge endpoint drift'):
+            self.case.launch()
+        self.assertEqual(len(seen),2)
+        last=self.case.schedule.volume['upstream']['policy_observations'][-1]
+        self.assertEqual(last['status'],'incomplete')
+        self.assertEqual(last['bridge']['endpoint']['EndpointID'],'replacement')
+
+    def test_archive_endpoint_swap(self):
+        from unittest.mock import patch
+        from cold_policy import replay
+        self.case.launch()
+        volume=self.case.schedule.volume
+        self.worker.started=False
+        finish(self.worker,self.worker.id,volume)
+        audit=volume['upstream']
+        args=(audit,self.worker.id,self.worker.cid,'net:[1]')
+        replay(*args)
+        bridge=audit['live']['networks']['bridge']
+        for field,val in [('EndpointID','other'),('IPAddress','172.17.0.4'),('IPPrefixLen',24),
+                          ('GlobalIPv6Address','2001:db8::2')]:
+            with self.subTest(field=field),patch.dict(bridge,{field:val}):
+                with self.assertRaisesRegex(ValueError,'bridge endpoint drift'):
+                    replay(*args)
+        with patch.dict(audit['live']['networks'],{'extra':{}}):
+            with self.assertRaisesRegex(ValueError,'bridge endpoint drift'):
+                replay(*args)
+        del audit['policy_observations'][2]['bridge']['endpoint']
+        with self.assertRaisesRegex(ValueError,'bridge endpoint drift'):
+            replay(*args)
