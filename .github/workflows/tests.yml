@@ -69,3 +69,9 @@ jobs:
                       scope='read-only-host-facts',launch_authorized=False)
           print('HOST_FACTS '+json.dumps(record,sort_keys=True))
           PY
+      - name: Verify temporary restricted upstream transport on an exclusive hosted engine
+        if: github.event_name == 'push' && github.ref == 'refs/heads/stage2-terminal-evidence-rc6' && github.event.before == '1011626c67d5e90338d79ed9b1c98c6c8f93adc6' && github.run_attempt == 1
+        env:
+          S2_DISPOSABLE_HOST: ${{ runner.environment }}
+        timeout-minutes: 7
+        run: python -ISB candidate26/predelete/hosted_egress.py
