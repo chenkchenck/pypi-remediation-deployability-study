@@ -4,7 +4,7 @@ Caller must independently authenticate the host review and CSV before use.
 Never infer validity from installation or import status.
 """
 import re
-from outcome_guard import PLATFORM, require, encode, sha
+from outcome_guard import STAGES, PLATFORM, require, encode, sha
 
 
 def verify_origin(rows, keys, index, trusted):
@@ -36,6 +36,38 @@ def verify_origin(rows, keys, index, trusted):
 
 
 
+# Same category set as audit25.run.results. Raw-stage and host verification
+# remain mandatory upstream; an export and its digest alone cannot admit a cell.
+CATEGORIES={'package_failure','compatibility_failure','dependency_resolution_failure',
+            'build_failure','external_network_build_dependency','timeout',
+            'artifact_unavailable','import_mapping_unavailable'}
+
+def check_export(row,host):
+    require(row.get('measurement_tool_error')=='false' and
+            row.get('network_denied_count')=='0','measurement integrity')
+    stage=row.get('failure_stage')
+    category=row.get('failure_class')
+    require(stage in ('',*STAGES[:8]) and category in ('',*CATEGORIES)
+            and bool(stage)==bool(category) and 'failure_stage' in host and 'original_category' in host
+            and host['failure_stage'] in ((stage,) if stage else (None,''))
+            and host['original_category'] in ((category,) if category else (None,'')),
+            'failure binding')
+    rationale=row.get('failure_rationale')
+    require(type(rationale) is str and (not stage or rationale.strip()),'failure evidence')
+    stop=STAGES.index(stage) if stage else len(STAGES)
+    require(row.get('overall_status')==('failed' if stage else 'installed_verified')
+            and row.get('end_to_end_verified')==('failed' if stage else 'success')
+            and row['install']==('success' if stop>=7 else 'failed'),'pipeline transition')
+    build='success' if stop>6 else 'failed' if stop==6 else 'not_applicable'
+    smoke='success' if stop>7 else 'failed' if stop==7 else 'not_applicable'
+    if category=='import_mapping_unavailable' or 'not_applicable_pending_import_mapping' in rationale:
+        require(stop==7,'mapping stage')
+        smoke='not_applicable_pending_import_mapping'
+    require(row.get('build')==host.get('build')==build and
+            row.get('import_smoke_test')==host.get('import_smoke_test')==smoke,
+            'build/import disagreement')
+
+
 def validate(cohort, rows, reviews, versions, *, trusted=None):
     import stat_gate
     require(tuple(versions)==('3.11','3.12','3.13'),'versions')
@@ -59,5 +91,6 @@ def validate(cohort, rows, reviews, versions, *, trusted=None):
         require(type(value) is int and value in (0,1) and
                 row['install']==host.get('install')==('success' if value else 'failed'),
                 'endpoint disagreement')
+        check_export(row,host)
     verify_origin(rows,keys,index,trusted)
     stat_gate.validate_endpoints(cohort,rows,versions)

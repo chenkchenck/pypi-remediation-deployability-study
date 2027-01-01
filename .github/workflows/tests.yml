@@ -21,6 +21,7 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s tests -v
       - run: python -B -m unittest discover -s candidate26 -p test_measured_endpoints.py -v
+      - run: python -B -m unittest discover -s candidate26/predelete -p test_hosted_teardown.py -v
       - run: python -B -m unittest discover -s candidate26 -p test_teardown_trial.py -v
       - run: python -B -m unittest discover -s candidate26/predelete -p test_delayed_review.py -v
       - run: python -B -m unittest discover -s candidate26 -p test_teardown_pipe.py -v
@@ -76,13 +77,13 @@ jobs:
         timeout-minutes: 7
         run: python -ISB candidate26/predelete/hosted_egress.py
   trial:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/stage2-terminal-evidence-rc6' && github.event.before == '73816466de4436fc669d754e420dcb46d3f702d7' && github.run_attempt == 1
+    if: github.event_name == 'push' && github.ref == 'refs/heads/stage2-terminal-evidence-rc6' && github.event.before == 'c9be153ddbf89c337807c4da24788cf89baa0bb3' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     strategy:
       fail-fast: false
       matrix:
-        python: ['3.12', '3.13']
+        python: ['3.11', '3.12', '3.13']
     env:
       FIXTURE_PYTHON: ${{ matrix.python }}
     steps:

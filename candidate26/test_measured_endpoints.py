@@ -24,8 +24,11 @@ class Gate(unittest.TestCase):
         cohort=[dict(target_id=str(i),usability_status='usable' if i<383 else 'yanked_release')
                 for i in range(385)]
         rows=[dict(target_id=r['target_id'],python_version=v,platform_profile=PLATFORM,
-                   install='success') for r in cohort for v in versions]
+                   install='success',build='success',import_smoke_test='success',failure_stage='',
+                   failure_class='',failure_rationale='',overall_status='installed_verified',
+                   end_to_end_verified='success',measurement_tool_error='false',network_denied_count='0') for r in cohort for v in versions]
         reviews=[dict(key=[r['target_id'],r['python_version'],PLATFORM],install='success',
+                      build='success',import_smoke_test='success',failure_stage=None,original_category=None,
                       statistical_endpoint=1,measurement_validity='valid',issues=[],
                       production_eligible=True,infrastructure_error=False) for r in rows]
         with patch.object(sys,'path',[str(Path(__file__).resolve().parents[1]/'audit25'),*sys.path]):
@@ -56,3 +59,33 @@ class Gate(unittest.TestCase):
                     validate(cohort,rows,reviews,versions,trusted=pins)
                 with patch.dict(rows[i],source_jsonl_sha256='a'*64),self.assertRaisesRegex(ValueError,'review pair digest'):
                     validate(cohort,rows,reviews,versions,trusted=pins)
+
+            # Re-pin after mutation, including contradictions signed on both sides.
+            for i in (0,-1):
+                for key,val,reason in (
+                    ('measurement_tool_error','true','measurement integrity'),
+                    ('network_denied_count','1','measurement integrity'),
+                    ('build','failed','build/import disagreement'),
+                    ('import_smoke_test','failed','build/import disagreement'),
+                    ('failure_stage','dependency_resolution','failure binding'),
+                    ('failure_class','infrastructure_error','failure binding'),
+                    ('overall_status','failed','pipeline transition')):
+                    with self.subTest(i=i,key=key),patch.dict(rows[i],{key:val}):
+                        new=synthetic_pins(rows,reviews)
+                        with self.assertRaisesRegex(ValueError,reason):
+                            validate(cohort,rows,reviews,versions,trusted=new)
+                with patch.dict(rows[i],import_smoke_test='failed'),patch.dict(reviews[i],import_smoke_test='failed'):
+                    with self.assertRaisesRegex(ValueError,'build/import disagreement'):
+                        validate(cohort,rows,reviews,versions,trusted=synthetic_pins(rows,reviews))
+                for stage,category,build,smoke,value in [
+                    ('dependency_resolution','dependency_resolution_failure','not_applicable','not_applicable',0),
+                    ('build_and_installation','build_failure','failed','not_applicable',0),
+                    ('import_smoke_test','package_failure','success','failed',1),
+                    ('import_smoke_test','import_mapping_unavailable','success','not_applicable_pending_import_mapping',1)]:
+                    common=dict(failure_stage=stage,build=build,import_smoke_test=smoke,
+                                install='success' if value else 'failed')
+                    with self.subTest(i=i,stage=stage,category=category),patch.dict(rows[i],**common,
+                         overall_status='failed',failure_class=category,failure_rationale='synthetic',
+                         end_to_end_verified='failed'),patch.dict(reviews[i],**common,
+                         original_category=category,statistical_endpoint=value):
+                        validate(cohort,rows,reviews,versions,trusted=synthetic_pins(rows,reviews))
