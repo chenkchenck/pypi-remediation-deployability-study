@@ -170,7 +170,9 @@ def main():
     snapshot=observe()
     try:
         emit('installed',snapshot)
-        validate(snapshot,addresses,os.readlink('/proc/1/ns/net'))
+        host=cmd('sudo','-n','/usr/bin/readlink','/proc/1/ns/net')
+        emit('host',host)
+        validate(snapshot,addresses,host)
         for v,image in CONFIG.items():trial(v,image,addresses,snapshot,net)
     finally:
         require(not docker('ps','-aq') and bridge([])['Id']==net and observe()==snapshot,'quarantine')
