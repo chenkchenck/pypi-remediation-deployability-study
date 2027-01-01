@@ -94,3 +94,53 @@ def validate(cohort, rows, reviews, versions, *, trusted=None):
         check_export(row,host)
     verify_origin(rows,keys,index,trusted)
     stat_gate.validate_endpoints(cohort,rows,versions)
+
+
+def validate_full(parts, reviews, *, trusted):
+    """Read-only six-shard intake. Caller authenticates pins and host reviews.
+
+    No grant or production decision. Never accept a concatenated CSV in place
+    of six raw JSONL/CSV pairs and their independently pinned host verdicts.
+    """
+    import csv
+    import io
+    import json
+    import stat_gate
+    from outcome_guard import review, unique
+    versions=('3.11','3.12','3.13')
+    cohort=stat_gate.fixed_sample()
+    eligible=sorted(r['target_id'] for r in cohort
+                    if r['usability_status'] in ('usable','yanked_release'))
+    plan={f'{v}-{i}': {(t,v,PLATFORM) for t in eligible[i::2]}
+          for v in versions for i in range(2)}
+    require(type(trusted) is dict and set(trusted)=={'commit','run_id','attempt','pairs','shards'},
+            'independent full pins')
+    require(type(parts) is dict and type(trusted['shards']) is dict
+            and set(parts)==set(plan)==set(trusted['shards']),'six shards')
+    hosts={tuple(h['key']):h for h in reviews}
+    require(len(reviews)==len(hosts)==1155 and set(hosts)==set.union(*plan.values()),'review matrix')
+    executions=set()
+    rows=[]
+    for name,keys in plan.items():
+        raw,export=parts[name]
+        require(type(raw) is bytes and type(export) is bytes and
+                trusted['shards'][name]==[sha(raw),sha(export)],'shard digests')
+        records={}
+        for line in raw.split(b'\n')[:-1]:
+            record=json.loads(line.decode('utf8'),object_pairs_hook=unique)
+            k=(record['target_id'],record['python_version'],PLATFORM)
+            require(k in keys and k not in records,'shard allocation')
+            host=hosts[k]
+            require(host.get('shard')==name and host.get('record_sha256')==sha(encode(record)),
+                    'host record binding')
+            for log in record['evidence_manifest']['stage_logs'].values():
+                eid=log['execution_id']
+                require(type(eid) is str and eid.strip()==eid and eid and eid not in executions,
+                        'global execution identity')
+                executions.add(eid)
+            records[k]=record
+        require(set(records)==keys,'shard coverage')
+        review(raw,export,records)
+        rows.extend(csv.DictReader(io.StringIO(export.decode('utf-8-sig'),newline=''),strict=True))
+    validate(cohort,rows,reviews,versions,trusted={k:v for k,v in trusted.items() if k!='shards'})
+    return {'shards':len(parts),'keys':len(rows),'execution_ids':len(executions)}

@@ -114,3 +114,80 @@ class Gate(unittest.TestCase):
                 (cohort[0],'inclusion_probability','0','P2 identity')]:
                 with self.subTest(field=field),patch.dict(item,{field:val}),self.assertRaisesRegex(ValueError,reason):
                     validate(cohort,rows,reviews,versions,trusted=pins)
+
+
+class FullIntake(unittest.TestCase):
+    def test_shard_chain(self):
+        import io
+        from measured_endpoints import validate_full
+        from test_outcome_guard import fixture
+        from outcome_guard import encode,sha,projection
+        with patch.object(sys,'path',[str(Path(__file__).resolve().parents[1]/'audit25'),*sys.path]):
+            import stat_gate
+            from verify import IMAGES
+            data=sorted((x for x in stat_gate.fixed_sample()
+                         if x['usability_status'] in ('usable','yanked_release')),key=lambda x:x['target_id'])
+            parts={}
+            reviews=[]
+            rows=[]
+            for version in ('3.11','3.12','3.13'):
+                for i in range(2):
+                    name=version+'-'+str(i)
+                    items=[]
+                    for d in data[i::2]:
+                        r=fixture()
+                        r.update({k:d[k] for k in ('target_id','canonical_name','canonical_version','design_weight')})
+                        r.update(python_version=version,image_digest=IMAGES[version].split('@')[1])
+                        for s,log in r['evidence_manifest']['stage_logs'].items():
+                            log['execution_id']=name+'-'+d['target_id']+'-'+s
+                        items.append(r)
+                        reviews.append(dict(key=[d['target_id'],version,PLATFORM],shard=name,
+                            record_sha256=sha(encode(r)),install='success',build='success',
+                            import_smoke_test='success',failure_stage=None,original_category=None,
+                            measurement_validity='valid',production_eligible=True,issues=[],
+                            infrastructure_error=False,statistical_endpoint=1))
+                    raw=b''.join(encode(r)+b'\n' for r in items)
+                    digest=sha(raw)
+                    block=[projection(r,digest) for r in items]
+                    rows.extend(block)
+                    f=io.StringIO(newline='')
+                    w=csv.DictWriter(f,fieldnames=list(block[0]))
+                    w.writeheader()
+                    w.writerows(block)
+                    parts[name]=(raw,f.getvalue().encode())
+            pins=synthetic_pins(rows,reviews)
+            def run():
+                pins['shards']={k:list(map(sha,p)) for k,p in parts.items()}
+                return validate_full(parts,reviews,trusted=pins)
+            self.assertEqual(run(),dict(shards=6,keys=1155,execution_ids=10395))
+            with patch.dict(parts):
+                del parts['3.11-1']
+                with self.assertRaisesRegex(ValueError,'six shards'):run()
+            with patch.dict(parts,{'3.11-0':parts['3.11-1']}),self.assertRaisesRegex(ValueError,'shard allocation'):
+                run()
+            with patch.dict(reviews[0],record_sha256='0'*64),self.assertRaisesRegex(ValueError,'host record binding'):
+                run()
+            import json
+            name='3.11-1'
+            raw,export=parts[name]
+            lines=raw.splitlines(keepends=True)
+            r=json.loads(lines[0])
+            s='metadata_verification'
+            r['evidence_manifest']['stage_logs'][s]['execution_id']='3.11-0-'+data[0]['target_id']+'-'+s
+            lines[0]=encode(r)+b'\n'
+            # Rebuild every affected export, pair pin and shard digest. A valid
+            # local shard must still be rejected for reusing another shard's ID.
+            raw=b''.join(lines)
+            digest=sha(raw)
+            block=[projection(json.loads(line),digest) for line in lines]
+            rows[193:385]=block
+            f=io.StringIO(newline='')
+            w=csv.DictWriter(f,fieldnames=list(block[0]))
+            w.writeheader()
+            w.writerows(block)
+            parts[name]=raw,f.getvalue().encode()
+            reviews[193]['record_sha256']=sha(encode(r))
+            pins=synthetic_pins(rows,reviews)
+            validate(stat_gate.fixed_sample(),rows,reviews,('3.11','3.12','3.13'),trusted=pins)
+            with self.assertRaisesRegex(ValueError,'global execution identity'):
+                run()
