@@ -34,3 +34,38 @@ jobs:
         run: |
           python -B -m unittest -v test_transfer_clock test_isolated_transfer test_transfer_host test_selected_transfer
           (cd predelete && python -B -m unittest -v test_cold_source test_proxy_lifetime test_cold_seal)
+      - name: Record hosted cold-fetch prerequisites without launching a client
+        if: github.event_name == 'push' && github.event.before == '3cbecde0abc558f9b0fbf0e2d1725f4c6f2b16ed' && github.run_attempt == 1
+        working-directory: candidate26/predelete
+        run: |
+          python -ISB - <<'PY'
+          import hashlib,json,os,subprocess,sys
+          from pathlib import Path
+          sys.path[:0]=['.','..']
+          from cold_host import facts,blockers,policy
+          from handoff_trial import docker
+          engine=facts(docker)
+          reasons=blockers(engine)
+          disk=os.statvfs(os.environ['RUNNER_TEMP'])
+          free=disk.f_bavail*disk.f_frsize
+          required=policy['nominal_bytes']+policy['host_reserve']
+          if free<required:reasons.append('host-disk')
+          net,=json.loads(docker('network','inspect','bridge'))
+          members=len(net['Containers'])
+          if members or net['EnableIPv6'] or net['Options'].get('com.docker.network.bridge.name')!='docker0':
+              reasons.append('bridge')
+          nft=Path('/usr/sbin/nft')
+          table=dict(status='reader-absent')
+          if nft.is_file():
+              r=subprocess.run(['sudo','-n',str(nft),'-j','-n','list','table','inet','stage2_egress'],
+                               capture_output=True,timeout=5)
+              table=dict(code=r.returncode,status='unvalidated' if not r.returncode else 'unavailable',
+                         stdout_sha256=hashlib.sha256(r.stdout).hexdigest(),error=r.stderr.decode()[:350])
+          reasons.append('no-validated-egress-policy')
+          record=dict(run=os.environ['GITHUB_RUN_ID'],attempt=os.environ['GITHUB_RUN_ATTEMPT'],
+                      commit=os.environ['GITHUB_SHA'],image=os.environ.get('ImageVersion'),
+                      engine=engine,free_bytes=free,required_before_layers=required,free_inodes=disk.f_favail,
+                      members=members,ipv6=net['EnableIPv6'],table=table,blockers=reasons,
+                      scope='read-only-host-facts',launch_authorized=False)
+          print('HOST_FACTS '+json.dumps(record,sort_keys=True))
+          PY
