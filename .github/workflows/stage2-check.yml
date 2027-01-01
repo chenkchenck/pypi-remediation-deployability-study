@@ -1,0 +1,691 @@
+name: Review fixed engineering receipts only
+on:
+  push:
+    branches: [stage2-receipt-audit-53149614496]
+    paths: ['.github/workflows/stage2-check.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    if: github.repository_id == '1484467955' && github.repository == 'chenkchenck/pypi-remediation-deployability-study' && github.ref == 'refs/heads/stage2-receipt-audit-53149614496' && github.event.before == '0000000000000000000000000000000000000000' && github.run_attempt == 1 && github.actor_id == '360750771'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Fetch pinned public engineering metadata and original archives only
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir "$RUNNER_TEMP/facts"
+          cd "$RUNNER_TEMP/facts"
+          base=repos/chenkchenck/pypi-remediation-deployability-study
+          commit=8ef2d811d387dce4465cde5d1c9e14cdbdaa5f5f
+          rid=53149614496
+          fetch() {
+            gh api --hostname github.com --method GET "$base/$1" > "$2"
+          }
+          fetch "actions/runs/$rid" run.json
+          fetch "git/commits/$commit" commit.json
+          fetch "contents/.github/workflows/tests.yml?ref=$commit" workflow.json
+          fetch "actions/runs/$rid/attempts/1/jobs?per_page=100" jobs.json
+          fetch "actions/runs/$rid/artifacts?per_page=100" artifacts.json
+          for id in 18406040878 18406360142 18405412697; do
+            if ! fetch "actions/artifacts/$id/zip" "$id.zip" 2>/dev/null; then
+              echo "::error::Cannot read artifact $id. Keep HOLD. Do not add any credentials."
+              exit 1
+            fi
+          done
+          fetch "actions/runs/$rid" end.json
+      - name: Recompute all thirty stage receipts without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          mkdir -p review/service review/fixed
+          cat > review/receipt_check.py <<'REVIEW_END'
+          """One archived engineering run only. No token, network, candidate imports or dispatch."""
+          import json,sys,os
+          from pathlib import Path
+          here=Path(__file__).resolve().parent
+          sys.path.insert(0,str(here))
+          from projection import review,PINS,sha,wire,need,decode
+          from verify import provenance
+          from evidence import PINS as fixed
+
+          RUN=53149614496
+          COMMIT='8ef2d811d387dce4465cde5d1c9e14cdbdaa5f5f'
+          TREE='3acfa56c6801ec6e25ec57e9aad109b031247159'
+          WORKFLOW='7d3027a16cb57122bec16a17fe5f1d4622d935cd'
+          REPO='chenkchenck/pypi-remediation-deployability-study'
+          BRANCH='stage2-terminal-evidence-rc6'
+          LABEL='.github/workflows/tests.yml'
+          PROJECT=1484467955
+          EXPECTED={'3.11': '9453d441c731d26288b259a42205c859d639a02c5de7f3529022c5547404e327', '3.12': '6cf42bc0b35af5b8977b032a1c3ef26d53fb901695fce2eecff825d68aaed970', '3.13': '3a51759b8d295b9d8fac19b2d111413690211904e4f46b5f9ead0b59c93395ee'}
+          JOBS={164585602366: ['parser-tests', 'b05ea93aecaddb5c8b506d4c0b60e84961e9c7ce8d1815c60787c91ea0f9254b'], 164585602599: ['trial (3.12)', '249b5ba82f8c85a7d38f59782e2f4d5997e8a578371497a6481b3f0c4754401a'], 164585602664: ['trial (3.11)', '249b5ba82f8c85a7d38f59782e2f4d5997e8a578371497a6481b3f0c4754401a'], 164585602757: ['trial (3.13)', '249b5ba82f8c85a7d38f59782e2f4d5997e8a578371497a6481b3f0c4754401a']}
+          def check(base):
+              def read(name):return decode((base/name).read_bytes())
+              for name in ('resources','images'):
+                  need(sha((here/'fixed'/name).read_bytes())==fixed[name],'baseline')
+              r=read('run.json')
+              need(r['id']==RUN and r['head_sha']==COMMIT and r['run_attempt']==1 and
+                   r['status']=='completed' and r['conclusion']=='success' and r['event']=='push'
+                   and r['workflow_id']==441890270 and r['path']==LABEL and r['head_branch']==BRANCH and
+                   all(r[k]['id']==PROJECT and r[k]['full_name']==REPO for k in ('repository','head_repository'))
+                   and r['actor']['id']==r['triggering_actor']['id']==360750771,'run')
+              end=read('end.json')
+              need(all(wire(end[k])==wire(r[k]) for k in ('id','run_attempt','updated_at','head_sha','status',
+                    'conclusion','workflow_id','event','path','head_branch')),'changed while reading')
+              c=read('commit.json')
+              need(c['sha']==COMMIT and c['tree']['sha']==TREE,'commit')
+              wf=read('workflow.json')
+              need(wf['type']=='file' and wf['path']==LABEL and wf['sha']==WORKFLOW,'workflow')
+              jobs=read('jobs.json')
+              need(jobs['total_count']==len(jobs['jobs'])==4 and {j['id'] for j in jobs['jobs']}==set(JOBS),'jobs')
+              for j in jobs['jobs']:
+                  need(j['run_id']==RUN and j['run_attempt']==1 and j['head_sha']==COMMIT
+                       and j['labels']==['ubuntu-24.04'] and j['status']=='completed' and j['conclusion']=='success'
+                       and all(s['status']=='completed' for s in j['steps'])
+                       and [j['name'],sha(wire([[s['number'],s['name'],s['conclusion']] for s in j['steps']]))]==JOBS[j['id']],
+                       'job steps')
+              arts=read('artifacts.json')
+              need(arts['total_count']==len(arts['artifacts'])==3,'artifacts')
+              outputs={}
+              for v,(rid,jid,aid,commit,pin) in PINS.items():
+                  name='synthetic-dual-'+v
+                  a,=[x for x in arts['artifacts'] if x['name']==name]
+                  need(rid==RUN and commit==COMMIT and JOBS[jid][0]=='trial ('+v+')','client')
+                  data=(base/f'{aid}.zip').read_bytes()
+                  provenance(dict(run=RUN,attempt=1,commit=COMMIT,repo=REPO,workflow=LABEL,branch=BRANCH,
+                                  artifacts={name:dict(id=aid,digest='sha256:'+pin)}),r,a,data)
+                  need(a['expired'] is False and a['size_in_bytes']==len(data) and
+                       a['workflow_run']['repository_id']==a['workflow_run']['head_repository_id']==PROJECT,'origin')
+                  d=review(base,v)
+                  need(len(d['records'])==10 and sha(wire(d))==EXPECTED[v] and d['terminal']=='INCONCLUSIVE'
+                       and d['production_eligible'] is False,'projection')
+                  outputs[v]=dict(job=jid,artifact=aid,sha256=pin,receipt=EXPECTED[v],stages=10)
+              return dict(scope='engineering-only',source=COMMIT,run=RUN,attempt=1,workflow=WORKFLOW,
+                          receipts=outputs,terminal='INCONCLUSIVE',production='HOLD',launch_authorized=False)
+          if __name__=='__main__':
+              need(not any(os.getenv(k) for k in ('GH_TOKEN','GITHUB_TOKEN','ACTIONS_ID_TOKEN_REQUEST_TOKEN')),'unexpected token')
+              print(json.dumps(check(Path(sys.argv[1])),sort_keys=True,indent=2))
+          REVIEW_END
+          cat > review/service/ledger.py <<'REVIEW_END'
+          """Owner-side transaction core. Trusted controller supplies pinned public keys and run facts.
+          No web endpoint, candidate code, signing facility, or ability to launch a workflow.
+          """
+          import hashlib,json,time,re,fcntl,os
+          from pathlib import Path
+
+          def need(ok,message):
+              if not ok:raise ValueError(message)
+
+          def wire(data):
+              return json.dumps(data,sort_keys=True,separators=(',',':'),allow_nan=False).encode()
+
+          def digest(data):
+              return hashlib.sha256(wire(data)).hexdigest()
+          REVIEW_END
+          cat > review/service/verify.py <<'REVIEW_END'
+          """Owner-side static verification only. No import or extraction of candidate code."""
+          import hashlib,io,json,zipfile,sys,stat
+          from pathlib import Path
+          from collections import Counter
+          here=Path(__file__).resolve().parent
+          def need(ok,why):
+              if not ok:raise ValueError(why)
+          def sha(b):return hashlib.sha256(b).hexdigest()
+          def readzip(raw):
+              import unicodedata
+              files={}
+              names={}
+              dirs=set()
+              need(0<len(raw)<=66*1024**2,'archive size')
+              with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                  need(0<len(z.infolist())<=8192 and sum(i.file_size for i in z.infolist())<64*1024**2,'size')
+                  for i in z.infolist():
+                      k=i.filename
+                      parts=k.split('/')
+                      need(i.orig_filename==k and len(k)<=1024 and len(parts)<=64 and
+                           not any(c in k for c in '\\:') and k.isprintable() and
+                           not (i.external_attr & 0x10 or i.flag_bits & 1) and
+                           i.compress_type in (zipfile.ZIP_STORED,zipfile.ZIP_DEFLATED) and
+                           stat.S_IFMT(i.external_attr>>16) in (0,stat.S_IFREG),'member')
+                      for j,part in enumerate(parts,1):
+                          path='/'.join(parts[:j])
+                          key=unicodedata.normalize('NFKC',path).casefold()
+                          need(part and part==part.rstrip(' .') and part.casefold()!='__pycache__' and
+                               unicodedata.normalize('NFKC',part)==part and
+                               names.setdefault(key,path)==path and path not in files,'member')
+                          if j<len(parts):dirs.add(path)
+                      need(k not in dirs,'member')
+                      files[k]=z.read(i)
+              return files
+          def provenance(ref,run,artifact,raw):
+              need(run['id']==ref['run'] and run['run_attempt']==ref['attempt']==1 and run['head_sha']==ref['commit']
+                   and run['repository']['full_name']==ref['repo'] and run['event']=='push'
+                   and run['path']==ref['workflow'] and run['head_branch']==ref['branch']
+                   and run['conclusion']=='success','run')
+              wr=artifact['workflow_run']
+              need(wr['id']==ref['run'] and wr['head_sha']==ref['commit'] and not artifact['expired']
+                   and artifact['id']==ref['artifacts'][artifact['name']]['id']
+                   and 'sha256:'+sha(raw)==artifact['digest']==ref['artifacts'][artifact['name']]['digest'],'artifact')
+          REVIEW_END
+          cat > review/service/stage_chain.py <<'REVIEW_END'
+          """Test-only nine-stage transition checks. No real resource attestation or production input."""
+          from ledger import need,wire,digest
+
+          PLAN=('metadata_verification','artifact_acquisition','artifact_integrity_verification',
+                'compatibility_inspection','dependency_resolution','dependency_acquisition',
+                'build_and_installation','import_smoke_test','evidence_archival')
+          REVIEW_END
+          cat > review/service/evidence.py <<'REVIEW_END'
+          """Offline owner-side evidence checks. No candidate imports or code execution."""
+          import csv
+          import io
+          import json
+          import datetime as dt
+          from collections import Counter
+          from ledger import need, wire
+          from verify import readzip, sha
+
+          PINS = {
+              'p2':'0c67c1c3badf7ba15f90205fa7a1d8718bcaeff9fbec8c91723f1b756b087617',
+              'sap':'bf800925806491720e435eb5d91ca3d2c2190be7b8986623a247001a37422cd8',
+              'images':'989d8b05d82fb81b7234fa4362fa2b6221004475593979a1905934126c3463be',
+              'resources':'3765103dd7ab84439d73f88da54e87655bd3cf68bfa4818fa93e59231ac427ff',
+              'plan':'043628c10f5c1503d7c03ccf2ae401d21a10ade62d7e390c0d34e453381684b6',
+          }
+          KEY = ('target_id','python_version','platform_profile')
+
+
+          def unique(pairs):
+              obj = dict(pairs)
+              need(len(obj)==len(pairs),'duplicate JSON key')
+              return obj
+
+
+          def decode(data):
+              obj = json.loads(data,object_pairs_hook=unique)
+              wire(obj)  # Reject nonfinite numbers, including overflow.
+              return obj
+          REVIEW_END
+          cat > review/service/closure.py <<'REVIEW_END'
+          """Owner-side recomputation. Kernel free notifications are distinct from runtime removal."""
+          from ledger import wire,need
+
+          def close(get,d,x,late):
+              cid=d['id']
+              parent=d['empty_before']['group']
+              leaf=d['start']['group']
+              pins=get('host-pins')
+              need(parent==d['empty_after']['group'] and parent!=leaf,'scope drift')
+              previous=d['released']
+              for slot in (1,2):
+                  base=f'{cid}/{slot}/'
+                  entry,end=get(base+'entry'),get(base+'result')
+                  caller=entry['caller']
+                  need(entry['id']==caller['cid']==cid and entry['runtime']==pins['runtime']
+                       and caller['exe']==pins['exe'] and caller['sha']==pins['sha'],'callback caller')
+                  need(type(entry['slot']) is int and entry['slot']==slot and 'error' not in entry
+                       and entry['before']==[parent,leaf if slot==1 else None]
+                       and end['after']==[parent,None] and type(end['rc']) is int and end['rc']==0,'callback status')
+                  need(previous<entry['entered']<end['begin']<end['end']<=end['checked']<d['checked']
+                       <d['empty_after']['begin'],'callback order')
+                  previous=end['checked']
+                  if slot==1:
+                      snap=entry['snapshot']
+                      tail=end['tail']
+                      need(snap['group']==tail['group']==leaf and entry['entered']<=snap['begin']<snap['end']
+                           <=tail['begin']<tail['end']<end['begin'],'leaf timeline')
+                      first=end
+                  else:
+                      need('snapshot' not in entry and 'tail' not in end and
+                           entry['args'][-3:] in (['delete','-f',cid],['delete','--force',cid]),'repeat deletion')
+              lo,hi=[item[3] for item in tail['entries'][3:5]]
+              need(lo<=hi<tail['end'],'tail clock')
+              def sample(s):
+                  return {k:int(n) for k,n in (line.split() for line in s['entries'][5][2].splitlines())}
+              a,b=sample(tail),sample(d['empty_after'])
+              delta={k:b[k]-a[k] for k in ('usage_usec','user_usec','system_usec')}
+              expected=dict(peak_read_to_delegate_min_ns=first['begin']-hi,
+                            peak_read_to_absence_max_ns=first['checked']-lo,
+                            cpu_parent_minus_leaf_usec=delta,cpu_consistent=not any(delta.values()),
+                            terminal='INCONCLUSIVE')
+              need(wire(expected)==wire(x['window']) and x['leaf_tail_end_ns']==tail['end']
+                   and x['leaf_tail_cpu_usec']==a['usage_usec'] and x['retained_parent_cpu_usec']==b['usage_usec'],
+                   'derived deletion window')
+              fields=list(map(int,late['reader'].splitlines()[1].split()[1:]))
+              return dict(confirmed_absent_ns=first['checked'],repeat_checked_ns=previous,
+                          memory_free_minus_absence_ns=fields[17]-first['checked'],
+                          pid_free_minus_absence_ns=fields[18]-first['checked'],
+                          peak_after_tail_bytes=fields[7]*late['page']-x['leaf_tail_peak_bytes'],
+                          peak_after_offline_bytes=(fields[7]-fields[12])*late['page'],window=expected)
+          REVIEW_END
+          cat > review/service/terminal_audit.py <<'REVIEW_END'
+          """Offline synthetic only. Never import, extract, or execute the inspected inputs."""
+          import json,re
+          from pathlib import Path
+          from ledger import need,wire
+          from evidence import decode,PINS
+          from verify import sha
+          from stage_chain import PLAN
+          from closure import close
+          ORDER=PLAN+('exit137','pids','oom')
+
+          def review(files,version,commit,run,image,config,*,cold=False):
+              order=PLAN[:6]+("offline_byte_probe",)+PLAN[6:] if cold else ORDER
+              files_read=files.__getitem__
+              def load(name):return decode(files_read(name))
+              validate_projection(files,version,commit,run,image,config,cold=cold)
+              if cold:
+                  from lifecycle import check
+                  check(files,load,order)
+                  need(load('identity')==dict(commit=commit,run_id=str(run),attempt='1',job='trial',
+                       python_version=version,image=image,production_eligible=False),'cold run identity')
+              else:need(files_read('identity').decode().split()==[commit,str(run),'1','trial'],'run identity')
+              need(files_read('cleanup')==b'cleaned\n' and load('manager-shutdown')=={'status':0,'clean':True}
+                   and load('shutdown.json')=={'status':0,'scope_exists':False},'shutdown')
+              volume=load('volume')
+              need(volume['cleanup'] is volume['detached'] is True,'volume')
+              if cold:
+                  need(volume['private_network']['removed'] is True and len(volume['owned_peers'])==2
+                       and all(p['status']=='removed' for p in volume['owned_peers']) and
+                       'pending_peer' not in volume,'cold teardown')
+              else:need(volume['proxy_removed'] is True,'proxy')
+              m=load('measurement.json')
+              need(m['scope']=='synthetic' and m['decision']=='HOLD' and m['production_eligible'] is False,'scope')
+              times=None
+              if 'before-unmount' in files:
+                  times=[load(k) for k in ('before-unmount','after-unmount','after-daemon')]
+                  need(times[0]<times[1]<times[2],'clock')
+              times.extend(load(k) for k in ('before-layer-release','after-layer-release'))
+              need(times[2]<times[3]<times[4],'layers')
+              a,b=load('layer-mounted'),load('layer-detached')
+              need(a['size']==2147483648 and a['key']==b['key']!=volume['loop'] and b['detached'] is True,'device')
+              need(a['begin']<times[0] and times[2]<b['before']<b['after']<times[3],'device order')
+              for row in (a,b):
+                  front,back=row['mount'].split(' - ')
+                  fields=front.split()
+                  need(fields[2:5]==[a['key'],'/',str(Path(volume['quarantine']).parent/'data')]
+                       and back.startswith('ext4 ') and {'nodev','nosuid','rw'}<=set(fields[5].split(',')),'mount')
+              detach=b
+              executable=None
+              serials=set()
+              admission=volume['admission']
+              need(admission['available'][0]>=8*1024**3 and admission['available'][1]>=262144,'capacity')
+              total=None
+              prior=None
+              executions=set()
+              inodes=set()
+
+              report=load('late_review.json')
+              need(report['matched']==len(order) and report['production_eligible'] is False and report['terminal']=='INCONCLUSIVE','review')
+              observations=[]
+              for s,r in zip(order,m['stages'],strict=True):
+                  doc=load(s+'.json')
+                  late=load('late-'+s+'.json')
+                  need(sha(files_read(s+'.json'))==r['source_sha256'] and
+                       doc['id']==late['container'] and late['group']==doc['start']['group']
+                       and doc['execution_id']==r['execution_id']==late['execution']
+                       and doc['stage']==late['stage']==r['stage']==s and late['scope']=='synthetic-only'
+                       and doc['commit']==late['commit']==commit and doc['attempt']==late['attempt']=='1'
+                       and doc['run_id']==late['run']==str(run),'stage identity')
+                  need(doc['python_version']==version and late['production_eligible'] is False,'version')
+                  need(doc['execution_id'] not in executions and tuple(late['group']) not in inodes,'reused identity')
+                  inodes.add(tuple(late['group']))
+                  executions.add(doc['execution_id'])
+                  need(doc['user']=='65534:65534' and doc['host']['ReadonlyRootfs'] is True and not doc['host']['Privileged']
+                       and doc['host']['CapDrop']==['ALL'] and doc['host']['SecurityOpt']==['no-new-privileges'],'sandbox')
+                  start=doc['outer_before']
+                  if prior is not None:
+                      need(prior['parent']==start['parent'] and prior['at']<start['at'],'outer continuity')
+                  else:
+                      total={k:dict.fromkeys(v,0) for k,v in start['counts'].items()}
+                  need(total==start['counts'],'prior events')
+                  for k,fields in total.items():
+                      for key in fields:fields[key]+=doc['event_span'][k][key]
+                  prior=doc['closed']
+                  need(total==prior['counts']==doc['outer_after'] and prior['parent']==start['parent'],'outer sum')
+                  build=(late['reader_sha256'],late['abi'])
+                  if executable is None:executable=build
+                  need(build==executable,'abi drift')
+
+                  x=r['resource']
+                  for k,v in x['source_sha256'].items():need(sha(files_read(k))==v,'file')
+                  bind,final=late['reader'].splitlines()
+                  a,b,c=late['reader_raw'].splitlines()
+                  label,*w=b.split()
+                  start,closing,detached=map(int,w)
+                  need(label=='WINDOW' and (a,c)==(bind,final) and start<=late['bound_ns']<closing<=detached<=late['joined_ns'],'window')
+                  tag,*nums=final.split()
+                  v=list(map(int,nums))
+                  need(bind==late['binding']==f'BOUND {v[0]}' and v[0]>0 and v[0] not in serials
+                       and tag=='FINAL' and len(v)==25 and late['reader_exit']==0,'binding')
+                  serials.add(v[0])
+                  need(0<=v[15]<=v[12]<2**64,'offline usage')
+                  need(all(0<=n<2**64 for n in v),'unsigned kernel counts')
+                  need(v[19]==doc['start']['group'][1] and v[19]>0,'kernel leaf')
+                  need(x['delete_begin_ns']<=v[18]<=closing and v[16]<=v[17]<=closing,'release clock')
+                  need(late['cell_released_ns']==load('cell-released')<=late['signal_ns']<closing,'release control')
+                  names=['low','high','max','oom','oom_kill','oom_group_kill','sock_throttled']
+                  events=dict(zip(names,v[20:23]+v[8:10]+v[23:],strict=True))
+                  need(events==x['events']['memory.events'],'released counts')
+                  need(all(late['abi']['enums']['MEMCG_'+k.upper()]==i for i,k in zip([0,1,2,3,4,5,9],names,strict=True)),'BTF slots')
+                  for trace in (doc['empty_after'],load(doc['id']+'/1/entry')['snapshot']):
+                      samples=[dict((k,int(n)) for k,n in (line.split() for line in raw.splitlines()))
+                               for key,_,raw,_ in trace['entries'] if key=='memory.events']
+                      need(samples==[events,events],'counter projection')
+                  tail=load(doc['id']+'/1/result')['tail']
+                  parent=doc['empty_after']
+                  for snap,expected_peak in [(tail,x['leaf_tail_peak_bytes']),(parent,x['retained_parent_peak_bytes'])]:
+                      need(snap['entries'][4][0]=='memory.peak' and int(snap['entries'][4][2])==expected_peak,'raw peak')
+                  def cpu(trace):
+                      name,_,text,_=trace['entries'][5]
+                      need(name=='cpu.stat','CPU identity')
+                      vals=dict(row.split() for row in text.splitlines())
+                      return [int(vals[key]) for key in ('usage_usec','system_usec','user_usec')]
+                  need(cpu(tail)==cpu(parent),'CPU at release')
+                  need(r['production_eligible'] is False and r['installation_endpoint'] is None and r['import_endpoint'] is None,'endpoint')
+                  need(doc['start']['end']<=late['bound_ns']<doc['released']<x['delete_begin_ns']
+                       <=v[16]<=detached,'clock')
+                  oom=s=='oom'
+                  pid=int(s=='pids')
+                  code=137 if s in ('oom','exit137') else 0
+                  need(v[1:6]==[1,1,pid,pid,pid] and v[10:12]==[0,1] and v[13:15]==v[8:10]
+                       and x['events']['pids.events']=={'max':pid}
+                       and doc['state']['OOMKilled'] is oom and doc['attached']==doc['state']['ExitCode']==code
+                       and x['window']['cpu_consistent'] is True,'events')
+                  need(events['oom_kill']==int(oom) and events['oom_group_kill']<=int(oom)
+                       and not any(events[k] for k in ('low','high','sock_throttled'))
+                       and all((events[k]>0)==oom for k in ('max','oom')),'pressure events')
+                  flags={'pids':['kernel_pid_limit'],'exit137':['termination_without_oom_proof'],
+                         'oom':['runtime_confirmed_oom','kernel_oom_event','memory_limit_pressure']}
+                  need(r['measurement_validity']=='review' and r['flags']==flags.get(s,[])+['terminal_unresolved'],'classification')
+                  if s in flags:
+                      need(doc['host']['NetworkMode']=='none' and doc['limits']=={'cpu.max':'200000 100000',
+                           'memory.max':'4294967296','memory.swap.max':'0','pids.max':'128'},'limits')
+                      need(doc['stdout']==('limit 127\n' if pid else '') and doc['stderr']=='','logs')
+                      if oom:need(doc['host_available_kib']>=7*1024**2,'host reserve')
+                  need(late['page']==4096 and x['leaf_tail_peak_bytes']<=v[12]*4096<=x['retained_parent_peak_bytes'],'peak')
+                  observations.append(dict(closure=close(load,doc,x,late),stage=s,execution=doc['execution_id'],serial=v[0],group=v[19],
+                                           pid_free_ns=v[18],memory_free_ns=v[17],peak_bytes=v[7]*4096,
+                                           pid_max=v[3],memory_events=events,flags=r['flags'],
+                                           source_sha256=r['source_sha256'],terminal='INCONCLUSIVE'))
+                  need(v[6]==1 and v[16]<=v[17]<=closing and v[12]<=v[7] and v[8:10]==v[13:15]
+                       and v[7]*4096<=x['retained_parent_peak_bytes'],'final')
+              need(total==load('scope-close')['counts']==m['lifecycle']['counts'],'final counters')
+              if cold:need(not any(n for fields in total.values() for n in fields.values()),'nonzero cold counters')
+              else:need(total['pids.events']['max']==1 and total['memory.events']['oom_kill']==1,'nonzero controls')
+              return observations
+
+          def validate_projection(files,version,commit,run,image,config,*,cold=False):
+              order=PLAN[:6]+("offline_byte_probe",)+PLAN[6:] if cold else ORDER
+              def get(name):return decode(files[name])
+              v,m,report=map(get,['volume','measurement.json','late_review.json'])
+              cell=v['execution_id']
+              ident=dict(python_version=version,commit=commit,image=image,run_id=str(run),attempt='1')
+              need(re.fullmatch('[0-9a-f]{32}',cell) and m['cell']==cell and m['identity']==ident,'measurement identity')
+              need(m['resource_sha256']==v['fingerprint']==PINS['resources'] and
+                   wire(v['admission']['config'])==wire(config),'resource identity')
+              need(v['synthetic'] is True and v['production_eligible'] is False and
+                   v['key']==['synthetic-private',image,'linux/amd64'],'volume identity')
+              need(report['scope']=='synthetic-only' and report['pin_source']=='synthetic-same-host'
+                   and set(report['pins'])==set(order),'receipt inventory')
+              need(len(m['stages'])==len(v['records'])==len(order),'stage count')
+              seen=set()
+              for name,stage,rec in zip(order,m['stages'],v['records'],strict=True):
+                  d=get(name+'.json')
+                  late=get('late-'+name+'.json')
+                  rid=d['execution_id']
+                  cid=d['id']
+                  need(re.fullmatch('[0-9a-f]{64}',cid) and cid not in seen and re.fullmatch('[0-9a-f]{32}',rid)
+                       and d['joined_cell']==cell and d['target_id']=='synthetic-'+cell
+                       and all(d[k]==val for k,val in ident.items()) and d['resource_sha256']==PINS['resources']
+                       and d['synthetic'] is True and d['production'] is False,'stage binding')
+                  seen.add(cid)
+                  need(wire(rec)==wire(dict(stage=name,execution_id=rid,container=cid,removed=True))
+                       and d['removed'] is d['group_removed'] is True,'container cleanup')
+                  x=stage['resource']
+                  for item in [x,d['retained'],d['journal'],d['verdict']]:
+                      need(item['terminal']=='INCONCLUSIVE' and item['production_eligible'] is False,'terminal promotion')
+                  need(x['window']['terminal']=='INCONCLUSIVE' and d['verdict']['consistent'] is True,'window scope')
+                  need(not any(key in d for key in ('timeout','forced_signal','interrupted','monitor_error','measurement_tool_error','audit_integrity_error')),'abnormal stage')
+                  need(d['state']['Status']=='exited' and d['state']['Pid']==0 and d['state']['Running'] is False
+                       and not d['state']['Error'] and type(d['attached']) is type(d['state']['ExitCode']) is int,'runtime state')
+                  need(d['limits']=={'cpu.max':'200000 100000','memory.max':'4294967296','memory.swap.max':'0','pids.max':'128'}
+                       and d['host']['NetworkMode']==(v['private_network' if cold else 'bridge']['name'] if name in PLAN[4:6] else 'none'),'stage limits')
+                  expected={cid+'.start',cid+'.scope','host-pins'}
+                  journal=d['journal']['callback_sha256']
+                  need(set(journal)=={'1','2'} and d['journal']['callbacks']==2,'callback coverage')
+                  for slot in ('1','2'):
+                      keys=[f'{cid}/{slot}/{suffix}' for suffix in ('entry','result')]
+                      expected.update(keys)
+                      need(journal[slot]==[sha(files[k]) for k in keys] and get(keys[0])['id']==cid,'callback identity')
+                  need(set(x['source_sha256'])==expected and files[cid+'.scope']==rid.encode(),'source inventory')
+                  start=get(cid+'.start')
+                  tail=get(cid+'/1/result')
+                  need(start['args'][-2:]==['start',cid] and start['opening']['snapshot']['group']==d['start']['group']
+                       and tail['begin']==x['delete_begin_ns'] and tail['tail']['group']==d['start']['group']
+                       and tail['tail']['end']<tail['begin']<tail['end']<=tail['checked']<d['empty_after']['begin'],'leaf chronology')
+                  counters=x['events']
+                  need(all(type(n) is int and 0<=n<2**64 for c in counters.values() for n in c.values())
+                       and wire(d['event_span'])==wire(counters)==wire(d['end']),'event encoding')
+                  for trace,empty in [(start['opening']['snapshot'],True),(d['start'],True),
+                                      (get(cid+'/1/entry')['snapshot'],False),(tail['tail'],False),(d['empty_after'],False)]:
+                      for key,fields in counters.items():
+                          texts=[r[2] for r in trace['entries'] if r[0]==key]
+                          need(len(texts)==2 and texts[0]==texts[1],'counter drift')
+                          rows=[line.split() for line in texts[0].splitlines()]
+                          need(len(rows)==len(fields) and all(len(row)==2 for row in rows)
+                               and dict(rows)=={k:'0' if empty else str(n) for k,n in fields.items()},'counter evidence')
+                  window=late['link_window']
+                  times=[window[k] for k in ('armed_ns','closing_ns','detached_ns')]
+                  need(all(type(t) is int and t>0 for t in times) and
+                       late['reader_raw'].splitlines()[1]=='WINDOW '+' '.join(map(str,times)),'reader clock')
+                  ctx={k:d[k] for k in ('commit','run_id','attempt','resource_sha256','python_version','image',
+                                         'joined_cell','target_id','execution_id','stage','id')}
+                  ctx.update(group=d['start']['group'],stage_sha256=sha(files[name+'.json']))
+                  doc=dict(context=ctx,scope='synthetic-only',armed_ns=late['bound_ns'],joined_ns=times[1],
+                           reader_exit=late['reader_exit'],reader=late['reader'],page=late['page'])
+                  need(sha(json.dumps(doc,sort_keys=True).encode())==report['pins'][name],'receipt digest')
+          REVIEW_END
+          cat > review/service/lifecycle.py <<'REVIEW_END'
+          """Reconcile separate same-host journals. No production inference or authorization."""
+          from ledger import need,wire
+          from verify import sha
+
+          def watch(w,labels):
+              need(set(w)=={'begin','end','before','after','checks','production_eligible'} and
+                   w['production_eligible'] is False and wire(w['before'])==wire(w['after']),'supervisor continuity')
+              ticks=[w['begin']]+[t for k,t in w['checks']]
+              need([k for k,t in w['checks']]==labels+['close'] and ticks[-1]==w['end']
+                   and all(type(x) is int and x>0 for x in ticks)
+                   and all(a<b for a,b in zip(ticks,ticks[1:])),'watch sequence')
+              return dict(w['checks'])
+
+          def mounts(d,volume):
+              spec={'/tmp':('tmp',True),'/mnt/site':('site',d['stage']!='import_smoke_test'),
+                    '/mnt/stage2_report':('report',True),'/mnt/cache':('cache',False)}
+              if d['stage'] not in ('dependency_resolution','dependency_acquisition'):
+                  spec['/mnt/offline_cache']=('offline_cache',False)
+              ns=d['namespace']
+              need(ns['uid']==ns['gid']==65534 and ns['cap']=='0'*16 and ns['no_new_privs']=='1'
+                   and ns['seccomp']=='2' and ns['mount_ns']==ns['init_ns'],'runtime confinement')
+              paths={}
+              for line in ns['lines']:
+                  left,right=line.split(' - ')
+                  _,_,dev,root,path,flags,*extra=left.split()
+                  need(path not in paths,'stacked mount')
+                  paths[path]=(dev,root,set(flags.split(',')),right.split()[0])
+              need(paths.keys()==ns['writable'].keys() and all(type(v) is bool for v in ns['writable'].values()),
+                   'mount coverage')
+              devices={'/proc/interrupts','/proc/kcore','/proc/keys','/proc/latency_stats','/proc/timer_list'}
+              need(set(ns['character_devices'])==devices and
+                   all(paths[k][1]=='/null' and paths[k][3]=='tmpfs' for k in devices),'masked devices')
+              need({p for p,w in ns['writable'].items() if w}==devices|{p for p,(_,rw) in spec.items() if rw}
+                   and 'ro' in paths['/'][2],'write surface')
+              for phase in ('created','running'):
+                  table=d[phase]['mounts']
+                  need(len(table)==len(spec) and {x['Destination'] for x in table}==set(spec),'bind inventory')
+                  for x in table:
+                      path=x['Destination']
+                      name,rw=spec[path]
+                      mode='rw' if rw else 'ro'
+                      need(x['Type']=='bind' and x['Propagation']=='rprivate' and x['RW'] is rw
+                           and x['Mode']==mode and x['Source']==volume['quarantine']+'/fs/'+name,'bind source')
+                      dev,sub,opts,fs=paths[path]
+                      need(dev==volume['loop'] and sub=='/'+name and fs=='ext4' and
+                           opts&{'ro','rw'}=={mode} and {'nodev','nosuid'}<=opts and 'noexec' not in opts,'quota device')
+
+          def check(files,get,order):
+              need(get('losses')==[],'missing callback')
+              need(wire(get('windows'))==wire(dict(windows=len(order),terminal='INCONCLUSIVE',
+                   production_eligible=False)),'window summary')
+              supervisor=get('supervisor')['pins']
+              outer=get('peer')
+              timeline=watch(outer,['load']+[s+':'+k for s in order for k in ('create','release','removed')])
+              peer=outer['before']
+              need(peer['identity']['exe']=='/usr/bin/containerd' and
+                   supervisor['/usr/bin/containerd']==peer['identity']['sha'],'supervisor identity')
+              anchor=get('anchor')
+              need(anchor['id']==get('anchor-removed') and anchor['membership'].endswith('/'+anchor['id']),'anchor')
+              prefix=anchor['membership'].rsplit('/',1)[0]
+              volume=get('volume')
+              seen=set()
+              for name in order:
+                  d=get(name+'.json')
+                  local=watch(d['peer'],['release'])
+                  need(d['peer']['before']==peer and timeline[name+':create']<d['peer']['begin']
+                       <d['start']['begin']<d['start']['end']<timeline[name+':release']<local['release']
+                       <d['released']<d['checked']<d['peer']['end']<timeline[name+':removed'],'stage window')
+                  cid=d['id']
+                  need(d['anchor_before']==d['anchor_release']==anchor and
+                       d['allocation']==[anchor['group'][0],d['empty_before']['group']]
+                       and d['membership']==prefix+'/measurement-'+d['execution_id']+'/'+cid,'cgroup membership')
+                  opening=get(cid+'.start')['opening']
+                  init=opening['init']
+                  need(d['start_sha']==sha(files[cid+'.start']) and opening['parent']==d['allocation'][1]
+                       and (d['pid'],d['birth'])==(init['pid'],init['birth']) and (d['pid'],d['birth']) not in seen,
+                       'process identity')
+                  seen.add((d['pid'],d['birth']))
+                  need(d['stage_seconds']==180 and d['initial_events']==d['baseline']
+                       and not any(n for fields in d['baseline'].values() for n in fields.values()),'baseline')
+                  first=get(cid+'/1/entry')
+                  second=get(cid+'/2/entry')
+                  origin=second['origin']
+                  need(first['caller']==d['parent'] and second['caller']==origin['caller']
+                       and origin['manager']==peer['identity'] and origin['manager_pid']==peer['credentials'][0]
+                       and second['entered']<=origin['begin']<origin['end']<get(cid+'/2/result')['begin'],
+                       'callback ancestry')
+                  mounts(d,volume)
+          REVIEW_END
+          cat > review/projection.py <<'REVIEW_END'
+          """Local owner-side replay of three historical cold trials, preserving separate runs."""
+          import sys,json,base64,zipfile,hashlib,re
+          from pathlib import Path
+          sys.path.insert(0,str(Path(__file__).resolve().parent/'service'))
+          from terminal_audit import review as terminal
+          from ledger import need,wire
+          from verify import readzip,sha
+          from evidence import decode
+          ROOT=Path(__file__).resolve().parent
+          PINS={'3.11': (53149614496, 164585602664, 18406040878, '8ef2d811d387dce4465cde5d1c9e14cdbdaa5f5f', '1b312242b1984e91ca188ec21538395ccc2c0fa0abc925eb2c07f9831e76c530'), '3.12': (53149614496, 164585602599, 18406360142, '8ef2d811d387dce4465cde5d1c9e14cdbdaa5f5f', '2a9f66b1ee8f9b8945f5eafa5b625010ee8478a727037fb2a6dc6f25dc650bf3'), '3.13': (53149614496, 164585602757, 18405412697, '8ef2d811d387dce4465cde5d1c9e14cdbdaa5f5f', '54b6c62e030065b84a732f682ef716f6be8a98219add57ef22d13ddf789e1ca3')}
+          images={'3.11':'9d7e0f964ba1348eed5805424131844dd261277ec623f70cf9adbebcf3e08cac','3.12':'d497f3e5689c500c07dd6c13dee73cd21ed4da604e09ecd99059843c09ab8cd6','3.13':'1027b00b5e347f838a953a6788820eaa24d51a61a13570020011bb85b86ae598'}
+          def review(base,v):
+              run,job,aid,commit,pin=PINS[v]
+              data=(base/f'{aid}.zip').read_bytes()
+              need(sha(data)==pin,'artifact')
+              files=readzip(data)
+              load=lambda k:decode(files[k])
+              image='sha256:'+images[v]
+              need(load('image')==dict(id=image,ref=decode((ROOT/'fixed/images').read_bytes())[v],platform='linux/amd64'),'image')
+              records=terminal(files,v,commit,run,image,decode((ROOT/'fixed/resources').read_bytes()),cold=True)
+              volume=load('volume')
+              cap=volume['cold_admission']
+              need(cap['available'][0]>=2**33 and cap['available'][1]>=262144 and
+                   cap['host'][0]>=2**32 and cap['filesystem'].split()[0]=='ext4' and
+                   cap['config']==decode((ROOT/'fixed/resources').read_bytes()),'disk')
+              snap=load('policy')
+              u=volume['upstream']
+              engines=[d['engine'] for d in volume['daemon_facts']]
+              need(len(set(engines))==2 and engines==[x['daemon'] for x in volume['owned_peers']]
+                   and u['before']==u['after']==u['running'] and u['before']['policy']==snap and
+                   u['before']['engine']==engines[1] and load('policy-removed')==snap['table']['nftables'][1]['table'],'policy')
+              obs=u['policy_observations']
+              need([x['phase'] for x in obs]==['before','prestart','running','after'] and
+                   all(x['policy']==snap and x['status']=='observed' and x['engine']==engines[1] for x in obs),'policy drift')
+              plan=load('plan-policy')
+              need(plan['network']==u['before']['network'] and plan['host']==snap['namespace'] and
+                   set(u['resolved'])=={'pypi.org','files.pythonhosted.org'},'network')
+              net=volume['private_network']
+              need(net['initial']==net['final']==net['before']==net['after'] and
+                   net['initial']['net']!=plan['host']==net['initial']['host'] and
+                   net['admission']['Internal'] is True and net['admission']['EnableIPv6'] is False and
+                   net['admission']['Options']['com.docker.network.bridge.gateway_mode_ipv4']=='isolated','private boundary')
+              key='cold-before-removal.json'
+              c=load(key)
+              need(sha(files[key])==volume['cold_capture_sha256'] and c['cell_id']==volume['execution_id'] and
+                  c['run_id']==str(run) and c['commit']==commit and c['network_id']==net['id'] and
+                  c['proxy_id']==volume['owned_peers'][0]['id'],'capture')
+              def unpack(data):return {k:base64.b64decode(b,validate=True) for k,b in data.items()}
+              evidence=unpack(c['evidence'])
+              cache=unpack(c['cache_payloads'])
+              wheel='packaging-24.2-py3-none-any.whl'
+              url='https://files.pythonhosted.org/packages/88/ef/eb23f262cca3c0c4eb7ab1933c3b1f03d021f2c48f54763065b6f0e321be/'+wheel
+              urls=['https://pypi.org/simple/packaging/',url+'.metadata',url]
+              w='09abb1bccd265c01f4a3aa3f7a7db064b36514d2cba19a2f694fe6150451a759'
+              md='a211fceacea4e6621f4316364d2d0b7127c00de3856b8062082f9bc5957ea4db'
+              need(sha(cache['files/'+wheel])==w==sha(evidence['report/downloads/'+wheel]) and
+                   sha(cache['files/'+wheel+'.metadata'])==md and volume['cold_seal']['files']=={wheel:w},'wheel handoff')
+              events=[]
+              unique=set()
+              windows=[decode(x) for x in evidence['audit/request_windows.jsonl'].splitlines()]
+              for row in records[4:6]:
+                  rid=row['execution']
+                  batch=[decode(x) for x in evidence['audit/executions/'+rid+'.jsonl'].splitlines()]
+                  first=row is records[4]
+                  expect=urls[:2] if v=='3.13' and first else urls
+                  need([e['url'] for e in batch]==expect,'request order')
+                  for e in batch:
+                      conn=e['connection']
+                      fresh=first or (v=='3.13' and e['url']==url)
+                      need((e['action'],e['integrity'])==(('fetched_and_cached','fresh_verified') if fresh else
+                           ('cache_hit','hit_verified')) and e['stage']==row['stage'] and e['execution_id']==rid
+                           and e['run_id']==str(run) and e['python_version']==v and e['target_id']==c['key'][0],'event')
+                      payload=cache[('simple/' if e['url']==urls[0] else 'files/')+e['filename']]
+                      need(e['bytes']==len(payload) and e['sha256']==sha(payload),'payload')
+                      need(conn not in unique and e['event_id'] not in unique,'duplicate')
+                      unique.update((conn,e['event_id']))
+                      a,b=[x for x in windows if x['connection']==conn]
+                      need(a['phase']=='open' and b['phase']=='close' and b['event_id']==e['event_id']
+                           and a['execution_id']==b['execution_id']==rid,'window')
+                      if fresh:
+                          k='audit/cold/'+conn
+                          tls=decode(evidence[k+'.tls'])
+                          p=tls['peer']
+                          host=e['url'].split('/')[2]
+                          need(p['url']==e['url'] and p['tls'] in ('TLSv1.2','TLSv1.3') and
+                               p['addresses']==[p['selected']]==[u['resolved'][host][0]] and
+                               tls['context']['execution_id']==rid and evidence[k+'.body']==payload,'tls')
+                      events.append(e)
+              need(len(windows)==2*len(events) and len(unique)==len(windows),'coverage')
+              return dict(run=run,job=job,artifact=aid,digest=pin,commit=commit,version=v,records=records,
+                          free=cap['available'],engines=engines,network_events=events,terminal='INCONCLUSIVE',
+                          production_eligible=False,decision='HOLD')
+          if __name__=='__main__':
+              root=Path(sys.argv[1])
+              print(json.dumps([review(root,v) for v in PINS],sort_keys=True,indent=2))
+          REVIEW_END
+          printf '%s' '{
+            "3.11": "python@sha256:807598ca5fc229ee3c3df79960185d05138befcd43ebc337d0a0ac3d19612285",
+            "3.12": "python@sha256:4a68d3169325c47e1bafbb86425220f03fbdff6f079a419e8d39407183288217",
+            "3.13": "python@sha256:e123d49d13f666b842ae2b925bf30703910481c67c89edc0a6b42e09d2b2168d"
+          }' > review/fixed/images
+          printf '%s' '{"version":"0.2.26-rc6","platform":"linux/amd64","nominal_bytes":10737418240,"nominal_inodes":327680,"min_free_bytes":8589934592,"min_free_inodes":262144,"host_reserve":4294967296,"memory":4294967296,"cpus":2,"pids":128,"timeout":180,"parallelism":1,"production_enabled":false}
+          ' > review/fixed/resources
+          env -i PATH=/usr/bin:/bin /usr/bin/python3 -ISB review/receipt_check.py "$RUNNER_TEMP/facts" > receipt.json
+          cat receipt.json >> "$GITHUB_STEP_SUMMARY"
