@@ -1,0 +1,215 @@
+name: Independent reader rebuild without checkout
+on:
+  push:
+    branches: [stage2-abi-153165e]
+    paths: ['.github/workflows/sensor-rebuild.yml']
+permissions: {}
+jobs:
+  rebuild:
+    if: github.repository_id == '1484467955' && github.actor_id == '360750771' && github.event.before == '0000000000000000000000000000000000000000' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Compile only and check the fixed kernel layout
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          mkdir isolated
+          cd isolated
+          cat > teardown_reader.c <<'SRC'
+          /* Single fixed fixture object in a fresh private directory. Links expire on close. */
+          #include <stdio.h>
+          #include <time.h>
+          #include <string.h>
+          #include <unistd.h>
+          #include <stdint.h>
+          #include <stdlib.h>
+          typedef unsigned long long word;
+          extern void *bpf_object__open_file(const char *,const void *);
+          extern long libbpf_get_error(const void *);
+          extern int bpf_object__load(void *);
+          extern void *bpf_object__find_program_by_name(const void *,const char *);
+          extern void *bpf_program__attach(const void *);
+          extern int bpf_object__find_map_fd_by_name(const void *,const char *);
+          extern int bpf_map_lookup_elem(int,const void *,void *);
+          extern int bpf_link__destroy(void *);
+          extern void bpf_object__close(void *);
+          static word stamp(void) {
+              struct timespec t;
+              if (clock_gettime(CLOCK_MONOTONIC,&t)) return 0;
+              return (word)t.tv_sec*1000000000ULL+t.tv_nsec;
+          }
+          /* A callback after the last accepted map read cannot repair missing proof.
+           * Closing a link must not change the accepted snapshot. */
+          static int complete(const word *r, word serial, word armed, word closing) {
+              return serial && r[0]==serial && r[1]==1 && r[2]==1 && r[6]==1 &&
+                     r[10]==0 && r[11]==1 && r[19] && armed &&
+                     armed<r[16] && r[16]<=r[17] && r[17]<=closing &&
+                     armed<r[18] && r[18]<=closing;
+          }
+          int main(int argc,char **argv) {
+              int owned=argc==2 && strcmp(argv[1],"--cell")==0;
+              if (argc!=1 && !owned) return 5;
+              word armed_ns=0,closing_ns=0;
+              const char *names[]={"pid_end","mem_end","mem_offline","bind_fixture"};
+              void *links[4]={0};
+              void *obj=bpf_object__open_file("fixture.o",NULL);
+              if (!obj || libbpf_get_error(obj)) return 1;
+              int rc=2;
+              if (bpf_object__load(obj)) goto done;
+              int fd=bpf_object__find_map_fd_by_name(obj,"sample_map");
+              if (fd<0) goto done;
+              for(int i=0;i<4;i++){
+                  void *prog=bpf_object__find_program_by_name(obj,names[i]);
+                  if(!prog) goto done;
+                  void *link=bpf_program__attach(prog);
+                  if(!link || libbpf_get_error(link)) goto done;
+                  links[i]=link;
+              }
+              armed_ns=stamp();
+              unsigned key=0;
+              word row[25]={0}, snapshot[25]={0}, serial=0;
+              int armed=0,partial=0;
+              for(int i=0;i<180;i++){
+                  if (bpf_map_lookup_elem(fd,&key,row)) goto done;
+                  if (!armed && row[1]==1 && row[0]) {
+                      serial=row[0];
+                      printf("BOUND %llu\n",row[0]); fflush(stdout); armed=1;
+                  }
+                  if (owned && armed) {
+                      /* The supervisor releases this private pipe only after teardown.
+                       * EOF without the one-byte commit means the supervisor failed. */
+                      char msg;
+                      if (read(STDIN_FILENO,&msg,1)!=1 || msg!='D' ||
+                          read(STDIN_FILENO,&msg,1)!=0) { partial=1; break; }
+                      for (int j=0;j<100;j++) {
+                          if (bpf_map_lookup_elem(fd,&key,row)) goto done;
+                          if (row[10] || (row[2] && row[6] && row[11])) break;
+                          usleep(20000);
+                      }
+                      break;
+                  }
+                  if (row[10] || (row[2] && row[6])) break;
+                  /* Bound observers span private layer cleanup, still under timeout(50). */
+                  usleep(armed ? 220000 : 100000);
+              }
+              if (owned && !armed) goto done;
+              memcpy(snapshot,row,sizeof(row));
+              closing_ns=stamp();
+              rc=partial ? 6 : 0;
+          done:
+              for(int i=3;i>=0;i--) if(links[i] && bpf_link__destroy(links[i])) rc=3;
+              word detached_ns=stamp();
+              if(rc==0 || rc==6){
+                  printf("WINDOW %llu %llu %llu\n",armed_ns,closing_ns,detached_ns);
+                  if (bpf_map_lookup_elem(fd,&key,row)) rc=4;
+                  else {
+                      if (!partial && (!complete(snapshot,serial,armed_ns,closing_ns) ||
+                          detached_ns<closing_ns || memcmp(snapshot,row,sizeof(row)))) rc=7;
+                      printf("%s",rc==0 ? "FINAL" : "PARTIAL");
+                      for(int i=0;i<25;i++) printf(" %llu",row[i]);
+                      puts("");
+                  }
+              }
+              bpf_object__close(obj);
+              return rc;
+          }
+          SRC
+          echo '44b6747e82a80667ad4d6352aa7312d76bde3212f28a489acac7457b9917caf5  teardown_reader.c' | sha256sum -c -
+          cat > type_dump.c <<'SRC'
+          /* Offline BTF C declarations via the public libbpf ABI. No BPF load or attach. */
+          #include <stdarg.h>
+          #include <stdint.h>
+          #include <stdio.h>
+          #include <stdlib.h>
+          struct btf;
+          struct btf_dump;
+          extern struct btf *btf__parse_raw(const char *, const void *);
+          extern int btf__find_by_name_kind(const struct btf *, const char *, uint32_t);
+          extern struct btf_dump *btf_dump__new(const struct btf *, void (*)(void *,const char *,va_list), void *, const void *);
+          extern int btf_dump__dump_type(struct btf_dump *, uint32_t);
+          extern void btf_dump__free(struct btf_dump *);
+          extern void btf__free(struct btf *);
+          extern long libbpf_get_error(const void *);
+          static void output(void *unused,const char *fmt,va_list args) {
+              (void)unused;
+              if (vprintf(fmt,args)<0) exit(5);
+          }
+          int main(void) {
+              const char *types[]={"mem_cgroup","pids_cgroup","cgroup","kernfs_node","task_struct","css_set"};
+              struct btf *b=btf__parse_raw("/sys/kernel/btf/vmlinux",NULL);
+              if (!b || libbpf_get_error(b)) return 1;
+              struct btf_dump *d=btf_dump__new(b,output,NULL,NULL);
+              if (!d || libbpf_get_error(d)) return 2;
+              for (unsigned i=0;i<sizeof(types)/sizeof(*types);i++) {
+                  int id=btf__find_by_name_kind(b,types[i],4);
+                  if (id<=0 || btf_dump__dump_type(d,id)) return 3;
+              }
+              btf_dump__free(d);
+              btf__free(b);
+              return fflush(stdout)==0 ? 0:4;
+          }
+          SRC
+          echo '1bfdcb6c2c123f4bf0205e49d4f31ebae20778e097987145172baeb02c083b34  type_dump.c' | sha256sum -c -
+          cat > counter_types.c <<'SRC'
+          /* Compile-only projection. No hook, no helper calls, no loader.
+           * Enum positions are separately checked against this host's BTF before compilation.
+           */
+          #include "types.h"
+          #define CHECK(t,f) _Static_assert(sizeof(((struct t *)0)->f)==8,#t "." #f)
+          CHECK(mem_cgroup,memory.watermark);
+          CHECK(mem_cgroup,memory_events[0].counter);
+          CHECK(pids_cgroup,events[0].counter);
+          CHECK(cgroup,self.serial_nr);
+          CHECK(kernfs_node,id);
+          #define LENGTH(t,f) (sizeof(((struct t *)0)->f)/sizeof(((struct t *)0)->f[0]))
+          _Static_assert(LENGTH(mem_cgroup,memory_events)==10,"memory event inventory");
+          _Static_assert(LENGTH(pids_cgroup,events)==2,"unexpected PID array extent");
+          #define OFF(t,f) __builtin_offsetof(struct t,f)
+          const unsigned long long layout[] = {
+              OFF(mem_cgroup,css),OFF(mem_cgroup,memory.watermark),
+              OFF(mem_cgroup,memory_events[OOM].counter), OFF(mem_cgroup,memory_events[KILL].counter),
+              OFF(pids_cgroup,css), OFF(pids_cgroup,events[0].counter), OFF(pids_cgroup,events[1].counter),
+              OFF(cgroup_subsys_state,cgroup),OFF(cgroup,self.serial_nr),
+              OFF(cgroup,kn),OFF(kernfs_node,id)
+          };
+          SRC
+          echo '42fa323d2457c4c3528137edaa0633edc0dd3dc2380d5623cb431fb42560b998  counter_types.c' | sha256sum -c -
+          env -i PATH=/usr/bin:/bin LC_ALL=C python3 -ISB - <<'CHECK'
+          hosts={'3.11': '051004385583e01f2390039f8eb2c473cb5fb24f4449fc7de308001288e19133', '3.12': '9da1a09bed0484ccaa8a7e07b38839820a935859e29b483fee52f282f72a3ea7', '3.13': '051004385583e01f2390039f8eb2c473cb5fb24f4449fc7de308001288e19133'}
+          expected={'reader': '8ef1b9101dfc15676f1cb865b7ea1793aac113205ca054927866e1556cb2f506', 'header': 'c50fe178350cec5491b8f5ba9dc95d8eaa880ef9132c8f9936464c2e6ee8d366', 'offsets': {'css_group': 0, 'group_kn': 256, 'group_serial': 80, 'mem_css': 0, 'node_id': 96, 'oom': 1056, 'oom_kill': 1064, 'peak': 368, 'pid_css': 0, 'pid_slot0': 344, 'pid_slot1': 352}, 'objects': {'bpfel': '6d1c0871de29b8680135d0503ab9325292a5c1c5291167cc6e01bcc683d84093', 'x86_64-linux-gnu': '2a934d3217ea686d80c846aad47cd101b03fb17e2a7fbeb21d545d8e67544c6a'}, 'clang': 'Ubuntu clang version 18.1.3 (1ubuntu1)'}
+          import hashlib,os,subprocess,json,struct
+          from pathlib import Path
+          def sha(path):return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+          def run(*cmd):return subprocess.check_output(cmd,timeout=20)
+          if not os.getuid():raise ValueError('root')
+          for n in ('reader','dump'):
+              src='teardown_reader.c' if n=='reader' else 'type_dump.c'
+              run('gcc','-Wall','-Werror',str(Path(src).resolve()),'-l:libbpf.so.1','-o',n)
+          Path('types.h').write_bytes(run('./dump'))
+          facts=dict(reader=sha('reader'),btf=sha('/sys/kernel/btf/vmlinux'),header=sha('types.h'),
+                     objects={},clang=run('clang','--version').decode().splitlines()[0])
+          for t in ('x86_64-linux-gnu','bpfel'):
+              obj=t+'.o'
+              run('clang','-target',t,'-O2','-Wno-unknown-attributes','-Wno-visibility','-fno-addrsig',
+                  '-I.','-DOOM=3','-DKILL=4','-c',str(Path('counter_types.c').resolve()),'-o',obj)
+              facts['objects'][t]=sha(obj)
+              # Decode the ELF64 .rodata directly instead of parsing formatted readelf output.
+              data=Path(obj).read_bytes()
+              if data[:6]!=b'\x7fELF\x02\x01':raise ValueError('ELF')
+              offset=struct.unpack_from('<Q',data,40)[0]
+              width,n,table=struct.unpack_from('<HHH',data,58)
+              sections=[struct.unpack_from('<IIQQQQIIQQ',data,offset+i*width) for i in range(n)]
+              def body(s):return data[s[4]:s[4]+s[5]]
+              strings=body(sections[table])
+              raw,=[body(s) for s in sections if strings[s[0]:].split(b'\0')[0]==b'.rodata']
+              keys='mem_css peak oom oom_kill pid_css pid_slot0 pid_slot1 css_group group_serial group_kn node_id'.split()
+              decoded=dict(zip(keys,struct.unpack('<11Q',raw),strict=True))
+              if facts.setdefault('offsets',decoded)!=decoded:raise ValueError('ABI')
+          print('OBSERVED='+json.dumps(facts,sort_keys=True),flush=True)
+          btf=facts.pop('btf')
+          print('EXACT_KERNEL_MATCH='+json.dumps([k for k in hosts if hosts[k]==btf]))
+          if facts!=expected:raise ValueError([k for k in facts if facts[k]!=expected[k]])
+          CHECK
