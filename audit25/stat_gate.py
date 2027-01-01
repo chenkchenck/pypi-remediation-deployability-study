@@ -1,6 +1,8 @@
 """Independent input contracts for the fixed estimator. No change to its estimates."""
 import collections as c
 import math
+import csv,hashlib,io
+from pathlib import Path
 from verify import check as require
 
 def validate_design(rows):
@@ -41,7 +43,28 @@ def validate_cohort(rows,original):
             all(len(g)==int(g[0]['stratum_n_h']) for g in groups.values()) and
             sum(int(g[0]['stratum_N_h']) for g in groups.values())==4949,'allocation')
 
+P2_SHA256='0c67c1c3badf7ba15f90205fa7a1d8718bcaeff9fbec8c91723f1b756b087617'
+
+def fixed_sample():
+    # Hash and parse exactly the same bytes, never a supplied cohort or export.
+    data=(Path(__file__).resolve().parents[1]/'data/p2_target_results.csv').read_bytes()
+    require(hashlib.sha256(data).hexdigest()==P2_SHA256,'fixed P2')
+    return list(csv.DictReader(io.StringIO(data.decode('utf-8-sig'),newline=''),strict=True))
+
 def validate_endpoints(cohort,merged,versions):
+    versions=tuple(versions)
+    require(versions==('3.11','3.12','3.13'),'versions')
+    original=fixed_sample()
+    validate_cohort(cohort,original)
+    eligible={r['target_id']:r for r in original if r['usability_status'] in ('usable','yanked_release')}
+    expected={(t,v,'linux-x86_64-glibc-container') for t in eligible for v in versions}
+    observed=[(r['target_id'],r['python_version'],r['platform_profile']) for r in merged]
+    require(len(expected)==len(observed)==1155 and set(observed)==expected,'observations')
+    for row in merged:
+        source=eligible[row['target_id']]
+        for key in ('canonical_name','canonical_version','design_weight'):
+            require(row.get(key)==source[key],'export '+key)
+        require(row.get('install') in ('success','failed'),'install outcome')
     domain={r['target_id']:int(r['usability_status']=='usable') for r in cohort}
     for py in versions:
         measured={r['target_id']:{'success':1,'failed':0}[r['install']] for r in merged if r['python_version']==py}

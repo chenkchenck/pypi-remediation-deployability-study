@@ -1,4 +1,4 @@
-import sys,unittest
+import sys,unittest,csv
 from pathlib import Path
 from unittest.mock import patch
 from measured_endpoints import PLATFORM,validate
@@ -21,12 +21,17 @@ def synthetic_pins(rows,reviews):
 class Gate(unittest.TestCase):
     def test_complete(self):
         versions=('3.11','3.12','3.13')
-        cohort=[dict(target_id=str(i),usability_status='usable' if i<383 else 'yanked_release')
-                for i in range(385)]
+        # Only the measurement outcomes are synthetic. Preserve all 420 design rows.
+        with (Path(__file__).resolve().parents[1]/'data/p2_target_results.csv').open(
+                encoding='utf-8-sig',newline='') as f:
+            cohort=list(csv.DictReader(f,strict=True))
         rows=[dict(target_id=r['target_id'],python_version=v,platform_profile=PLATFORM,
+                   design_weight=r['design_weight'],canonical_name=r['canonical_name'],
+                   canonical_version=r['canonical_version'],
                    install='success',build='success',import_smoke_test='success',failure_stage='',
                    failure_class='',failure_rationale='',overall_status='installed_verified',
-                   end_to_end_verified='success',measurement_tool_error='false',network_denied_count='0') for r in cohort for v in versions]
+                   end_to_end_verified='success',measurement_tool_error='false',network_denied_count='0') for r in cohort
+              if r['usability_status'] in ('usable','yanked_release') for v in versions]
         reviews=[dict(key=[r['target_id'],r['python_version'],PLATFORM],install='success',
                       build='success',import_smoke_test='success',failure_stage=None,original_category=None,
                       statistical_endpoint=1,measurement_validity='valid',issues=[],
@@ -89,3 +94,23 @@ class Gate(unittest.TestCase):
                          end_to_end_verified='failed'),patch.dict(reviews[i],**common,
                          original_category=category,statistical_endpoint=value):
                         validate(cohort,rows,reviews,versions,trusted=synthetic_pins(rows,reviews))
+
+            for key in ('canonical_name','canonical_version','design_weight'):
+                for i in (0,-1):
+                    with self.subTest(i=i,key=key),patch.dict(rows[i],{key:'tampered'}):
+                        with self.assertRaisesRegex(ValueError,'export '+key):
+                            validate(cohort,rows,reviews,versions,trusted=synthetic_pins(rows,reviews))
+            extra=cohort+[cohort[0]]
+            short=list(cohort)
+            short.remove(next(a for a in cohort if a['usability_status']=='not_found'))
+            for wrong,reason in [(extra,'duplicate'),(short,'frame size')]:
+                with self.assertRaisesRegex(ValueError,reason):
+                    validate(wrong,rows,reviews,versions,trusted=pins)
+            yanked=next(a for a in cohort if a['usability_status']=='yanked_release')
+            for item,field,val,reason in [
+                (yanked,'usability_status','usable','P2 identity'),
+                (cohort[0],'sampling_group','typo','sampling_group'),
+                (cohort[0],'stratum_id','other','P2 identity'),
+                (cohort[0],'inclusion_probability','0','P2 identity')]:
+                with self.subTest(field=field),patch.dict(item,{field:val}),self.assertRaisesRegex(ValueError,reason):
+                    validate(cohort,rows,reviews,versions,trusted=pins)
