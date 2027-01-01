@@ -10,7 +10,7 @@ permissions:
 jobs:
   parser-tests:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -70,7 +70,7 @@ jobs:
           print('HOST_FACTS '+json.dumps(record,sort_keys=True))
           PY
       - name: Verify temporary restricted upstream transport on an exclusive hosted engine
-        if: github.event_name == 'push' && github.ref == 'refs/heads/stage2-terminal-evidence-rc6' && github.event.before == 'aadbf9b636c982ad5af95d67af0c794c1eb19628' && github.run_attempt == 1
+        if: github.event_name == 'push' && github.ref == 'refs/heads/stage2-terminal-evidence-rc6' && github.event.before == 'd5f7bad2c900f7825b3050268c3b825912c49ad7' && github.run_attempt == 1
         env:
           S2_DISPOSABLE_HOST: ${{ runner.environment }}
         timeout-minutes: 7

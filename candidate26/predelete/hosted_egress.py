@@ -7,7 +7,7 @@ from cold_destinations import mappings,resolve_public,check_peers
 from cold_policy import TABLE,validate
 from cold_schedule import CONFIG
 from cold_control import INDEX,MEDIA
-from onefile import pinned
+from onefile import pinned,valid_media
 from request_window import require,canonical,unique
 from index_evidence import digest,select,_embedded_metadata
 
@@ -28,10 +28,17 @@ try:
 except ValueError as exc:
     if str(exc)!='control route' or peers:raise
 print('ROUTE_REJECTED',flush=True)
+from contextlib import contextmanager
+headers=[]
+@contextmanager
+def captured(url,media):
+    with get(url,media) as response:
+        headers.append(response.headers.get_all('Content-Type'))
+        yield response
 def save(url,body):
-    print(json.dumps(dict(url=url,peer=peers[-1],data=base64.b64encode(body).decode())),flush=True)
+    print(json.dumps(dict(url=url,peer=peers[-1],content_types=headers[-1],data=base64.b64encode(body).decode())),flush=True)
     return digest(body)
-print(json.dumps(collect(get,save,index_limit=1000000)),flush=True)
+print(json.dumps(collect(captured,save,index_limit=1000000)),flush=True)
 """
 
 def emit(kind,data):
@@ -84,10 +91,13 @@ def verify(raw,addresses):
     bodies=[base64.b64decode(o['data'],validate=True) for o in objects]
     index,metadata,wheel=bodies
     entries=[]
-    for flag,body in [(True,metadata),(False,wheel)]:
+    require(objects[0]['content_types']==[MEDIA],'index media')
+    for flag,body,row in [(True,metadata,objects[1]),(False,wheel,objects[2])]:
         url,size,pin=pinned(flag)
         selected=select(INDEX,index,digest(index),url)
         require(len(body)==size and digest(body)==selected['sha256']==pin,'body')
+        require(valid_media(row['content_types']),'body media')
+        selected['content_types']=row['content_types']
         entries.append(selected)
     _embedded_metadata(wheel,entries[1]['filename'],metadata)
     require(report==dict(index_sha256=digest(index),objects=entries,synthetic=True,production_eligible=False),'report')
