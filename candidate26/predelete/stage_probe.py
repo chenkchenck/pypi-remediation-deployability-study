@@ -90,17 +90,20 @@ def loaded_programs(info,row):
                 hits=re.findall('^'+name+r':\s*(\S+)$',rec['info'],re.M)
                 need(len(hits)==1,'kernel field '+name)
                 return hits[0]
-            if 'bpf-prog' in rec['kind']:
+            if rec['kind']=='anon_inode:bpf-prog':
                 pid=int(field('prog_id'))
                 tag=field('prog_tag')
                 need(pid>0 and pid not in programs and re.fullmatch('[a-f0-9]{16}',tag),'program tag')
                 programs[pid]=[fd,tag]
-            elif 'bpf-link' in rec['kind']:
+            elif rec['kind']=='anon_inode:bpf_link':
                 link=int(field('link_id'))
                 need(link>0 and link not in links,'link identity')
-                links[link]=[fd,int(field('prog_id'))]
+                need(field('link_type')=='tracing' and field('attach_type')=='24','tracing link')
+                links[link]=[fd,int(field('prog_id')),field('prog_tag'),int(field('target_btf_id'))]
         need(len(programs)==len(links)==4 and {x[1] for x in links.values()}==set(programs),
              'program attachment inventory')
+        need(all(programs[pid][1]==tag and target>0 for _,pid,tag,target in links.values())
+             and len({x[3] for x in links.values()})==4,'program tag or target')
         return programs,links
     start=inventory(a)
     need(start==inventory(b),'loaded program drift')

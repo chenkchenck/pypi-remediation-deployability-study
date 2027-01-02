@@ -121,3 +121,27 @@ class Window(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'cold release scope'):
                 w.release_payload(self.start,row,stream)
             self.assertEqual(stream.write.call_count,1)
+
+
+class ReaderLinks(unittest.TestCase):
+    def test_tracing_fds(self):
+        from stage_probe import loaded_programs
+        from copy import deepcopy
+        fds={}
+        for i in range(4):
+            info=f'prog_id:\t{100+i}\nprog_tag:\t{i+1:016x}\n'
+            fds[str(i)]=dict(kind='anon_inode:bpf-prog',info=info)
+            fds[str(i+4)]=dict(kind='anon_inode:bpf_link',info=info+
+                f'link_type:\ttracing\nlink_id:\t{i+1}\nattach_type:\t24\ntarget_btf_id:\t{i+11}\n')
+        a=dict(identity=dict(exe='a'*64,pid=1,birth=2,parent=3),descriptors=fds,begin=3,end=4)
+        b=dict(deepcopy(a),begin=7,end=8)
+        m=dict(before_workload=a,after_teardown=b,reader_sha256='a'*64,bound_ns=2,
+               cell_released_ns=6,signal_ns=9)
+        row=dict(released=5)
+        self.assertEqual(len(loaded_programs(m,row)[1]),4)
+        original=b['descriptors']['4']
+        for fld,old,new in [('kind','bpf_link','other'),('info','0000000000000001','000000000000000f'),
+                            ('info','link_id:\t1','link_id:\t9'),('info','prog_id:\t100','prog_id:\t110')]:
+            with self.subTest(field=fld,value=new):
+                b['descriptors']['4']=dict(original,**{fld:original[fld].replace(old,new)})
+                with self.assertRaises(ValueError):loaded_programs(m,row)
