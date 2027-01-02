@@ -128,7 +128,8 @@ def exercise(out,identity):
     comparisons=compare(data,analysis)
     run.write(out/'report.json',dict(scope='synthetic',authorized=False,identity=identity,
               pilot=pilot_result,full=full,missing_shard='rejected',standard=1149,yanked=6,
-              reference=comparisons,files=run.files(out)))
+              reference=comparisons,controls_sha256=sha((out/"control-review.json").read_bytes()),
+              files=run.files(out)))
 
 
 if __name__=='__main__':
@@ -136,7 +137,18 @@ if __name__=='__main__':
                   attempt=os.environ['GITHUB_RUN_ATTEMPT'])
     require(identity['commit']==os.environ['GITHUB_SHA'],'checkout')
     out=Path(sys.argv[1]).resolve()/'synthetic'
+    raw=(out.parent/'control-review.json').read_bytes()
+    controls=run.json.loads(raw)
+    require(controls['identity']==identity and controls['scope']=='synthetic'
+            and controls['production_eligible'] is controls['independent_authority'] is False
+            and controls['terminal']=='INCONCLUSIVE'
+            and [c['version'] for c in controls['controls']]==list(run.VERSIONS)
+            and all(len(c['resource'])==len(c['observations'])==10
+                    and c['production_eligible'] is False and c['terminal']=='INCONCLUSIVE'
+                    and c['measurement_validity']=='review' for c in controls['controls']),
+            'synthetic control scope')
     out.mkdir()
+    (out/'control-review.json').write_bytes(raw)
     with tempfile.TemporaryDirectory() as tmp:
         run.release=Path(tmp)/'release'
         run.pkg=run.release/'package'
