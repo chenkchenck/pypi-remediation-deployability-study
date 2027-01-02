@@ -136,8 +136,12 @@ def bind(out,root,stack,leaf,inode,*,cell=False,cold=False):
     src=Path(__file__).resolve().parent
     out['host_reader']=os.getpid()
     need(type(inode) is int and inode>0 and leaf.stat().st_ino==inode,'pinned leaf')
-    sp.run(['clang','-O2','-g','-target','bpfel','-Wno-unknown-attributes','-Wno-visibility',
-            '-I.',f'-DHOST_READER={os.getpid()}ULL',f'-DFIXTURE_ID={inode}ULL','-c',src/'teardown.bpf.c','-o','fixture.o'],cwd=root,check=True)
+    # Normalize only build paths, preserving the original program and debug information.
+    with (root/'teardown.bpf.c').open('xb') as f:
+        f.write((src/'teardown.bpf.c').read_bytes())
+    sp.run(['clang','-O2','-g','-fdebug-compilation-dir=.',f'-fdebug-prefix-map={root}=.',
+            '-target','bpfel','-Wno-unknown-attributes','-Wno-visibility',
+            '-I.',f'-DHOST_READER={os.getpid()}ULL',f'-DFIXTURE_ID={inode}ULL','-c','teardown.bpf.c','-o','fixture.o'],cwd=root,check=True)
     out['fixture_sha256']=digest(root/'fixture.o')
     log=root/'output'
     if cell:need(os.geteuid()==0 and out.get('scope')=='synthetic-only','host only')

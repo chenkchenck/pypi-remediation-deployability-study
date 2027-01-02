@@ -7,6 +7,7 @@ from terminal_audit import review as terminal
 from ledger import need,wire
 from verify import sha
 from evidence import decode
+from rebuild import bind,rebuild
 images={'3.11':'9d7e0f964ba1348eed5805424131844dd261277ec623f70cf9adbebcf3e08cac','3.12':'d497f3e5689c500c07dd6c13dee73cd21ed4da604e09ecd99059843c09ab8cd6','3.13':'1027b00b5e347f838a953a6788820eaa24d51a61a13570020011bb85b86ae598'}
 def review(files,v,commit,run):
     need("late_review.json" in files,"official late review missing")
@@ -133,7 +134,10 @@ def audit(raw,v,commit,run):
                         *[('link',x[0]) for x in links],*[('prog',x[1]) for x in links]]:
             need((k,ident) not in seen,'reused identity')
             seen.add((k,ident))
+        roles=bind(m,decode(raw['kernel-targets.json']),links)
         evidence.append(dict(stage=name,execution=m['execution'],links=links,reader=a['identity'],
+                        callback_links=roles,leaf=m['group'][1],host_reader=m['host_reader'],
+                        object_sha256=m['fixture_sha256'],compiler=m['abi']['clang'],header=m['abi']['header_sha256'],
                         raw_sha256=sha(raw['late-'+name+'.json'])))
     need(len(evidence)==10,'stage coverage')
     return dict(version=v,observations=evidence,resource=result['records'],
@@ -203,5 +207,6 @@ if __name__=='__main__':
     else:
         need(sys.argv[1:]==['review'],'operation')
         report=intake(temp/'controls',identity,decode(os.environ['TRIAL_OUTPUTS']))
+        report['rebuild']=rebuild(temp/'controls',report['controls'])
         with (temp/'control-review.json').open('xb') as f:
             f.write(wire(report))

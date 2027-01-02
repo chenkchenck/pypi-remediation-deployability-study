@@ -104,6 +104,10 @@ def loaded_programs(info,row):
              'program attachment inventory')
         need(all(programs[pid][1]==tag and target>0 for _,pid,tag,target in links.values())
              and len({x[3] for x in links.values()})==4,'program tag or target')
+        from accounting_inventory import OBSERVER_CALLBACKS
+        targets=info['abi']['btf']['observer_targets']
+        need(set(targets)==set(OBSERVER_CALLBACKS) and all(type(n) is int and n>0 for n in targets.values())
+             and {x[3] for x in links.values()}==set(targets.values()),'callback targets')
         return programs,links
     start=inventory(a)
     need(start==inventory(b),'loaded program drift')

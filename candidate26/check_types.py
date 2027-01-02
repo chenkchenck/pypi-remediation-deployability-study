@@ -20,7 +20,7 @@ def run(out,root):
         out['step']=str(args[0])
         return subprocess.run(args,stdout=stream,cwd=root,timeout=20,check=True).stdout
     raw=Path('/sys/kernel/btf/vmlinux').read_bytes()
-    out['btf']=inspect(raw)
+    out['btf']=inspect(raw,with_targets=True)
     offsets,enums=layout(raw)
     out['enums']=enums
     out['pid_semantics']='INCONCLUSIVE'

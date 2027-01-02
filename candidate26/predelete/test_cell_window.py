@@ -137,7 +137,16 @@ class ReaderLinks(unittest.TestCase):
         b=dict(deepcopy(a),begin=7,end=8)
         m=dict(before_workload=a,after_teardown=b,reader_sha256='a'*64,bound_ns=2,
                cell_released_ns=6,signal_ns=9)
+        from accounting_inventory import OBSERVER_CALLBACKS
+        ids=dict(zip(OBSERVER_CALLBACKS,range(11,15)))
+        m['abi']={'btf':{'observer_targets':ids}}
         row=dict(released=5)
+        wrong=deepcopy(m)
+        for sample in ('before_workload','after_teardown'):
+            link=wrong[sample]['descriptors']['4']
+            link['info']=link['info'].replace('target_btf_id:\t11','target_btf_id:\t1001')
+        with self.assertRaisesRegex(ValueError,'callback targets'):
+            loaded_programs(wrong,row)
         self.assertEqual(len(loaded_programs(m,row)[1]),4)
         original=b['descriptors']['4']
         for fld,old,new in [('kind','bpf_link','other'),('info','0000000000000001','000000000000000f'),
@@ -145,3 +154,20 @@ class ReaderLinks(unittest.TestCase):
             with self.subTest(field=fld,value=new):
                 b['descriptors']['4']=dict(original,**{fld:original[fld].replace(old,new)})
                 with self.assertRaises(ValueError):loaded_programs(m,row)
+
+    def test_fixture_btf_numbering(self):
+        import struct
+        from accounting_inventory import inspect,OBSERVER_CALLBACKS
+        def build(names):
+            strings=b'\0'
+            types=struct.pack('<III',0,2<<24,0)
+            for name in names:
+                types+=struct.pack('<III',len(strings),12<<24,1)
+                strings+=name.encode()+b'\0'
+            return struct.pack('<HBBIIIII',0xeb9f,1,0,24,0,len(types),len(types),len(strings))+types+strings
+        callbacks=OBSERVER_CALLBACKS
+        targets=inspect(build(callbacks),with_targets=True)['observer_targets']
+        self.assertEqual(targets,dict(zip(callbacks,range(2,6))))
+        for names in (callbacks[:-1],callbacks+callbacks[:1]):
+            with self.assertRaisesRegex(ValueError,'invalid type inventory'):
+                inspect(build(names),with_targets=True)

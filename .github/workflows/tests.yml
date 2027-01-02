@@ -78,7 +78,7 @@ jobs:
         timeout-minutes: 7
         run: python -ISB candidate26/predelete/hosted_egress.py
   trial:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/stage2-terminal-evidence-rc6' && github.event.before == '0f37a38b21cee1016e801896c7fbb3ad9c427738' && github.run_attempt == 1
+    if: github.event_name == 'push' && github.ref == 'refs/heads/stage2-terminal-evidence-rc6' && github.event.before == '0c24a7602b2e37e8bab7c0b141ed24c15cc48a90' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     outputs:
@@ -99,6 +99,7 @@ jobs:
         env:
           S2_DISPOSABLE_HOST: ${{ runner.environment }}
         run: /usr/bin/python3 -ISB candidate26/predelete/hosted_dual.py
+      - run: /usr/bin/python3 -ISB candidate26/intake/rebuild.py inventory
       - id: upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

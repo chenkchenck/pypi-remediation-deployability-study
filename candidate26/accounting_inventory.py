@@ -18,7 +18,9 @@ WIDTH={0:0,1:4,2:0,3:12,4:12,5:12,6:8,7:0,8:0,9:0,10:0,11:0,
 def require(b):
     if not b:raise ValueError('invalid type inventory')
 
-def inspect(raw):
+OBSERVER_CALLBACKS=('pids_css_free','mem_cgroup_css_free','mem_cgroup_css_offline','pids_current_read')
+
+def inspect(raw,*,with_targets=False):
     magic,version,flags,base,off,size,so,ss=struct.unpack_from('<HBBIIIII',raw)
     require((magic,version,flags)==(0xeb9f,1,0) and 24<=base and off+size<=so
             and base+so+ss==len(raw) and ss>0)
@@ -29,8 +31,11 @@ def inspect(raw):
         return strings[pos:strings.index(0,pos)].decode('ascii')
     types={}
     callbacks=set()
+    targets={}
+    type_id=0
     i=base+off
     while i<base+off+size:
+        type_id+=1
         n,info,_=struct.unpack_from('<III',raw,i)
         k=(info>>24)&31
         length=info&65535
@@ -44,7 +49,14 @@ def inspect(raw):
             types.setdefault(key,[]).append(sorted(names&FIELDS[key]))
         if k==12 and name(n) in FUNCTIONS:callbacks.add(name(n))
         i=end
-    return dict(structures=types,callbacks=sorted(callbacks),sha256=hashlib.sha256(raw).hexdigest())
+        if with_targets and k==12 and name(n) in OBSERVER_CALLBACKS:
+            require(name(n) not in targets)
+            targets[name(n)]=type_id
+    result=dict(structures=types,callbacks=sorted(callbacks),sha256=hashlib.sha256(raw).hexdigest())
+    if with_targets:
+        require(set(targets)==set(OBSERVER_CALLBACKS))
+        result['observer_targets']=targets
+    return result
 
 if __name__=='__main__':
     require(os.getuid()!=0 and os.environ['GITHUB_RUN_ATTEMPT']=='1')
