@@ -263,3 +263,83 @@ class FullIntake(unittest.TestCase):
             validate(stat_gate.fixed_sample(),rows,reviews,('3.11','3.12','3.13'),trusted=pins)
             with self.assertRaisesRegex(ValueError,'global execution identity'):
                 run()
+
+
+class PilotIntake(unittest.TestCase):
+    def test_frozen_selection_and_host_reviews(self):
+        import io,json,tempfile
+        from outcome_guard import STAGES,encode,sha,projection
+        from measured_endpoints import validate_pilot
+        from test_outcome_guard import fixture
+        root=Path(__file__).resolve().parents[1]
+        with patch.object(sys,'path',[str(root/'audit25'),*sys.path]),tempfile.TemporaryDirectory() as td:
+            import run
+            from verify import IMAGES
+            base=Path(td)
+            with patch.object(run,'release',base/'release'),patch.object(run,'pkg',base/'release/package'):
+                run.extract(run.release)
+                plan=run.selection(base/'selected')
+            targets=(base/'selected'/run.pilot_csv).read_bytes()
+            audit=(base/'selected'/run.audit).read_bytes()
+            picks={d['target_id']:d for d in csv.DictReader(io.StringIO(targets.decode('utf-8-sig')))}
+            self.assertEqual((len(picks),len(plan)),(12,36))
+            # Every installation fails normally: no success-rate filter.
+            records=[]
+            reviews=[]
+            for t,v,p in sorted(plan):
+                r=fixture('dependency_resolution_failure')
+                r.update({k:picks[t][k] for k in ('target_id','canonical_name','canonical_version',
+                                                 'design_weight','size_tier','sampling_cell')})
+                r.update(python_version=v,image_digest=IMAGES[v].split('@')[1])
+                stages=[]
+                r['evidence_manifest']['measurement_tool_error_reasons']=[]
+                for name,log in r['evidence_manifest']['stage_logs'].items():
+                    eid=t+'-'+v+'-'+name
+                    online=name==STAGES[4]
+                    log.update(execution_id=eid,stdout='',stderr='conflict' if online else '',
+                               audit_status='ok' if online else 'not_applicable',
+                               report_parse_status='not_expected_on_nonzero_exit' if online else 'not_applicable')
+                    stages.append(dict(stage=name,execution_id=eid,log_sha256=sha(encode(log,True)),
+                        host=dict(execution_id=eid,measurement_validity='valid',signals=[])))
+                reviews.append(dict(key=[t,v,p],shard='pilot',stages=stages,
+                    install='failed',build='not_applicable',import_smoke_test='not_applicable',
+                    failure_stage=r['failure_stage'],original_category=r['failure_category'],
+                    measurement_validity='valid',production_eligible=True,issues=[],
+                    infrastructure_error=False,statistical_endpoint=0))
+                records.append(r)
+
+            def evaluate(csv_bytes=targets,audit_bytes=audit):
+                raw=b''.join(encode(r)+b'\n' for r in records)
+                rows=[projection(r,sha(raw)) for r in records]
+                for r,h in zip(records,reviews,strict=True):
+                    h['record_sha256']=sha(encode(r))
+                pins=synthetic_pins(rows,reviews)
+                f=io.StringIO(newline='')
+                w=csv.DictWriter(f,fieldnames=list(rows[0]))
+                w.writeheader()
+                w.writerows(rows)
+                export=f.getvalue().encode()
+                pins.update(selection=[sha(csv_bytes),sha(audit_bytes)],shards={'pilot':[sha(raw),sha(export)]})
+                return validate_pilot(raw,export,csv_bytes,audit_bytes,reviews,trusted=pins)
+
+            result=evaluate()
+            self.assertEqual((result['keys'],result['execution_ids'],result['launch_authorized']),(36,180,False))
+            with self.assertRaisesRegex(ValueError,'pilot targets'):
+                evaluate(csv_bytes=targets+b'\n')
+            with self.assertRaisesRegex(ValueError,'pilot selection audit'):
+                evaluate(audit_bytes=encode(dict(json.loads(audit),seed=0)))
+            for h in reviews[::12]:
+                with patch.dict(h['stages'][0]['host'],measurement_validity='INCONCLUSIVE'),self.assertRaisesRegex(ValueError,'stage validity'):
+                    evaluate()
+            with patch.dict(reviews[0],infrastructure_error=True),self.assertRaisesRegex(ValueError,'endpoint validity'):
+                evaluate()
+            with patch.dict(records[0],size_tier='altered'),self.assertRaisesRegex(ValueError,'pilot design'):
+                evaluate()
+            with patch.dict(reviews[0],shard='3.11-0'),self.assertRaisesRegex(ValueError,'host record binding'):
+                evaluate()
+            with patch.dict(reviews[0],key=reviews[1]['key']),self.assertRaisesRegex(ValueError,'review matrix'):
+                evaluate()
+            records.pop()
+            reviews.pop()
+            with self.assertRaisesRegex(ValueError,'review matrix'):
+                evaluate()
