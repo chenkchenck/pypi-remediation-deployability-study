@@ -96,6 +96,42 @@ def validate(cohort, rows, reviews, versions, *, trusted=None):
     stat_gate.validate_endpoints(cohort,rows,versions)
 
 
+def check_stages(record,host):
+    """Compare the raw execution prefix to independently pinned stage reviews.
+
+    This cannot certify a host observer. Missing or unresolved stage findings
+    stop analysis even when the cell summary and every digest agree.
+    """
+    from diagnose import diagnose
+    ev=record['evidence_manifest']
+    require(ev.get('measurement_tool_error_reasons')==[] and
+            ev.get('measurement_tool_error') is False,'tool evidence')
+    require(ev.get('network_denied_events')==[],'denial inventory')
+    logs=ev['stage_logs']
+    stages=host.get('stages')
+    failed=record['failure_stage']
+    names=STAGES[:STAGES.index(failed)+1] if failed else STAGES
+    require(type(stages) is list and len(stages)==len(names) and set(logs)==set(names),
+            'stage inventory')
+    for name,stage in zip(names,stages,strict=True):
+        log=logs[name]
+        observed=stage['host']
+        require(stage.get('stage')==name and stage.get('log_sha256')==sha(encode(log,True))
+                and stage.get('execution_id')==observed.get('execution_id')==log['execution_id'],
+                'host stage binding')
+        require(observed.get('measurement_validity')=='valid' and observed.get('signals')==[],
+                'stage validity')
+        require(all(type(log.get(k)) is str for k in ('stdout','stderr')),'stage stream')
+        report='not_applicable'
+        if name==STAGES[4]:
+            report='ok' if log['exit_code']==0 else 'not_expected_on_nonzero_exit'
+        require(log.get('report_parse_status')==report,'resolution evidence')
+        audit='ok' if name in STAGES[4:6] else 'not_applicable'
+        require(log.get('audit_status')==audit,'proxy evidence')
+        finding=diagnose(dict(failure_stage=name,evidence_manifest=dict(stage_logs={name:log})))
+        require('ENOSPC' not in finding['failure_causes'],'resource evidence')
+
+
 def validate_full(parts, reviews, *, trusted):
     """Read-only six-shard intake. Caller authenticates pins and host reviews.
 
@@ -133,6 +169,7 @@ def validate_full(parts, reviews, *, trusted):
             host=hosts[k]
             require(host.get('shard')==name and host.get('record_sha256')==sha(encode(record)),
                     'host record binding')
+            check_stages(record,host)
             for log in record['evidence_manifest']['stage_logs'].values():
                 eid=log['execution_id']
                 require(type(eid) is str and eid.strip()==eid and eid and eid not in executions,

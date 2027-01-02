@@ -121,7 +121,7 @@ class FullIntake(unittest.TestCase):
         import io
         from measured_endpoints import validate_full
         from test_outcome_guard import fixture
-        from outcome_guard import encode,sha,projection
+        from outcome_guard import encode,sha,projection,STAGES
         with patch.object(sys,'path',[str(Path(__file__).resolve().parents[1]/'audit25'),*sys.path]):
             import stat_gate
             from verify import IMAGES
@@ -138,10 +138,17 @@ class FullIntake(unittest.TestCase):
                         r=fixture()
                         r.update({k:d[k] for k in ('target_id','canonical_name','canonical_version','design_weight')})
                         r.update(python_version=version,image_digest=IMAGES[version].split('@')[1])
+                        stages=[]
+                        r['evidence_manifest']['measurement_tool_error_reasons']=[]
                         for s,log in r['evidence_manifest']['stage_logs'].items():
                             log['execution_id']=name+'-'+d['target_id']+'-'+s
+                            log.update(stdout='',stderr='',
+                                report_parse_status='ok' if s==STAGES[4] else 'not_applicable',
+                                audit_status='ok' if s in STAGES[4:6] else 'not_applicable')
+                            stages.append(dict(stage=s,execution_id=log['execution_id'],log_sha256=sha(encode(log,True)),
+                                host=dict(execution_id=log['execution_id'],measurement_validity='valid',signals=[])))
                         items.append(r)
-                        reviews.append(dict(key=[d['target_id'],version,PLATFORM],shard=name,
+                        reviews.append(dict(key=[d['target_id'],version,PLATFORM],shard=name,stages=stages,
                             record_sha256=sha(encode(r)),install='success',build='success',
                             import_smoke_test='success',failure_stage=None,original_category=None,
                             measurement_validity='valid',production_eligible=True,issues=[],
@@ -168,12 +175,77 @@ class FullIntake(unittest.TestCase):
             with patch.dict(reviews[0],record_sha256='0'*64),self.assertRaisesRegex(ValueError,'host record binding'):
                 run()
             import json
+            # Rebuild all digests, including the independent review pair, for
+            # contradictions invisible to checks on just the CSV summary.
+            import copy
+            def mutate(edit):
+                old=parts['3.11-0']
+                block=[json.loads(line) for line in old[0].splitlines()]
+                record=block[0]
+                host=copy.deepcopy(reviews[0])
+                edit(record,host)
+                host['record_sha256']=sha(encode(record))
+                source=b''.join(encode(r)+b'\n' for r in block)
+                digest=sha(source)
+                newrows=[projection(r,digest) for r in block]
+                buf=io.StringIO(newline='')
+                writer=csv.DictWriter(buf,fieldnames=list(newrows[0]))
+                writer.writeheader()
+                writer.writerows(newrows)
+                staged=dict(parts,**{'3.11-0':(source,buf.getvalue().encode())})
+                heads=[host,*reviews[1:]]
+                newpins=synthetic_pins(newrows+rows[len(block):],heads)
+                newpins['shards']={k:list(map(sha,p)) for k,p in staged.items()}
+                return validate_full(staged,heads,trusted=newpins)
+
+            def change_log(record,host,stage,**changes):
+                log=record['evidence_manifest']['stage_logs'][STAGES[stage]]
+                log.update(changes)
+                host['stages'][stage]['log_sha256']=sha(encode(log,True))
+
+            def normal_failure(r,h,category,index):
+                failed=fixture(category)
+                for k in ('overall_status','failure_category','failure_stage','failure_rationale','stage_status'):
+                    r[k]=failed[k]
+                logs=r['evidence_manifest']['stage_logs']
+                for name in STAGES[index+1:]:
+                    del logs[name]
+                h['stages']=h['stages'][:index+1]
+                h.update(original_category=category,failure_stage=STAGES[index],
+                         install='success' if index==7 else 'failed',statistical_endpoint=int(index==7),
+                         build='success' if index==7 else 'not_applicable',
+                         import_smoke_test='failed' if index==7 else 'not_applicable')
+                change_log(r,h,index,exit_code=1,stderr='package error',
+                           report_parse_status='not_expected_on_nonzero_exit' if index==4 else 'not_applicable')
+            for category,index in [('package_failure',7),('dependency_resolution_failure',4)]:
+                with self.subTest(normal=category):
+                    result=mutate(lambda r,h:normal_failure(r,h,category,index))
+                    self.assertEqual(result['execution_ids'],10395-8+index)
+            for error,edit in [
+                ('tool evidence',lambda r,h:r['evidence_manifest'].update(measurement_tool_error_reasons=['report lost'])),
+                ('denial inventory',lambda r,h:r['evidence_manifest'].update(network_denied_events={})),
+                ('resolution evidence',lambda r,h:change_log(r,h,4,report_parse_status='missing')),
+                ('proxy evidence',lambda r,h:change_log(r,h,5,audit_status='missing')),
+                ('resource evidence',lambda r,h:change_log(r,h,0,stderr='[Errno 28] No space left on device')),
+                ('host stage binding',lambda r,h:h['stages'][0].update(log_sha256='0'*64)),
+                ('stage validity',lambda r,h:h['stages'][-1]['host'].update(measurement_validity='INCONCLUSIVE')),
+                ('stage validity',lambda r,h:h['stages'][0]['host'].update(signals=['monitor_error'])),
+                ('stage inventory',lambda r,h:h['stages'].pop()),
+                ('stage stream',lambda r,h:change_log(r,h,2,stdout=None)),
+            ]:
+                with self.subTest(reason=error),self.assertRaisesRegex(ValueError,error):
+                    mutate(edit)
+
             name='3.11-1'
             raw,export=parts[name]
             lines=raw.splitlines(keepends=True)
             r=json.loads(lines[0])
             s='metadata_verification'
             r['evidence_manifest']['stage_logs'][s]['execution_id']='3.11-0-'+data[0]['target_id']+'-'+s
+            log=r['evidence_manifest']['stage_logs'][s]
+            stage=reviews[193]['stages'][0]
+            stage['host']['execution_id']=stage['execution_id']=log['execution_id']
+            stage['log_sha256']=sha(encode(log,True))
             lines[0]=encode(r)+b'\n'
             # Rebuild every affected export, pair pin and shard digest. A valid
             # local shard must still be rejected for reusing another shard's ID.
