@@ -149,6 +149,12 @@ if __name__=='__main__':
             'synthetic control scope')
     out.mkdir()
     (out/'control-review.json').write_bytes(raw)
+    from control_outcomes import observed,counterexamples
+    outcomes=[observed(out.parent/'controls'/('synthetic-dual-'+c['version']),c,identity)
+              for c in controls['controls']]
+    run.write(out/'control-outcomes.json',outcomes)
+    run.write(out/'control-rejections.json',{
+        v:counterexamples(out.parent/'controls'/('synthetic-dual-'+v)) for v in run.VERSIONS})
     with tempfile.TemporaryDirectory() as tmp:
         run.release=Path(tmp)/'release'
         run.pkg=run.release/'package'
