@@ -77,7 +77,7 @@ jobs:
         timeout-minutes: 7
         run: python -ISB candidate26/predelete/hosted_egress.py
   trial:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/stage2-terminal-evidence-rc6' && github.event.before == 'c9be153ddbf89c337807c4da24788cf89baa0bb3' && github.run_attempt == 1
+    if: github.event_name == 'push' && github.ref == 'refs/heads/stage2-terminal-evidence-rc6' && github.event.before == '4418035ac7a989e99eaff1e5e352d64fecd020d3' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     strategy:

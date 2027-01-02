@@ -75,6 +75,9 @@ def replay(root,identity,*,cold=False,deadline=False,pressure=False):
              m['container']==r['id'] and m['execution']==r['execution_id'] and
              m['stage']==s and m['group']==r['start']['group'] and m['run']==r['run_id']
              and m['attempt']==r['attempt'] and m['commit']==r['commit'],'observer context')
+        if cold:
+            from stage_probe import loaded_programs
+            loaded_programs(m,r)
         current=m['reader_sha256'],m['abi']
         if build is None:build=current
         need(current==build,'observer build changed')

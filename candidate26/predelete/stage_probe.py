@@ -42,4 +42,66 @@ def arm(stack,out,row,leaf):
     proc=bind(info,root,stack,leaf,inode,cell=True,cold=cold)
     need(proc.poll() is None and leaf.stat().st_ino==inode and
          (leaf/'cgroup.procs').read_text()==str(row['pid'])+'\n','observer membership')
+    if cold:
+        capture_reader(info,proc,root,'before_workload')
+        stack.callback(capture_reader,info,proc,root,'after_teardown')
     return proc
+
+
+def capture_reader(info,proc,root,label):
+    """Read only this supervisor's own synthetic reader, never target processes."""
+    import time
+    from hashlib import sha256
+    begin=time.monotonic_ns()
+    need(proc.poll() is None,'reader supervisor exited')
+    children=Path(f'/proc/{proc.pid}/task/{proc.pid}/children')
+    child,=children.read_text().split()
+    p=Path('/proc')/child
+    def identity():
+        fields=(p/'stat').read_text().rsplit(')',1)[1].split()
+        need(int(fields[1])==proc.pid and (p/'exe').samefile(root/'reader'),'reader lineage')
+        return dict(pid=int(child),birth=int(fields[19]),parent=proc.pid,
+                    exe=sha256((p/'exe').read_bytes()).hexdigest())
+    first=identity()
+    need(first['exe']==info['reader_sha256'],'reader digest')
+    opened={}
+    for fd in sorted((p/'fd').iterdir()):
+        target=os.readlink(fd)
+        if 'bpf' not in target:continue
+        meta=(p/'fdinfo'/fd.name).read_text()
+        need(len(meta)<16384 and os.readlink(fd)==target,'descriptor drift')
+        opened[fd.name]=dict(kind=target,info=meta)
+    need(first==identity() and proc.poll() is None,'reader changed')
+    info[label]=dict(begin=begin,end=time.monotonic_ns(),identity=first,descriptors=opened)
+
+
+def loaded_programs(info,row):
+    """Kernel descriptor observations, not an independent authorization."""
+    import re
+    a,b=info['before_workload'],info['after_teardown']
+    need(info['bound_ns']<=a['begin']<a['end']<row['released']<info['cell_released_ns']
+         <=b['begin']<b['end']<=info['signal_ns'],'reader brackets')
+    need(a['identity']==b['identity'] and a['identity']['exe']==info['reader_sha256'],'reader continuity')
+    def inventory(sample):
+        programs={}
+        links={}
+        for fd,rec in sample['descriptors'].items():
+            def field(name):
+                hits=re.findall('^'+name+r':\s*(\S+)$',rec['info'],re.M)
+                need(len(hits)==1,'kernel field '+name)
+                return hits[0]
+            if 'bpf-prog' in rec['kind']:
+                pid=int(field('prog_id'))
+                tag=field('prog_tag')
+                need(pid>0 and pid not in programs and re.fullmatch('[a-f0-9]{16}',tag),'program tag')
+                programs[pid]=[fd,tag]
+            elif 'bpf-link' in rec['kind']:
+                link=int(field('link_id'))
+                need(link>0 and link not in links,'link identity')
+                links[link]=[fd,int(field('prog_id'))]
+        need(len(programs)==len(links)==4 and {x[1] for x in links.values()}==set(programs),
+             'program attachment inventory')
+        return programs,links
+    start=inventory(a)
+    need(start==inventory(b),'loaded program drift')
+    return start
