@@ -171,6 +171,22 @@ def canonical(value):
     return json.dumps(value,sort_keys=True,allow_nan=False,separators=(',',':'))
 
 
+def verify_cpu_peers(before,opening,start,after):
+    from snapshot import parse,cpu_progress
+    first,last=before['entries'][5],after['entries'][5]
+    need(before['group']==after['group'] and first[:2]==last[:2],'retained CPU file')
+    previous=parse('cpu.stat',first[2])
+    for t in (opening,start):
+        peer=t.get('cpu_peer')
+        need(type(peer) is list and len(peer)==4 and peer[:2]==[before['group'],first[1]]
+             and t['entries'][5][1]!=first[1] and t['entries'][5][3]<=peer[3]<=t['entries'][6][3],
+             'live CPU peer')
+        current=parse('cpu.stat',peer[2])
+        need(cpu_progress(previous,current),'live CPU rollback')
+        previous=current
+    need(cpu_progress(previous,parse('cpu.stat',last[2])),'final CPU rollback')
+
+
 def terminal_window(tail,result,parent):
     """Bound uncertainty using existing syscall timestamps, never claim exact deletion."""
     from snapshot import parse
@@ -326,6 +342,8 @@ def before_next(payload,stage,script,receipt,identity,cell,previous,read):
     else:
         need(not any(n for counters in start['counts'].values() for n in counters.values()),'initial counters')
     resource=replay_resource(row,read)
+    opening=json.loads(read(row['id']+'.start'))['opening']['snapshot']
+    verify_cpu_peers(row['empty_before'],opening,row['start'],row['empty_after'])
     need(resource['window']['cpu_consistent'] is True,'unresolved terminal CPU accounting')
     diag=project(row)
     need(row['attached']==0 and not row.get('timeout') and diag['flags']==['terminal_unresolved']

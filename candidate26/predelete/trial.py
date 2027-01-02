@@ -205,7 +205,7 @@ def trial(name,script,image,child,expected,barrier,env,previous,anchor,root,volu
             row['namespace']=diskprobe.namespace(cmd,cid,root,volume,row,readonly,network)
             row['disk_release']=diskprobe.point(root,volume)
             row['baseline']=parent_counts(path.parent)
-            sample(path,row.setdefault('start',{}))
+            sample(path,row.setdefault('start',{}),mirror=True)
             from snapshot import charged_pair,bound_peaks
             row['peaks']=charged_pair(path)
             row['initial_events']=admission_events(row['start'])

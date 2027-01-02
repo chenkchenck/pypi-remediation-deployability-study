@@ -23,3 +23,19 @@ class Window(unittest.TestCase):
         r=terminal_window(tail,dict(begin=45,end=56,checked=58),parent)
         self.assertEqual(r['cpu_parent_minus_leaf_usec'],dict(usage_usec=0,user_usec=-1,system_usec=1))
         self.assertFalse(r['cpu_consistent'])
+
+    def test_live_cpu_peer(self):
+        from receipt_diagnostics import verify_cpu_peers
+        before,after=trace(1,10,0,0),trace(60,10,8192,51)
+        early,start=trace(15,20,0,1),trace(30,20,4096,50)
+        for t in (early,start):
+            t['cpu_peer']=[before['group'],before['entries'][5][1],*t['entries'][5][2:]]
+        verify_cpu_peers(before,early,start,after)
+        for pos,value in [(0,[31,20]),(1,[31,17]),(2,after['entries'][5][2].replace('51','52')),(3,59)]:
+            peer=start['cpu_peer'].copy()
+            peer[pos]=value
+            with self.assertRaises(ValueError):
+                verify_cpu_peers(before,early,dict(start,cpu_peer=peer),after)
+        del early['cpu_peer']
+        with self.assertRaisesRegex(ValueError,'live CPU peer'):
+            verify_cpu_peers(before,early,start,after)

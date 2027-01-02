@@ -24,6 +24,7 @@ jobs:
       - run: python -B -m unittest discover -s candidate26/predelete -p test_hosted_teardown.py -v
       - run: python -B -m unittest discover -s candidate26 -p test_teardown_trial.py -v
       - run: python -B -m unittest discover -s candidate26/predelete -p test_delayed_review.py -v
+      - run: python -B -m unittest discover -s candidate26/predelete -p test_terminal_window.py -v
       - run: python -B -m unittest discover -s candidate26 -p test_teardown_pipe.py -v
       - run: python -B -m unittest discover -s candidate26/predelete -p test_cold_entry.py -v
       - run: python -ISB candidate26/predelete/stage_host.py
@@ -77,7 +78,7 @@ jobs:
         timeout-minutes: 7
         run: python -ISB candidate26/predelete/hosted_egress.py
   trial:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/stage2-terminal-evidence-rc6' && github.event.before == 'c574b891e2e4189b408c817e9bbcf91f3b541a78' && github.run_attempt == 1
+    if: github.event_name == 'push' && github.ref == 'refs/heads/stage2-terminal-evidence-rc6' && github.event.before == 'a6a1a8f56a12d1db32dac9251c65aa00f9cec9df' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     strategy:

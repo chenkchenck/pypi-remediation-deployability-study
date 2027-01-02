@@ -28,7 +28,7 @@ def identity(fd):
     st=os.fstat(fd)
     return [st.st_dev,st.st_ino]
 
-def sample(root,trace):
+def sample(root,trace,*,mirror=False):
     need(not trace,'preserve trace')
     with ExitStack() as stack:
         def opened(name,dir_fd=None,flags=0):
@@ -43,6 +43,16 @@ def sample(root,trace):
             b=os.pread(fd,4096,0)
             need(0<len(b)<4096 and b.endswith(b'\n'),'short read')
             trace['entries'].append([k,identity(fd),b[:-1].decode('ascii'),time.monotonic_ns()])
+            if mirror and k=='cpu.stat':
+                # Linux adjusts user/system monotonically per cgroup on read.
+                # Match the two live observation boundaries in the retained
+                # parent. Never substitute its counters for those of the leaf.
+                scope=opened('..',parent,os.O_DIRECTORY)
+                peer=opened(k,scope)
+                need(stat.S_ISREG(os.fstat(peer).st_mode),'peer type')
+                raw=os.pread(peer,4096,0)
+                need(0<len(raw)<4096 and raw.endswith(b'\n'),'peer read')
+                trace['cpu_peer']=[identity(scope),identity(peer),raw[:-1].decode('ascii'),time.monotonic_ns()]
         trace['end']=time.monotonic_ns()
 
 def cpu_progress(before,after):
@@ -137,7 +147,7 @@ def before_start(scope,cid):
             return dict(pid=pid,threads=tasks,birth=relation(proc)[1])
     init=membership()
     trace={}
-    sample(root,trace)
+    sample(root,trace,mirror=True)
     need(init==membership(),'init changed')
     need(state==status(root) and state[1]==trace['group'],'prestart identity')
     return dict(parent=state[0],snapshot=trace,init=init,peaks=charged_pair(root))
